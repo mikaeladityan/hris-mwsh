@@ -268,3 +268,108 @@ WHERE c.employee_id = @employee_id
   AND c.released_at IS NULL
   AND c.work_date BETWEEN @from_date AND @to_date
 ORDER BY c.work_date;
+
+-- The queue of the approver (plan T48; flow.md → queue merge). Both tabs read one source: the requests of this
+-- module. Every list statement has a LIMIT and the order submitted_at DESC, id ASC, so the merge in the service is
+-- a merge of sorted lists (S22). The parameter "tie" says how rows of the same instant compare with the cursor after
+-- Go compared the source names: ALL keeps them, NONE drops them, AFTER_ID keeps the ones with a greater id.
+
+-- name: ListInboxWaiting :many
+-- Tab "waiting": the current WAITING step names the caller (ATASAN: the stored employee and the queue key; KEY: a
+-- key of the caller). The requester and the creator never see their own request here (BR5).
+SELECT r.id, r.reference, r.employee_id, e.full_name AS employee_name, r.kind, r.status, r.submitted_at,
+       s.due_at,
+       COALESCE(t.type_snapshot ->> 'name', '')::text AS type_name,
+       COALESCE(t.start_date, dc.work_date, a.work_date) AS start_date,
+       COALESCE(t.end_date, dc.work_date, a.work_date) AS end_date
+FROM permohonan_requests r
+JOIN permohonan_steps s
+  ON s.request_id = r.id AND s.step_order = r.current_step_order AND s.status = 'WAITING'
+JOIN employees e ON e.id = r.employee_id
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+WHERE r.status = 'PENDING'
+  AND (@all_companies::boolean OR r.company_id = ANY (@company_ids::text[]))
+  AND ((s.approver_kind = 'ATASAN' AND @holds_approve::boolean AND s.resolved_approver_employee_id = @caller_employee::text)
+    OR (s.approver_kind = 'KEY' AND s.approver_permission = ANY (@step_keys::text[])))
+  AND r.employee_id <> @caller_employee::text
+  AND r.created_by_account_id <> @caller_account::text
+  AND (sqlc.narg('kind')::permohonan_kind IS NULL OR r.kind = sqlc.narg('kind')::permohonan_kind)
+  AND (sqlc.narg('filter_employee_id')::text IS NULL OR r.employee_id = sqlc.narg('filter_employee_id')::text)
+  AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= sqlc.narg('from_date')::date)
+  AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= sqlc.narg('to_date')::date)
+  AND (sqlc.narg('after_time')::timestamptz IS NULL
+       OR r.submitted_at < sqlc.narg('after_time')::timestamptz
+       OR (r.submitted_at = sqlc.narg('after_time')::timestamptz
+           AND (@tie::text = 'ALL' OR (@tie::text = 'AFTER_ID' AND r.id > @after_id::text))))
+ORDER BY r.submitted_at DESC, r.id ASC
+LIMIT @row_limit;
+
+-- name: CountInboxWaiting :one
+-- The same rows as ListInboxWaiting without the cursor and the page.
+SELECT count(*)::int AS total
+FROM permohonan_requests r
+JOIN permohonan_steps s
+  ON s.request_id = r.id AND s.step_order = r.current_step_order AND s.status = 'WAITING'
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+WHERE r.status = 'PENDING'
+  AND (@all_companies::boolean OR r.company_id = ANY (@company_ids::text[]))
+  AND ((s.approver_kind = 'ATASAN' AND @holds_approve::boolean AND s.resolved_approver_employee_id = @caller_employee::text)
+    OR (s.approver_kind = 'KEY' AND s.approver_permission = ANY (@step_keys::text[])))
+  AND r.employee_id <> @caller_employee::text
+  AND r.created_by_account_id <> @caller_account::text
+  AND (sqlc.narg('kind')::permohonan_kind IS NULL OR r.kind = sqlc.narg('kind')::permohonan_kind)
+  AND (sqlc.narg('filter_employee_id')::text IS NULL OR r.employee_id = sqlc.narg('filter_employee_id')::text)
+  AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= sqlc.narg('from_date')::date)
+  AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= sqlc.narg('to_date')::date);
+
+-- name: ListInboxTeam :many
+-- Tab "team": the requests of the employees in @employee_ids (the whole subordinate tree, read in one statement by
+-- the caller), inside the company access list now (BR20). Read only: no step condition.
+SELECT r.id, r.reference, r.employee_id, e.full_name AS employee_name, r.kind, r.status, r.submitted_at,
+       s.due_at,
+       COALESCE(t.type_snapshot ->> 'name', '')::text AS type_name,
+       COALESCE(t.start_date, dc.work_date, a.work_date) AS start_date,
+       COALESCE(t.end_date, dc.work_date, a.work_date) AS end_date
+FROM permohonan_requests r
+JOIN employees e ON e.id = r.employee_id
+LEFT JOIN permohonan_steps s
+  ON s.request_id = r.id AND s.step_order = r.current_step_order AND s.status = 'WAITING'
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+WHERE r.employee_id = ANY (@employee_ids::text[])
+  AND (@all_companies::boolean OR r.company_id = ANY (@company_ids::text[]))
+  AND (sqlc.narg('status')::permohonan_status IS NULL OR r.status = sqlc.narg('status')::permohonan_status)
+  AND (sqlc.narg('kind')::permohonan_kind IS NULL OR r.kind = sqlc.narg('kind')::permohonan_kind)
+  AND (sqlc.narg('filter_employee_id')::text IS NULL OR r.employee_id = sqlc.narg('filter_employee_id')::text)
+  AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= sqlc.narg('from_date')::date)
+  AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= sqlc.narg('to_date')::date)
+  AND (sqlc.narg('after_time')::timestamptz IS NULL
+       OR r.submitted_at < sqlc.narg('after_time')::timestamptz
+       OR (r.submitted_at = sqlc.narg('after_time')::timestamptz
+           AND (@tie::text = 'ALL' OR (@tie::text = 'AFTER_ID' AND r.id > @after_id::text))))
+ORDER BY r.submitted_at DESC, r.id ASC
+LIMIT @row_limit;
+
+-- name: CountInboxTeam :one
+-- The same rows as ListInboxTeam without the cursor and the page.
+SELECT count(*)::int AS total
+FROM permohonan_requests r
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+WHERE r.employee_id = ANY (@employee_ids::text[])
+  AND (@all_companies::boolean OR r.company_id = ANY (@company_ids::text[]))
+  AND (sqlc.narg('status')::permohonan_status IS NULL OR r.status = sqlc.narg('status')::permohonan_status)
+  AND (sqlc.narg('kind')::permohonan_kind IS NULL OR r.kind = sqlc.narg('kind')::permohonan_kind)
+  AND (sqlc.narg('filter_employee_id')::text IS NULL OR r.employee_id = sqlc.narg('filter_employee_id')::text)
+  AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= sqlc.narg('from_date')::date)
+  AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= sqlc.narg('to_date')::date);
+
+-- name: ListEmployeeNames :many
+-- The names of the employees of the rows that other sources returned (one statement for the page).
+SELECT id, full_name FROM employees WHERE id = ANY (@ids::text[]);

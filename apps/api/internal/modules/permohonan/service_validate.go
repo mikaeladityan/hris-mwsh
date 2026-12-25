@@ -20,9 +20,11 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approval"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approvalinbox"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	dbstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
@@ -94,6 +96,12 @@ type service struct {
 
 	// Applier runs the effect of the last approval (plan T45, T46). nil fails closed: no request is approved without it.
 	Applier requestApplier
+
+	// Inbox holds the sources of the approval queue that other modules own (plan T48). nil means the queue shows only
+	// the requests of this module.
+	Inbox *approvalinbox.Registry
+	// Subordinates reads the subordinate tree of a manager on a date. nil means placement.SubordinateTree.
+	Subordinates func(ctx context.Context, d placement.DBTX, managerID string, on time.Time) ([]placement.Subordinate, error)
 }
 
 func (s *service) reads(d dbtx) validationReads {

@@ -99,6 +99,101 @@ func (q *Queries) CloseWaitingSteps(ctx context.Context, arg CloseWaitingStepsPa
 	return items, nil
 }
 
+const countInboxTeam = `-- name: CountInboxTeam :one
+SELECT count(*)::int AS total
+FROM permohonan_requests r
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+WHERE r.employee_id = ANY ($1::text[])
+  AND ($2::boolean OR r.company_id = ANY ($3::text[]))
+  AND ($4::permohonan_status IS NULL OR r.status = $4::permohonan_status)
+  AND ($5::permohonan_kind IS NULL OR r.kind = $5::permohonan_kind)
+  AND ($6::text IS NULL OR r.employee_id = $6::text)
+  AND ($7::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= $7::date)
+  AND ($8::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= $8::date)
+`
+
+type CountInboxTeamParams struct {
+	EmployeeIds      []string
+	AllCompanies     bool
+	CompanyIds       []string
+	Status           NullPermohonanStatus
+	Kind             NullPermohonanKind
+	FilterEmployeeID pgtype.Text
+	FromDate         pgtype.Date
+	ToDate           pgtype.Date
+}
+
+// The same rows as ListInboxTeam without the cursor and the page.
+func (q *Queries) CountInboxTeam(ctx context.Context, arg CountInboxTeamParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countInboxTeam,
+		arg.EmployeeIds,
+		arg.AllCompanies,
+		arg.CompanyIds,
+		arg.Status,
+		arg.Kind,
+		arg.FilterEmployeeID,
+		arg.FromDate,
+		arg.ToDate,
+	)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countInboxWaiting = `-- name: CountInboxWaiting :one
+SELECT count(*)::int AS total
+FROM permohonan_requests r
+JOIN permohonan_steps s
+  ON s.request_id = r.id AND s.step_order = r.current_step_order AND s.status = 'WAITING'
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+WHERE r.status = 'PENDING'
+  AND ($1::boolean OR r.company_id = ANY ($2::text[]))
+  AND ((s.approver_kind = 'ATASAN' AND $3::boolean AND s.resolved_approver_employee_id = $4::text)
+    OR (s.approver_kind = 'KEY' AND s.approver_permission = ANY ($5::text[])))
+  AND r.employee_id <> $4::text
+  AND r.created_by_account_id <> $6::text
+  AND ($7::permohonan_kind IS NULL OR r.kind = $7::permohonan_kind)
+  AND ($8::text IS NULL OR r.employee_id = $8::text)
+  AND ($9::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= $9::date)
+  AND ($10::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= $10::date)
+`
+
+type CountInboxWaitingParams struct {
+	AllCompanies     bool
+	CompanyIds       []string
+	HoldsApprove     bool
+	CallerEmployee   string
+	StepKeys         []string
+	CallerAccount    string
+	Kind             NullPermohonanKind
+	FilterEmployeeID pgtype.Text
+	FromDate         pgtype.Date
+	ToDate           pgtype.Date
+}
+
+// The same rows as ListInboxWaiting without the cursor and the page.
+func (q *Queries) CountInboxWaiting(ctx context.Context, arg CountInboxWaitingParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countInboxWaiting,
+		arg.AllCompanies,
+		arg.CompanyIds,
+		arg.HoldsApprove,
+		arg.CallerEmployee,
+		arg.StepKeys,
+		arg.CallerAccount,
+		arg.Kind,
+		arg.FilterEmployeeID,
+		arg.FromDate,
+		arg.ToDate,
+	)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
 const decideCurrentStep = `-- name: DecideCurrentStep :one
 UPDATE permohonan_steps s
 SET status = $1::permohonan_step_status,
@@ -976,6 +1071,256 @@ func (q *Queries) ListDayClaims(ctx context.Context, requestID string) ([]Permoh
 			&i.Slot,
 			&i.ReleasedAt,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmployeeNames = `-- name: ListEmployeeNames :many
+SELECT id, full_name FROM employees WHERE id = ANY ($1::text[])
+`
+
+type ListEmployeeNamesRow struct {
+	ID       string
+	FullName string
+}
+
+// The names of the employees of the rows that other sources returned (one statement for the page).
+func (q *Queries) ListEmployeeNames(ctx context.Context, ids []string) ([]ListEmployeeNamesRow, error) {
+	rows, err := q.db.Query(ctx, listEmployeeNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEmployeeNamesRow{}
+	for rows.Next() {
+		var i ListEmployeeNamesRow
+		if err := rows.Scan(&i.ID, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInboxTeam = `-- name: ListInboxTeam :many
+SELECT r.id, r.reference, r.employee_id, e.full_name AS employee_name, r.kind, r.status, r.submitted_at,
+       s.due_at,
+       COALESCE(t.type_snapshot ->> 'name', '')::text AS type_name,
+       COALESCE(t.start_date, dc.work_date, a.work_date) AS start_date,
+       COALESCE(t.end_date, dc.work_date, a.work_date) AS end_date
+FROM permohonan_requests r
+JOIN employees e ON e.id = r.employee_id
+LEFT JOIN permohonan_steps s
+  ON s.request_id = r.id AND s.step_order = r.current_step_order AND s.status = 'WAITING'
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+WHERE r.employee_id = ANY ($1::text[])
+  AND ($2::boolean OR r.company_id = ANY ($3::text[]))
+  AND ($4::permohonan_status IS NULL OR r.status = $4::permohonan_status)
+  AND ($5::permohonan_kind IS NULL OR r.kind = $5::permohonan_kind)
+  AND ($6::text IS NULL OR r.employee_id = $6::text)
+  AND ($7::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= $7::date)
+  AND ($8::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= $8::date)
+  AND ($9::timestamptz IS NULL
+       OR r.submitted_at < $9::timestamptz
+       OR (r.submitted_at = $9::timestamptz
+           AND ($10::text = 'ALL' OR ($10::text = 'AFTER_ID' AND r.id > $11::text))))
+ORDER BY r.submitted_at DESC, r.id ASC
+LIMIT $12
+`
+
+type ListInboxTeamParams struct {
+	EmployeeIds      []string
+	AllCompanies     bool
+	CompanyIds       []string
+	Status           NullPermohonanStatus
+	Kind             NullPermohonanKind
+	FilterEmployeeID pgtype.Text
+	FromDate         pgtype.Date
+	ToDate           pgtype.Date
+	AfterTime        pgtype.Timestamptz
+	Tie              string
+	AfterID          string
+	RowLimit         int32
+}
+
+type ListInboxTeamRow struct {
+	ID           string
+	Reference    string
+	EmployeeID   string
+	EmployeeName string
+	Kind         PermohonanKind
+	Status       PermohonanStatus
+	SubmittedAt  pgtype.Timestamptz
+	DueAt        pgtype.Timestamptz
+	TypeName     string
+	StartDate    pgtype.Date
+	EndDate      pgtype.Date
+}
+
+// Tab "team": the requests of the employees in @employee_ids (the whole subordinate tree, read in one statement by
+// the caller), inside the company access list now (BR20). Read only: no step condition.
+func (q *Queries) ListInboxTeam(ctx context.Context, arg ListInboxTeamParams) ([]ListInboxTeamRow, error) {
+	rows, err := q.db.Query(ctx, listInboxTeam,
+		arg.EmployeeIds,
+		arg.AllCompanies,
+		arg.CompanyIds,
+		arg.Status,
+		arg.Kind,
+		arg.FilterEmployeeID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.AfterTime,
+		arg.Tie,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInboxTeamRow{}
+	for rows.Next() {
+		var i ListInboxTeamRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.EmployeeID,
+			&i.EmployeeName,
+			&i.Kind,
+			&i.Status,
+			&i.SubmittedAt,
+			&i.DueAt,
+			&i.TypeName,
+			&i.StartDate,
+			&i.EndDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInboxWaiting = `-- name: ListInboxWaiting :many
+
+SELECT r.id, r.reference, r.employee_id, e.full_name AS employee_name, r.kind, r.status, r.submitted_at,
+       s.due_at,
+       COALESCE(t.type_snapshot ->> 'name', '')::text AS type_name,
+       COALESCE(t.start_date, dc.work_date, a.work_date) AS start_date,
+       COALESCE(t.end_date, dc.work_date, a.work_date) AS end_date
+FROM permohonan_requests r
+JOIN permohonan_steps s
+  ON s.request_id = r.id AND s.step_order = r.current_step_order AND s.status = 'WAITING'
+JOIN employees e ON e.id = r.employee_id
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+WHERE r.status = 'PENDING'
+  AND ($1::boolean OR r.company_id = ANY ($2::text[]))
+  AND ((s.approver_kind = 'ATASAN' AND $3::boolean AND s.resolved_approver_employee_id = $4::text)
+    OR (s.approver_kind = 'KEY' AND s.approver_permission = ANY ($5::text[])))
+  AND r.employee_id <> $4::text
+  AND r.created_by_account_id <> $6::text
+  AND ($7::permohonan_kind IS NULL OR r.kind = $7::permohonan_kind)
+  AND ($8::text IS NULL OR r.employee_id = $8::text)
+  AND ($9::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= $9::date)
+  AND ($10::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= $10::date)
+  AND ($11::timestamptz IS NULL
+       OR r.submitted_at < $11::timestamptz
+       OR (r.submitted_at = $11::timestamptz
+           AND ($12::text = 'ALL' OR ($12::text = 'AFTER_ID' AND r.id > $13::text))))
+ORDER BY r.submitted_at DESC, r.id ASC
+LIMIT $14
+`
+
+type ListInboxWaitingParams struct {
+	AllCompanies     bool
+	CompanyIds       []string
+	HoldsApprove     bool
+	CallerEmployee   string
+	StepKeys         []string
+	CallerAccount    string
+	Kind             NullPermohonanKind
+	FilterEmployeeID pgtype.Text
+	FromDate         pgtype.Date
+	ToDate           pgtype.Date
+	AfterTime        pgtype.Timestamptz
+	Tie              string
+	AfterID          string
+	RowLimit         int32
+}
+
+type ListInboxWaitingRow struct {
+	ID           string
+	Reference    string
+	EmployeeID   string
+	EmployeeName string
+	Kind         PermohonanKind
+	Status       PermohonanStatus
+	SubmittedAt  pgtype.Timestamptz
+	DueAt        pgtype.Timestamptz
+	TypeName     string
+	StartDate    pgtype.Date
+	EndDate      pgtype.Date
+}
+
+// The queue of the approver (plan T48; flow.md → queue merge). Both tabs read one source: the requests of this
+// module. Every list statement has a LIMIT and the order submitted_at DESC, id ASC, so the merge in the service is
+// a merge of sorted lists (S22). The parameter "tie" says how rows of the same instant compare with the cursor after
+// Go compared the source names: ALL keeps them, NONE drops them, AFTER_ID keeps the ones with a greater id.
+// Tab "waiting": the current WAITING step names the caller (ATASAN: the stored employee and the queue key; KEY: a
+// key of the caller). The requester and the creator never see their own request here (BR5).
+func (q *Queries) ListInboxWaiting(ctx context.Context, arg ListInboxWaitingParams) ([]ListInboxWaitingRow, error) {
+	rows, err := q.db.Query(ctx, listInboxWaiting,
+		arg.AllCompanies,
+		arg.CompanyIds,
+		arg.HoldsApprove,
+		arg.CallerEmployee,
+		arg.StepKeys,
+		arg.CallerAccount,
+		arg.Kind,
+		arg.FilterEmployeeID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.AfterTime,
+		arg.Tie,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInboxWaitingRow{}
+	for rows.Next() {
+		var i ListInboxWaitingRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.EmployeeID,
+			&i.EmployeeName,
+			&i.Kind,
+			&i.Status,
+			&i.SubmittedAt,
+			&i.DueAt,
+			&i.TypeName,
+			&i.StartDate,
+			&i.EndDate,
 		); err != nil {
 			return nil, err
 		}

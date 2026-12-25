@@ -38,6 +38,9 @@ const (
 	CodeResubmitLimit = "RESUBMIT_LIMIT"
 	// CodeDayPassed is a cancellation that names a day that is not after today (BR17, AC17). The contract lists it.
 	CodeDayPassed = "DAY_PASSED"
+	// CodePageTooDeep is a queue page whose page × take is above the merge window of 1,000 (BR20, AC36). The contract
+	// names it in the header of paths/permohonan.yaml.
+	CodePageTooDeep = "PAGE_TOO_DEEP"
 )
 
 // issue is one field problem of a 422 (the details of httpx.Validation).
@@ -81,6 +84,7 @@ var domainStatus = map[string]struct {
 	CodeResubmitInvalid:     {http.StatusUnprocessableEntity, "ValidationError"},
 	CodeResubmitLimit:       {http.StatusUnprocessableEntity, "ValidationError"},
 	CodeDayPassed:           {http.StatusUnprocessableEntity, "ValidationError"},
+	CodePageTooDeep:         {http.StatusUnprocessableEntity, "ValidationError"},
 }
 
 // domainError returns the AppError of a documented code. A code that is not in the table is a programming error, so
