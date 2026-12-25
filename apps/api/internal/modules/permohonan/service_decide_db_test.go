@@ -33,10 +33,16 @@ type recordApplier struct {
 	// Both are nil for a test that needs no hold.
 	entered chan struct{}
 	release chan struct{}
+	// enteredPID is the backend PID of the held transaction. Apply sets it before it sends on entered, so a reader that
+	// received from entered sees it.
+	enteredPID int32
 }
 
-func (a *recordApplier) Apply(_ context.Context, _ dbtx, header store.PermohonanRequest, actorAccountID string) error {
+func (a *recordApplier) Apply(ctx context.Context, tx dbtx, header store.PermohonanRequest, actorAccountID string) error {
 	if a.entered != nil {
+		if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&a.enteredPID); err != nil {
+			return err
+		}
 		a.entered <- struct{}{}
 		<-a.release
 	}
@@ -202,6 +208,14 @@ func TestDecideConcurrentIdenticalFinal_AC29(t *testing.T) {
 	results := make([]decidedRequest, 2)
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
+	// The held applier is released once, on the normal path and on a failing path (tobp2-r3-r3-s2-F2). Without the
+	// deferred release, a t.Fatal before the release leaves the first goroutine inside its transaction, and the pool
+	// close at the end of the package waits for it.
+	releaseApplier := sync.OnceFunc(func() { close(e.applier.release) })
+	defer func() {
+		releaseApplier()
+		wg.Wait()
+	}()
 	run := func(i int) {
 		wg.Add(1)
 		go func() {
@@ -215,12 +229,18 @@ func TestDecideConcurrentIdenticalFinal_AC29(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the first decision never reached the applier")
 	}
+	firstPID := e.applier.enteredPID
 	run(1)
+	// The second decision waits on the command-key lock (7_312_005) that the first transaction holds. Another session
+	// that waits on some lock cannot satisfy this check: it must wait for the first PID, and its statement must be that
+	// lock (tobp2-r3-r3-s2-F1).
 	blocked := false
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !blocked; time.Sleep(20 * time.Millisecond) {
-		blocked = e.count(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`) > 0
+		blocked = e.count(t, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND pid <> $1 AND $1 = ANY(pg_blocking_pids(pid))
+			AND query LIKE '%pg_advisory_xact_lock(7312005%'`, firstPID) > 0
 	}
-	close(e.applier.release)
+	releaseApplier()
 	wg.Wait()
 	if !blocked {
 		t.Fatal("the second decision never waited for the first transaction: the two decisions did not overlap")
