@@ -309,7 +309,7 @@ LEFT JOIN locations l ON h.scope_level = 'location' AND l.id = split_part(h.scop
 LEFT JOIN employees he ON h.scope_level = 'employee' AND he.id = split_part(h.scope_key, ':', 2)
 WHERE ($1::settings_target_type IS NULL OR h.target_type = $1::settings_target_type)
   AND ($2::text IS NULL OR h.target_key = $2::text)
-  AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR COALESCE(c.id, l.company_id, he.company_id) = ANY($4::text[]))
 `
 
@@ -509,6 +509,10 @@ FROM (
     FROM reference_list_items i
     WHERE $1::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
     UNION ALL
+    SELECT i.id, i.name
+    FROM reference_list_items i
+    WHERE $1::text = 'leave_type' AND i.kind = 'leave_type' AND i.active
+    UNION ALL
     SELECT emp.id, emp.full_name
     FROM employees emp
     WHERE $1::text = 'employee' AND emp.status <> 'CANCELLED'
@@ -577,6 +581,7 @@ WITH v AS (
                 WHEN 'division' THEN ver.division_id
                 WHEN 'position' THEN ver.position_id
                 WHEN 'employee_type' THEN ver.employee_type_id
+                WHEN 'leave_type' THEN ver.leave_type_id
                 WHEN 'employee' THEN ver.employee_id
             END, '')::text AS scope_id,
            COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
@@ -596,7 +601,7 @@ SELECT count(*)::int AS total
 FROM v
 WHERE ($1::text IS NULL OR scope_id = $1::text)
   AND ($2::text IS NULL OR status = $2::text)
-  AND ($3::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND ($3::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR row_company_id = ANY($4::text[]))
 `
 
@@ -1321,6 +1326,7 @@ SELECT ver.id, ver.scope_level, ver.scope_key, ver.value, ver.effective_from, ve
             WHEN 'division' THEN ver.division_id
             WHEN 'position' THEN ver.position_id
             WHEN 'employee_type' THEN ver.employee_type_id
+            WHEN 'leave_type' THEN ver.leave_type_id
             WHEN 'employee' THEN ver.employee_id
         END, '')::text AS scope_id
 FROM settings_parameter_versions ver
@@ -1801,13 +1807,14 @@ const insertChange = `-- name: InsertChange :one
 
 INSERT INTO settings_changes (
     target_type, target_key, target_version_id, action, scope_level,
-    company_id, location_id, division_id, position_id, employee_type_id, employee_id,
+    company_id, location_id, division_id, position_id, employee_type_id, employee_id, leave_type_id,
     effective_from, workflow_version_id, current_step, payload, impact, reason, maker_id, updated_at)
 VALUES (
     $1, $2, $3::text, $4, $5,
     $6::text, $7::text, $8::text,
     $9::text, $10::text, $11::text,
-    $12, $13, $14, $15, $16, $17, $18, now())
+    $12::text,
+    $13, $14, $15, $16, $17, $18, $19, now())
 RETURNING id
 `
 
@@ -1823,6 +1830,7 @@ type InsertChangeParams struct {
 	PositionID        pgtype.Text
 	EmployeeTypeID    pgtype.Text
 	EmployeeID        pgtype.Text
+	LeaveTypeID       pgtype.Text
 	EffectiveFrom     pgtype.Date
 	WorkflowVersionID string
 	CurrentStep       int32
@@ -1846,6 +1854,7 @@ func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) (str
 		arg.PositionID,
 		arg.EmployeeTypeID,
 		arg.EmployeeID,
+		arg.LeaveTypeID,
 		arg.EffectiveFrom,
 		arg.WorkflowVersionID,
 		arg.CurrentStep,
@@ -1973,12 +1982,12 @@ func (q *Queries) InsertNotificationBatch(ctx context.Context, arg InsertNotific
 const insertParameterVersion = `-- name: InsertParameterVersion :one
 INSERT INTO settings_parameter_versions (
     parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id, employee_id,
-    value, effective_from, effective_to, updated_at)
+    leave_type_id, value, effective_from, effective_to, updated_at)
 VALUES (
     $1, $2, $3::text, $4::text,
     $5::text, $6::text, $7::text,
-    $8::text,
-    $9, $10, NULL, now())
+    $8::text, $9::text,
+    $10, $11, NULL, now())
 RETURNING id
 `
 
@@ -1991,6 +2000,7 @@ type InsertParameterVersionParams struct {
 	PositionID     pgtype.Text
 	EmployeeTypeID pgtype.Text
 	EmployeeID     pgtype.Text
+	LeaveTypeID    pgtype.Text
 	Value          []byte
 	EffectiveFrom  pgtype.Date
 }
@@ -2006,6 +2016,7 @@ func (q *Queries) InsertParameterVersion(ctx context.Context, arg InsertParamete
 		arg.PositionID,
 		arg.EmployeeTypeID,
 		arg.EmployeeID,
+		arg.LeaveTypeID,
 		arg.Value,
 		arg.EffectiveFrom,
 	)
@@ -2266,9 +2277,10 @@ WITH ch AS (
                 WHEN 'division' THEN c.division_id
                 WHEN 'position' THEN c.position_id
                 WHEN 'employee_type' THEN c.employee_type_id
+                WHEN 'leave_type' THEN c.leave_type_id
                 WHEN 'employee' THEN c.employee_id
             END, '')::text AS scope_id,
-           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, emp.full_name, 'Global')::text AS scope_name,
+           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, lt.name, emp.full_name, 'Global')::text AS scope_name,
            COALESCE(co.legal_name, lc.legal_name, ec.legal_name, '')::text AS company_name,
            COALESCE(sp.name, wp.name, t.name, c.target_key)::text AS target_name,
            COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), ma.email)::text AS maker_name,
@@ -2288,6 +2300,7 @@ WITH ch AS (
     LEFT JOIN divisions d ON d.id = c.division_id
     LEFT JOIN positions p ON p.id = c.position_id
     LEFT JOIN reference_list_items e ON e.kind = c.employee_type_kind AND e.id = c.employee_type_id
+    LEFT JOIN reference_list_items lt ON lt.kind = c.leave_type_kind AND lt.id = c.leave_type_id
     LEFT JOIN employees emp ON emp.id = c.employee_id
     LEFT JOIN companies ec ON ec.id = emp.company_id
     LEFT JOIN settings_parameters sp ON c.target_type = 'parameter' AND sp.key = c.target_key
@@ -2534,7 +2547,7 @@ LEFT JOIN users mu ON mu.account_id = h.maker_id
 LEFT JOIN users cu ON cu.account_id = h.checker_id
 WHERE ($1::settings_target_type IS NULL OR h.target_type = $1::settings_target_type)
   AND ($2::text IS NULL OR h.target_key = $2::text)
-  AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR COALESCE(c.id, l.company_id, he.company_id) = ANY($4::text[]))
 ORDER BY h.created_at DESC, h.id ASC
 LIMIT $6::int OFFSET $5::int
@@ -2916,6 +2929,10 @@ FROM (
     FROM reference_list_items i
     WHERE $1::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
     UNION ALL
+    SELECT i.id, i.name, NULL::text
+    FROM reference_list_items i
+    WHERE $1::text = 'leave_type' AND i.kind = 'leave_type' AND i.active
+    UNION ALL
     SELECT emp.id, emp.full_name, ec.legal_name
     FROM employees emp
     JOIN companies ec ON ec.id = emp.company_id
@@ -3184,9 +3201,10 @@ WITH v AS (
                 WHEN 'division' THEN ver.division_id
                 WHEN 'position' THEN ver.position_id
                 WHEN 'employee_type' THEN ver.employee_type_id
+                WHEN 'leave_type' THEN ver.leave_type_id
                 WHEN 'employee' THEN ver.employee_id
             END, '')::text AS scope_id,
-           COALESCE(c.legal_name, l.name, d.name, p.name, e.name, emp.full_name, 'Global')::text AS scope_name,
+           COALESCE(c.legal_name, l.name, d.name, p.name, e.name, lt.name, emp.full_name, 'Global')::text AS scope_name,
            COALESCE(c.legal_name, lc.legal_name, ec.legal_name, '')::text AS company_name,
            COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
            (CASE
@@ -3208,6 +3226,7 @@ WITH v AS (
     LEFT JOIN divisions d ON d.id = ver.division_id
     LEFT JOIN positions p ON p.id = ver.position_id
     LEFT JOIN reference_list_items e ON e.kind = ver.employee_type_kind AND e.id = ver.employee_type_id
+    LEFT JOIN reference_list_items lt ON lt.kind = ver.leave_type_kind AND lt.id = ver.leave_type_id
     LEFT JOIN employees emp ON emp.id = ver.employee_id
     LEFT JOIN companies ec ON ec.id = emp.company_id
     LEFT JOIN LATERAL (
@@ -3227,7 +3246,7 @@ SELECT id, parameter_key, scope_level, value, effective_from, effective_to, crea
 FROM v
 WHERE ($1::text IS NULL OR scope_id = $1::text)
   AND ($2::text IS NULL OR status = $2::text)
-  AND ($3::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND ($3::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR row_company_id = ANY($4::text[]))
 ORDER BY effective_from DESC, id ASC
 LIMIT $6::int OFFSET $5::int
