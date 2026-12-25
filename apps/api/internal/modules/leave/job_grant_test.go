@@ -2,6 +2,7 @@ package leave
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -421,6 +422,59 @@ func TestGrantSettleSkipsEmployeeDeactivatedAfterSelection(t *testing.T) {
 	}
 }
 
+// s6-F1 (D03): a deactivation is still open when the settle transaction reads the status. The read takes a share lock, so
+// the settle transaction waits for the deactivation, reads the new status, and writes nothing. A read with no lock would
+// see ACTIVE and grant to an employee that is inactive when the grant commits.
+func TestGrantSettleWaitsForAnOpenDeactivation(t *testing.T) {
+	g := newGrantEnv(t)
+	emp := g.employeeJoined("2025-03-10")
+	g.today = "2026-03-10"
+	ctx := context.Background()
+
+	deactivate, err := g.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = deactivate.Rollback(ctx) }()
+	if _, err := deactivate.Exec(ctx, `UPDATE employees SET status = 'SUSPENDED' WHERE id = $1`, emp); err != nil {
+		t.Fatal(err)
+	}
+
+	type result struct {
+		out settled
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		out, err := g.job().settleEmployee(ctx, emp, day("2026-01-01"), day("2026-03-10"))
+		done <- result{out, err}
+	}()
+
+	waiting := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !waiting; time.Sleep(20 * time.Millisecond) {
+		select {
+		case r := <-done:
+			t.Fatalf("the settle finished before the deactivation committed: %+v, %v", r.out, r.err)
+		default:
+		}
+		waiting = g.count(`SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%FROM employees%FOR SHARE%'`) > 0
+	}
+	if !waiting {
+		t.Fatal("the settle never waited for the employee row")
+	}
+	if err := deactivate.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	if r.out != (settled{}) || g.marks(emp) != 0 || g.lots(emp) != 0 {
+		t.Fatalf("settled %+v, marks %d, lots %d; want nothing for an employee deactivated first", r.out, g.marks(emp), g.lots(emp))
+	}
+}
+
 // s10-F1 (J03): a unique violation is a race only when the due period is settled. With no mark the job reports a failure,
 // so River tries again.
 func TestGrantRaceNeedsASettledPeriod(t *testing.T) {
@@ -439,6 +493,38 @@ func TestGrantRaceNeedsASettledPeriod(t *testing.T) {
 	}
 	if job.settledAfterRace(ctx, emp, day("2027-03-10")) {
 		t.Fatal("an employee with a period due on the date counts as settled")
+	}
+}
+
+// s3-F1 (J03): a unique violation of a table other than the marks rolls the whole employee back and leaves the period
+// open. Run counts a failure, not a race, and returns an error, so River tries again. The test raises the violation with a
+// trigger on the lots table for one employee, and removes the trigger at the end.
+func TestGrantRunCountsAFailureWhenAConflictLeavesTheEmployeeUnmarked(t *testing.T) {
+	g := newGrantEnv(t)
+	emp := g.employeeJoined("2025-03-10")
+	g.today = "2026-03-10"
+	mustExec(t, g.pool, fmt.Sprintf(`CREATE FUNCTION grant_conflict_probe() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.employee_id = '%s' THEN
+				RAISE EXCEPTION 'lot id clash' USING ERRCODE = '23505';
+			END IF;
+			RETURN NEW;
+		END $$`, emp))
+	mustExec(t, g.pool, `CREATE TRIGGER grant_conflict_probe BEFORE INSERT ON leave_lots FOR EACH ROW EXECUTE FUNCTION grant_conflict_probe()`)
+	t.Cleanup(func() {
+		mustExec(t, g.pool, `DROP TRIGGER grant_conflict_probe ON leave_lots`)
+		mustExec(t, g.pool, `DROP FUNCTION grant_conflict_probe()`)
+	})
+
+	res, err := g.job().Run(context.Background())
+	if err == nil {
+		t.Fatal("the run returned no error, so River would not try again")
+	}
+	if res.Failed != 1 || res.Raced != 0 {
+		t.Fatalf("result = %+v, want 1 failed and 0 raced", res)
+	}
+	if g.marks(emp) != 0 || g.lots(emp) != 0 {
+		t.Fatalf("the period is not open: marks %d, lots %d", g.marks(emp), g.lots(emp))
 	}
 }
 

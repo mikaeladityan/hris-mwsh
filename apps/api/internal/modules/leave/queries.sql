@@ -259,11 +259,13 @@ ORDER BY e.id
 LIMIT @take::int;
 
 -- Whether the employee is ACTIVE now, read under the employee lock by the grant job. The batch selected the employee
--- before the lock, so the status can have changed since (BR3).
+-- before the lock, so the status can have changed since (BR3). FOR SHARE makes a status change that is still open commit
+-- first, and a later change wait until the grant transaction ends (D03, s6-F1).
 -- name: IsEmployeeActive :one
 SELECT (status = 'ACTIVE')::boolean AS active
 FROM employees
-WHERE id = @id;
+WHERE id = @id
+FOR SHARE;
 
 -- The latest mark of one employee, read under the employee lock. No row means that the employee has no mark yet.
 -- name: GetLatestGrantMark :one
