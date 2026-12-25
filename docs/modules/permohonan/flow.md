@@ -123,7 +123,7 @@ Both jobs take small batches with `FOR UPDATE SKIP LOCKED` (J01 to J03). Each it
 | Correction from an approved request | permohonan → attendance | `attendanceports.AttendanceRequestApplier` (exists; `UnwiredApplier` is replaced by the wiring) | planned |
 | Open `OUT_OF_ZONE_REVIEW` request | attendance → permohonan | `attendanceports.RequestOpener` (exists; permohonan implements it, inside the punch transaction) | planned |
 | Which punches have an open request | attendance → permohonan | `attendanceports.OpenRequestReader` (exists) | planned |
-| Approved time off for a batch of employee and date pairs | attendance, schedule, overtime → permohonan | `platform/timeoffports.TimeOffReader` (new): answers a list of claims per pair (slot `MORNING`, `AFTERNOON`, or `FULL`, type, `excuses_attendance`), one statement | planned |
+| Approved time off for a batch of employee and date pairs | attendance, schedule → permohonan | `platform/timeoffports.TimeOffReader` (new): answers a list of claims per pair (slot `MORNING`, `AFTERNOON`, or `FULL`, type, `excuses_attendance`), one statement | planned |
 | List and decide overtime order items in the queue | permohonan → overtime | `platform/approvalinbox.Source` (new, user decision (4)): `Kind()`, `ListWaiting`, `CountWaiting`, `Get`, `Decide`. The kind is `OVERTIME_ORDER`. `overtime` implements it. `internal/app` registers each source. `permohonan` calls only the interface, so no module imports another | planned |
 
 `TimeOffReader` answers only claims that belong to an `APPROVED` request. A `PENDING` request does not excuse a day. Two half-day claims on one date return two list entries.

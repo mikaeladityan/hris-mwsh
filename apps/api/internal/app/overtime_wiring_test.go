@@ -27,15 +27,6 @@ func TestAppWiringOvertimeSourceRegistered(t *testing.T) {
 	}
 }
 
-// W2 (plan T67): the overtime service has no TimeOffReader consumer today, so no field of overtime takes the reader. The
-// shared binding stays the permohonan reader, so a later overtime consumer takes the real one and never the default.
-func TestAppWiringTimeOffReaderBoundForOvertime(t *testing.T) {
-	bindings, _ := wiringBindings(t)
-	if _, isDefault := bindings.TimeOff.(timeoffports.UnwiredTimeOffReader); isDefault || bindings.TimeOff == nil {
-		t.Fatalf("TimeOffReader is %T, want the permohonan implementation", bindings.TimeOff)
-	}
-}
-
 // W2 (plan T67, BR10, AB10): the window port of attendance is the overtime reader, in the API bindings.
 func TestAppWiringOvertimeWindowReaderBound(t *testing.T) {
 	bindings, _ := wiringBindings(t)
