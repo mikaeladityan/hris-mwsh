@@ -230,6 +230,57 @@ func TestAB42_TheLengthCheckRunsOnTheRawText(t *testing.T) {
 	}
 }
 
+// AB42 (ntqa-r1-s0-F6): preferred_name has the limit 100. The raw text of 101 characters answers 422 on the route although
+// the tidy result "Ab Cd" is short; 100 characters answer 201 and store the tidy result.
+func TestAB42_TheRouteRefusesARawPreferredNameOf101CharactersAndAcceptsOneOf100(t *testing.T) {
+	h := newHTTPEnv(t)
+	in := h.body()
+	in.PreferredName = strPtr("ab" + strings.Repeat(" ", 97) + "cd")
+	before := h.rows()
+
+	wantError(t, h.do(http.MethodPost, createPath, h.managerToken(), payload(t, in)), http.StatusUnprocessableEntity, "")
+
+	h.wantNothingSaved(before)
+	in.PreferredName = strPtr("ab" + strings.Repeat(" ", 96) + "cd")
+	in.IdempotencyKey = h.newKey()
+	wantStatus(t, h.do(http.MethodPost, createPath, h.managerToken(), payload(t, in)), http.StatusCreated)
+	if got := queryString(t, h.pool, `SELECT preferred_name FROM employees ORDER BY created_at DESC LIMIT 1`); got != "Ab Cd" {
+		t.Fatalf("stored preferred name = %q, want Ab Cd", got)
+	}
+}
+
+// AC158 (ntqa-r1-s0-F7): a PATCH with the two name fields and no other field tidies both and stores the profile split.
+func TestAC158_APatchOfOnlyFullNameAndPreferredNameTidiesBothAndSplitsTheProfile(t *testing.T) {
+	h := newHTTPEnv(t)
+	created := h.created(h.body())
+
+	rec := h.patch(h.managerToken(), created.Id, `{"full_name":"BUDI SANTOSO","preferred_name":"BUDI"}`)
+
+	wantStatus(t, rec, http.StatusOK)
+	if got := queryString(t, h.pool, `SELECT full_name || '|' || preferred_name FROM employees WHERE id = $1`, created.Id); got != "Budi Santoso|Budi" {
+		t.Fatalf("stored names = %q, want Budi Santoso|Budi", got)
+	}
+	if got := queryString(t, h.pool, `SELECT first_name || '|' || last_name FROM users WHERE account_id = $1`, created.Account.Id); got != "Budi|Santoso" {
+		t.Fatalf("stored profile names = %q, want Budi|Santoso", got)
+	}
+}
+
+// AC153, S11 (ntqa-r1-s0-F9): over HTTP the first create with a key answers 201, and a second create with the same key
+// and another raw spelling of the same tidy name answers 409 IDEMPOTENCY_KEY_REUSED.
+func TestS11_TheRouteAnswers201ThenConflict409ForTwoSpellingsWithOneKey(t *testing.T) {
+	h := newHTTPEnv(t)
+	first := h.body()
+	first.FullName = "BUDI  SANTOSO"
+
+	wantStatus(t, h.do(http.MethodPost, createPath, h.managerToken(), payload(t, first)), http.StatusCreated)
+	before := h.rows()
+	second := first
+	second.FullName = "budi santoso"
+
+	wantError(t, h.do(http.MethodPost, createPath, h.managerToken(), payload(t, second)), http.StatusConflict, "IDEMPOTENCY_KEY_REUSED")
+	h.wantNothingSaved(before)
+}
+
 func TestS11_TwoSpellingsOfOneTidyNameWithOneKeyAnswer201Then409(t *testing.T) {
 	e := newEnv(t)
 	first := e.body()
