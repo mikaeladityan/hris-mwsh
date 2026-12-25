@@ -46,14 +46,14 @@ const run = (over: Partial<LeaveAdjustmentRunRowDTO> = {}): LeaveAdjustmentRunRo
     ...over,
 });
 
-function withUser(node: ReactNode) {
+function withUser(node: ReactNode, permissions: string[] = [PERMISSIONS.leave.balanceAdjust]) {
     const store = createStore();
     store.set(currentUserAtom, {
         id: "me",
         email: "me@example.test",
         status: "ACTIVE",
         role: "hr",
-        permissions: [PERMISSIONS.leave.balanceAdjust],
+        permissions,
         is_system: false,
         profile: { first_name: "Me", last_name: null, photo: null },
     });
@@ -124,10 +124,17 @@ describe("LeaveImportStatus", () => {
             progress: 100,
             result: { created: 118, updated: 0, skipped: 2, failed: 0, issues: [], issues_total: 0 },
         });
-        render(<LeaveImportStatus importId={IMPORT_ID} />);
+        render(withUser(<LeaveImportStatus importId={IMPORT_ID} />, [PERMISSIONS.leave.balanceAdjust, PERMISSIONS.leave.balanceRead]));
         expect(screen.getByText("Impor selesai.")).toBeTruthy();
         expect(screen.getByText("118")).toBeTruthy();
         expect(screen.getByRole("link", { name: "Lihat Saldo Cuti" }).getAttribute("href")).toBe("/cuti/saldo");
+    });
+
+    it("hides the link to the balances from a user without `leave:balance:read` (tofe-r1-s6-F5)", () => {
+        mocks.status.data = status({ state: "completed", progress: 100 });
+        render(withUser(<LeaveImportStatus importId={IMPORT_ID} />));
+        expect(screen.queryByRole("link", { name: "Lihat Saldo Cuti" })).toBeNull();
+        expect(screen.getByRole("link", { name: "Lihat Riwayat Unggah" })).toBeTruthy();
     });
 
     it("tells that a failed run may have saved rows, and links to the history", () => {

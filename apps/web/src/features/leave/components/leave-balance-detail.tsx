@@ -13,8 +13,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { EMPLOYEE_STATUS_LABELS } from "@/features/employee/employee.labels";
 import { ApiClientError } from "@/lib/api-error";
 import type { LeaveBucketBalanceDTO, LeaveLotDTO } from "@/lib/contract-types";
+import { useReturnToLastPage } from "@/lib/list-page";
 import { PERMISSIONS } from "@/shared/permissions";
 import { LEAVE_ADMIN_TAKE, toLedgerQuery, type PagedSearch } from "../leave-list.search";
 import { formatDays, formatHistoryDate } from "../leave.format";
@@ -98,6 +100,14 @@ export function LeaveBalanceDetail({ employeeId, search, onSearch }: Props) {
     const detail = useLeaveBalanceDetail(employeeId);
     const ledger = useLeaveBalanceLedger(employeeId, toLedgerQuery(search));
     usePageTitle(detail.data ? `Saldo ${detail.data.employee_name}` : "Saldo Cuti");
+    // A ledger page behind the last page keeps its pager and moves to the last page (DS-G06).
+    useReturnToLastPage({
+        page: search.page,
+        total: ledger.data?.total,
+        take: LEAVE_ADMIN_TAKE,
+        settled: !ledger.isFetching,
+        onPage: (page) => onSearch({ ...search, page }),
+    });
 
     if (detail.isLoading) {
         return (
@@ -144,7 +154,7 @@ export function LeaveBalanceDetail({ employeeId, search, onSearch }: Props) {
                         {data.employee_name} <span className="text-muted-foreground">({data.employee_number})</span>
                     </h1>
                     <div>
-                        <StatusPill className="border-border bg-muted text-muted-foreground">{data.status}</StatusPill>
+                        <StatusPill className="border-border bg-muted text-muted-foreground">{EMPLOYEE_STATUS_LABELS[data.status]}</StatusPill>
                     </div>
                 </div>
                 {!isOwnBalance && (
@@ -167,7 +177,7 @@ export function LeaveBalanceDetail({ employeeId, search, onSearch }: Props) {
                     <TableLoadError object="riwayat saldo" onRetry={() => void ledger.refetch()} />
                 ) : ledger.isLoading ? (
                     <TableSkeleton />
-                ) : !ledger.isFetching && entries.length === 0 ? (
+                ) : !ledger.isFetching && ledger.data?.total === 0 ? (
                     <p className="py-6 text-center text-sm text-muted-foreground">Belum ada riwayat saldo</p>
                 ) : (
                     <DataTable

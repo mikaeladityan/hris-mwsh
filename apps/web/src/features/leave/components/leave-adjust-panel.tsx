@@ -96,17 +96,31 @@ function PanelBody({ slot, employeeId, onClose, requestClose }: BodyProps) {
                             <Controller
                                 control={control}
                                 name="bucket"
-                                render={({ field }) => (
-                                    <RadioGroup aria-labelledby="adjust-bucket-label" value={field.value} onValueChange={field.onChange} className="gap-2">
-                                        {BUCKETS.map((bucket) => (
-                                            <div key={bucket} className="flex items-center gap-2">
-                                                <RadioGroupItem id={`adjust-bucket-${bucket}`} value={bucket} />
-                                                <Label htmlFor={`adjust-bucket-${bucket}`} className="text-sm font-medium">
-                                                    {BUCKET_LABELS[bucket]}
-                                                </Label>
-                                            </div>
-                                        ))}
-                                    </RadioGroup>
+                                render={({ field, fieldState }) => (
+                                    <>
+                                        <RadioGroup
+                                            aria-labelledby="adjust-bucket-label"
+                                            aria-invalid={fieldState.error ? true : undefined}
+                                            aria-describedby={fieldState.error ? "adjust-bucket-error" : undefined}
+                                            value={field.value}
+                                            onValueChange={field.onChange}
+                                            className="gap-2"
+                                        >
+                                            {BUCKETS.map((bucket) => (
+                                                <div key={bucket} className="flex items-center gap-2">
+                                                    <RadioGroupItem id={`adjust-bucket-${bucket}`} value={bucket} />
+                                                    <Label htmlFor={`adjust-bucket-${bucket}`} className="text-sm font-medium">
+                                                        {BUCKET_LABELS[bucket]}
+                                                    </Label>
+                                                </div>
+                                            ))}
+                                        </RadioGroup>
+                                        {fieldState.error?.message && (
+                                            <p id="adjust-bucket-error" className="text-destructive text-xs">
+                                                {fieldState.error.message}
+                                            </p>
+                                        )}
+                                    </>
                                 )}
                             />
                         </div>

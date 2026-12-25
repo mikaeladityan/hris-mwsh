@@ -18,6 +18,7 @@ function BalanceCard({ balance, nextExpiry }: { balance: LeaveBucketBalanceDTO; 
             </CardHeader>
             <CardContent className="flex flex-col gap-1 px-4">
                 <p className="text-2xl font-semibold tabular-nums">{formatDays(balance.available_units)} tersedia</p>
+                <p className="text-sm text-muted-foreground tabular-nums">{formatDays(balance.balance_units)} saldo</p>
                 {balance.held_units > 0 && (
                     <p className="text-sm text-muted-foreground tabular-nums">{formatDays(balance.held_units)} ditahan</p>
                 )}

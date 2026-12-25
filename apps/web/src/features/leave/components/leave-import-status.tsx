@@ -1,11 +1,13 @@
 import { useEffect } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Can } from "@/components/auth/can";
 import { ImportProgress } from "@/components/import/import-progress";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ApiClientError } from "@/lib/api-error";
+import { PERMISSIONS } from "@/shared/permissions";
 import { LEAVE_IMPORT_FAILED_TEXT, LEAVE_IMPORT_MESSAGES } from "../leave.import.messages";
 import { useLeaveImportStatus } from "../use.leave";
 
@@ -54,11 +56,14 @@ export function LeaveImportStatus({ importId }: Props) {
                             </Link>
                         </Button>
                         {final ? (
+                            // The balance list needs `leave:balance:read`; the status page needs `leave:balance:adjust` only (AC23).
+                            <Can perm={PERMISSIONS.leave.balanceRead}>
                             <Button asChild>
                                 <Link to="/cuti/saldo" search={{ page: 1 }}>
                                     Lihat Saldo Cuti
                                 </Link>
                             </Button>
+                            </Can>
                         ) : null}
                     </div>
                 </CardContent>

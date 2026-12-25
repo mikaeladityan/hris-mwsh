@@ -13,7 +13,8 @@ import { useMyLeaveLedger } from "../use.leave";
 function HistoryRow({ entry }: { entry: LeaveLedgerEntryDTO }) {
     const units = entryDisplayUnits(entry);
     // Text carries the sign, so colour is never the only signal (DS-A05).
-    const detail = entry.reason ?? entry.reference_label;
+    // The reference and the reason are two facts (leave ui.md → Own history): show both when they differ (AC24).
+    const details = [entry.reference_label, entry.reason].filter((text, index, all): text is string => Boolean(text) && all.indexOf(text) === index);
     return (
         <li data-testid="leave-history-row" className="flex items-start justify-between gap-3 rounded-md border border-border bg-background px-3 py-3">
             <div className="flex min-w-0 flex-col gap-0.5">
@@ -22,7 +23,11 @@ function HistoryRow({ entry }: { entry: LeaveLedgerEntryDTO }) {
                     {ENTRY_KIND_LABELS[entry.kind]}
                     <span className="font-normal text-muted-foreground"> · {BUCKET_LABELS[entry.bucket]}</span>
                 </span>
-                {detail && <span className="break-words text-xs text-muted-foreground">{detail}</span>}
+                {details.map((text) => (
+                    <span key={text} className="break-words text-xs text-muted-foreground">
+                        {text}
+                    </span>
+                ))}
             </div>
             <span className={cn("shrink-0 text-sm font-semibold tabular-nums", units < 0 ? "text-destructive" : "text-success")}>
                 {formatSignedDays(units)}
@@ -88,10 +93,23 @@ export function LeaveHistoryInfiniteScroll() {
                 <p aria-live="polite" className="text-center text-xs text-muted-foreground">
                     {rows.length} riwayat dimuat
                 </p>
-                {hasNextPage && (
-                    <Button variant="outline" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()} className="self-center">
-                        {isFetchingNextPage ? "Memuat..." : "Muat Lagi"}
-                    </Button>
+                {isFetchNextPageError ? (
+                    // The loaded rows stay; only the next page failed (leave ui.md → States).
+                    <Alert variant="destructive">
+                        <AlertTriangle aria-hidden="true" />
+                        <AlertTitle>Riwayat berikutnya gagal dimuat.</AlertTitle>
+                        <AlertDescription>
+                            <Button variant="outline" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+                                Coba Lagi
+                            </Button>
+                        </AlertDescription>
+                    </Alert>
+                ) : (
+                    hasNextPage && (
+                        <Button variant="outline" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()} className="self-center">
+                            {isFetchingNextPage ? "Memuat..." : "Muat Lagi"}
+                        </Button>
+                    )
                 )}
             </>
         );

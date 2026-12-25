@@ -38,6 +38,12 @@ describe("AC7: the balance cards", () => {
         expect(screen.getByText("1 hari tersedia")).toBeTruthy();
     });
 
+    it("shows the total balance next to the available days (tofe-r1-s6-F4)", () => {
+        render(<LeaveEmployeeBalance />);
+        expect(screen.getByText("24 hari saldo")).toBeTruthy();
+        expect(screen.getByText("1 hari saldo")).toBeTruthy();
+    });
+
     it("shows no held line when nothing is held", () => {
         render(<LeaveEmployeeBalance />);
         expect(screen.getAllByText(/ditahan/)).toHaveLength(1);

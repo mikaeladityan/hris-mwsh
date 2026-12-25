@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { useReturnToLastPage } from "@/lib/list-page";
 import { PERMISSIONS } from "@/shared/permissions";
 import { LEAVE_ADMIN_TAKE, toBalanceListQuery, type BalanceListSearch } from "../leave-list.search";
 import { useLeaveBalanceList } from "../use.leave";
@@ -28,6 +29,14 @@ export function LeaveBalanceList({ search, onSearch }: Props) {
     usePageTitle("Saldo Cuti");
     const balances = useLeaveBalanceList(toBalanceListQuery(search));
     const items = balances.data?.items ?? [];
+    // A page behind the last page keeps its pager and moves to the last page, with the same filters (DS-G06).
+    useReturnToLastPage({
+        page: search.page,
+        total: balances.data?.total,
+        take: LEAVE_ADMIN_TAKE,
+        settled: !balances.isFetching,
+        onPage: (page) => onSearch({ ...search, page }),
+    });
     const hasFilter = Boolean(search.search) || countBalanceFilters(search) > 0;
 
     return (
@@ -50,7 +59,7 @@ export function LeaveBalanceList({ search, onSearch }: Props) {
                             <TableLoadError object="saldo cuti" onRetry={() => void balances.refetch()} />
                         ) : balances.isLoading ? (
                             <TableSkeleton />
-                        ) : !balances.isFetching && items.length === 0 ? (
+                        ) : !balances.isFetching && balances.data?.total === 0 ? (
                             <div className="flex flex-col items-center gap-3 py-10 text-center">
                                 <p className="text-sm text-muted-foreground">{hasFilter ? "Tidak ada karyawan untuk filter ini" : "Belum ada saldo cuti."}</p>
                                 {hasFilter && (

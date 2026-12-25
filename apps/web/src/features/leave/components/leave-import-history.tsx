@@ -10,6 +10,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import type { LeaveAdjustmentRunRowDTO } from "@/lib/contract-types";
+import { useReturnToLastPage } from "@/lib/list-page";
 import { cn, formatNumber, formatWib } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { LEAVE_ADMIN_TAKE, toRunListQuery, type PagedSearch } from "../leave-list.search";
@@ -75,6 +76,14 @@ export function LeaveImportHistory({ search, onSearch }: Props) {
     usePageTitle("Riwayat Unggah");
     const runs = useLeaveImportList(toRunListQuery(search));
     const items = runs.data?.items ?? [];
+    // A page behind the last page keeps its pager and moves to the last page (DS-F02).
+    useReturnToLastPage({
+        page: search.page,
+        total: runs.data?.total,
+        take: LEAVE_ADMIN_TAKE,
+        settled: !runs.isFetching,
+        onPage: (page) => onSearch({ ...search, page }),
+    });
 
     return (
         <div className="flex w-full flex-col gap-6">
@@ -94,7 +103,7 @@ export function LeaveImportHistory({ search, onSearch }: Props) {
                         <TableLoadError object="riwayat unggah" onRetry={() => void runs.refetch()} />
                     ) : runs.isLoading ? (
                         <TableSkeleton />
-                    ) : !runs.isFetching && items.length === 0 ? (
+                    ) : !runs.isFetching && runs.data?.total === 0 ? (
                         <p className="py-10 text-center text-sm text-muted-foreground">Belum ada unggahan</p>
                     ) : (
                         <DataTable

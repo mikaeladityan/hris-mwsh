@@ -121,11 +121,21 @@ describe("infinite scroll", () => {
         expect(screen.queryByRole("button", { name: "Muat Lagi" })).toBeNull();
     });
 
-    it("stops the auto-load after a failed next page and keeps the retry button", () => {
+    it("stops the auto-load after a failed next page, keeps the rows, and shows an alert with `Coba Lagi` (tofe-r1-s6-F1)", () => {
         state.ledger = loaded([[row()], [row({ id: "b" })]], { hasNextPage: true, isFetchNextPageError: true });
         render(<LeaveHistoryInfiniteScroll />);
         expect(observerCallback).toBeNull();
-        expect(screen.getByRole("button", { name: "Muat Lagi" })).toBeTruthy();
+        expect(screen.getAllByTestId("leave-history-row")).toHaveLength(2);
+        expect(screen.getByText("Riwayat berikutnya gagal dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(state.fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the reference and the reason as two lines when both exist (tofe-r1-s6-F3)", () => {
+        state.ledger = loaded([[row({ kind: "HOLD", balance_units: 0, held_units: 2, reference_label: "PMH-0001", reason: "Cuti tahunan" })]]);
+        render(<LeaveHistoryInfiniteScroll />);
+        expect(screen.getByText("PMH-0001")).toBeTruthy();
+        expect(screen.getByText("Cuti tahunan")).toBeTruthy();
     });
 });
 

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 // AC24: the HR list `/cuti/saldo` (leave ui.md → Balance list). The real component, columns, filters, and `DataTable`; fakes only
 // for the data hooks, the lookups, the router link, the row menu, and the page title.
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
@@ -12,6 +12,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 
 const mocks = vi.hoisted(() => ({
     query: { data: undefined as unknown, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() },
+    lookup: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -20,7 +21,13 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
         createElement("a", { href: params?.employeeId ? to.replace("$employeeId", params.employeeId) : to }, children),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
-vi.mock("@/features/leave/use.leave", () => ({ useLeaveBalanceList: () => mocks.query }));
+vi.mock("@/features/leave/use.leave", () => ({
+    useLeaveBalanceList: () => mocks.query,
+    useLeaveEmployeeLookup: (params: unknown) => {
+        mocks.lookup(params);
+        return { data: { items: [{ id: "e1", employee_number: "EMP-0001", name: "Budi" }] }, isLoading: false };
+    },
+}));
 vi.mock("@/features/settings/lookup/use.lookup", () => ({
     useLookupCompanies: () => ({ data: { pages: [{ items: [{ id: "c1", name: "PT Maju" }] }] }, isLoading: false }),
 }));
@@ -138,13 +145,17 @@ describe("LeaveBalanceList", () => {
         expect(screen.queryByRole("button", { name: "Reset Filter" })).toBeNull();
     });
 
-    it("writes the search to the URL after 500 ms and resets the page", () => {
-        vi.useFakeTimers();
-        const { onSearch } = renderList({ page: 3 });
-        fireEvent.change(screen.getByLabelText("Cari Karyawan"), { target: { value: "Budi" } });
-        expect(onSearch).not.toHaveBeenCalled();
-        act(() => void vi.advanceTimersByTime(500));
-        expect(onSearch).toHaveBeenCalledWith({ page: 1, search: "Budi" });
+    it("offers the employee lookup and shows the chosen employee number from the URL (tofe-r1-s5-F1)", () => {
+        renderList({ page: 1, search: "EMP-0001" });
+        expect(screen.getByLabelText("Cari Karyawan").textContent).toContain("EMP-0001");
+        expect(mocks.lookup).toHaveBeenCalledWith({ take: 20 });
+    });
+
+    it("keeps the pager and asks for the last page when the page lies behind the rows (tofe-r1-s5-F3)", () => {
+        mocks.query.data = { items: [], total: 1, page: 2, take: 25 };
+        const { onSearch } = renderList({ page: 2, status: "ACTIVE" });
+        expect(screen.queryByText("Belum ada saldo cuti.")).toBeNull();
+        expect(onSearch).toHaveBeenCalledWith({ page: 1, status: "ACTIVE" });
     });
 
     it("counts the active filters on the `Filter` button", () => {
