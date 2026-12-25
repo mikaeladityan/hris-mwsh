@@ -13,6 +13,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 const mocks = vi.hoisted(() => ({
     query: { data: undefined as unknown, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() },
     lookup: vi.fn(),
+    listArgs: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -22,7 +23,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/leave/use.leave", () => ({
-    useLeaveBalanceList: () => mocks.query,
+    useLeaveBalanceList: (params: unknown) => {
+        mocks.listArgs(params);
+        return mocks.query;
+    },
     useLeaveEmployeeLookup: (params: unknown) => {
         mocks.lookup(params);
         return { data: { items: [{ id: "e1", employee_number: "EMP-0001", name: "Budi" }] }, isLoading: false };
@@ -81,6 +85,7 @@ function renderList(search = { page: 1 } as Parameters<typeof LeaveBalanceList>[
 beforeEach(() => {
     Object.assign(mocks.query, { data: { items: [row()], total: 60, page: 1, take: 25 }, isLoading: false, isFetching: false, isError: false });
     mocks.query.refetch.mockReset();
+    mocks.listArgs.mockReset();
 });
 afterEach(() => {
     cleanup();
@@ -120,7 +125,8 @@ describe("LeaveBalanceList", () => {
         mocks.query.isLoading = true;
         mocks.query.data = undefined;
         renderList();
-        // The skeleton is a table of placeholder cells: no header text and no row data.
+        // The skeleton is a table of placeholder cells: placeholders show, and no header text or row data does (tofe-r1-s38-F3).
+        expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
         expect(screen.queryByText("Nomor Karyawan")).toBeNull();
         expect(screen.queryByText("EMP-0123")).toBeNull();
         cleanup();
@@ -156,6 +162,20 @@ describe("LeaveBalanceList", () => {
         const { onSearch } = renderList({ page: 2, status: "ACTIVE" });
         expect(screen.queryByText("Belum ada saldo cuti.")).toBeNull();
         expect(onSearch).toHaveBeenCalledWith({ page: 1, status: "ACTIVE" });
+    });
+
+    it("asks for page 1 with take 25 first, then moves to page 2 and keeps the filters (AC24, tofe-r1-s38-F2)", () => {
+        const { onSearch } = renderList({ page: 1, status: "ACTIVE" });
+        expect(mocks.listArgs).toHaveBeenLastCalledWith({ page: 1, take: 25, status: "ACTIVE" });
+
+        fireEvent.click(screen.getByRole("button", { name: "Halaman berikutnya" }));
+
+        expect(onSearch).toHaveBeenCalledWith({ page: 2, status: "ACTIVE" });
+    });
+
+    it("asks the hook for the page of the URL: page 2 gives page 2 with take 25 (AC24, tofe-r1-s38-F2)", () => {
+        renderList({ page: 2, status: "ACTIVE" });
+        expect(mocks.listArgs).toHaveBeenLastCalledWith({ page: 2, take: 25, status: "ACTIVE" });
     });
 
     it("counts the active filters on the `Filter` button", () => {

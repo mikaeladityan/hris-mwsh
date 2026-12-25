@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 // AC20, AC23, BR18: the upload history `/cuti/penyesuaian` and the status page `/cuti/penyesuaian/$importId` (leave ui.md →
 // Upload history, Upload wizard). The real components and `DataTable`; fakes only for the hooks, the router, and the page title.
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
@@ -14,6 +14,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 const mocks = vi.hoisted(() => ({
     navigate: vi.fn(),
     list: { data: undefined as unknown, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() },
+    listArgs: vi.fn(),
     status: { data: undefined as unknown, error: null as unknown, isError: false, refetch: vi.fn() },
 }));
 
@@ -25,7 +26,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/leave/use.leave", () => ({
-    useLeaveImportList: () => mocks.list,
+    useLeaveImportList: (params: unknown) => {
+        mocks.listArgs(params);
+        return mocks.list;
+    },
     useLeaveImportStatus: () => mocks.status,
 }));
 
@@ -64,6 +68,7 @@ beforeEach(() => {
     Object.assign(mocks.list, { data: { items: [run()], total: 1, page: 1, take: 25 }, isLoading: false, isFetching: false, isError: false });
     Object.assign(mocks.status, { data: undefined, error: null, isError: false });
     mocks.navigate.mockReset();
+    mocks.listArgs.mockReset();
 });
 afterEach(cleanup);
 
@@ -88,6 +93,20 @@ describe("LeaveImportHistory", () => {
         const links = screen.getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/cuti/penyesuaian/"));
         expect(links.map((link) => link.getAttribute("href")).filter((href) => href !== "/cuti/penyesuaian/unggah")).toEqual([`/cuti/penyesuaian/${IMPORT_ID}`]);
         expect(screen.getByText("Gagal")).toBeTruthy();
+    });
+
+    it("asks for the page of the URL with take 25 and moves to the next page (T107, tofe-r1-s39-F2)", () => {
+        mocks.list.data = { items: [run()], total: 60, page: 1, take: 25 };
+        const onSearch = vi.fn();
+        render(withUser(<LeaveImportHistory search={{ page: 1 }} onSearch={onSearch} />));
+        expect(mocks.listArgs).toHaveBeenLastCalledWith({ page: 1, take: 25 });
+
+        fireEvent.click(screen.getByRole("button", { name: "Halaman berikutnya" }));
+        expect(onSearch).toHaveBeenCalledWith({ page: 2 });
+        cleanup();
+
+        render(withUser(<LeaveImportHistory search={{ page: 2 }} onSearch={vi.fn()} />));
+        expect(mocks.listArgs).toHaveBeenLastCalledWith({ page: 2, take: 25 });
     });
 
     it("has the primary action `Unggah Penyesuaian` and the empty text", () => {

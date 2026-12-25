@@ -41,21 +41,33 @@ const loaded = (pages: LeaveLedgerEntryDTO[][], extra: Record<string, unknown> =
     ...extra,
 });
 
-let observerCallback: ((entries: { isIntersecting: boolean }[]) => void) | null = null;
+// The fake records the elements that the component passes to `observe`. `intersect` reports only a registered element, so a
+// component that never observes its sentinel loads nothing (tofe-r1-s39-F1).
+type FakeObserver = { callback: (entries: { isIntersecting: boolean; target: Element }[]) => void; observed: Element[] };
+let observers: FakeObserver[] = [];
+const intersect = () => {
+    for (const observer of observers) observer.callback(observer.observed.map((target) => ({ isIntersecting: true, target })));
+};
 
 beforeEach(() => {
     state.fetchNextPage.mockReset();
     state.refetch.mockReset();
     state.ledger = loaded([[row()]]);
-    observerCallback = null;
+    observers = [];
     vi.stubGlobal(
         "IntersectionObserver",
         class {
-            constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
-                observerCallback = cb;
+            private readonly record: FakeObserver;
+            constructor(cb: FakeObserver["callback"]) {
+                this.record = { callback: cb, observed: [] };
+                observers.push(this.record);
             }
-            observe() {}
-            disconnect() {}
+            observe(target: Element) {
+                this.record.observed.push(target);
+            }
+            disconnect() {
+                this.record.observed = [];
+            }
         },
     );
 });
@@ -105,8 +117,18 @@ describe("infinite scroll", () => {
     it("loads the next page when the sentinel enters the view", () => {
         state.ledger = loaded([[row()], [row({ id: "b" })]], { hasNextPage: true });
         render(<LeaveHistoryInfiniteScroll />);
-        observerCallback?.([{ isIntersecting: true }]);
+        const observed = observers.flatMap((observer) => observer.observed);
+        expect(observed).toHaveLength(1);
+        expect(document.body.contains(observed[0] as Element)).toBe(true);
+        intersect();
         expect(state.fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("observes nothing on the last page, so nothing loads", () => {
+        render(<LeaveHistoryInfiniteScroll />);
+        expect(observers.flatMap((observer) => observer.observed)).toHaveLength(0);
+        intersect();
+        expect(state.fetchNextPage).not.toHaveBeenCalled();
     });
 
     it("loads the next page with the Muat Lagi button", () => {
@@ -124,7 +146,7 @@ describe("infinite scroll", () => {
     it("stops the auto-load after a failed next page, keeps the rows, and shows an alert with `Coba Lagi` (tofe-r1-s6-F1)", () => {
         state.ledger = loaded([[row()], [row({ id: "b" })]], { hasNextPage: true, isFetchNextPageError: true });
         render(<LeaveHistoryInfiniteScroll />);
-        expect(observerCallback).toBeNull();
+        expect(observers).toHaveLength(0);
         expect(screen.getAllByTestId("leave-history-row")).toHaveLength(2);
         expect(screen.getByText("Riwayat berikutnya gagal dimuat.")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));

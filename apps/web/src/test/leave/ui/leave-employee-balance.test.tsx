@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T111, AC7, AC4, AC24: the balance cards and the lapse line of the employee tab `Saldo Cuti`.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LeaveEmployeeBalance } from "@/features/leave/components/leave-employee-balance";
 import type { ResponseLeaveMyBalancesDTO } from "@/lib/contract-types";
@@ -28,20 +28,42 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+// The card of a bucket is found by its title, so swapped contents fail (tofe-r1-s38-F1).
+const cardOf = (title: string): HTMLElement => {
+    const card = screen.getByText(title).closest('[data-testid="leave-balance-card"]');
+    expect(card).not.toBeNull();
+    return card as HTMLElement;
+};
+
 describe("AC7: the balance cards", () => {
     it("shows one card per bucket with the available and the held days", () => {
         render(<LeaveEmployeeBalance />);
-        expect(screen.getByText("Cuti Tahunan")).toBeTruthy();
-        expect(screen.getByText("18 hari tersedia")).toBeTruthy();
-        expect(screen.getByText("6 hari ditahan")).toBeTruthy();
-        expect(screen.getByText("Cuti Pengganti")).toBeTruthy();
-        expect(screen.getByText("1 hari tersedia")).toBeTruthy();
+        const annual = within(cardOf("Cuti Tahunan"));
+        expect(annual.getByText("18 hari tersedia")).toBeTruthy();
+        expect(annual.getByText("6 hari ditahan")).toBeTruthy();
+        const compensatory = within(cardOf("Cuti Pengganti"));
+        expect(compensatory.getByText("1 hari tersedia")).toBeTruthy();
+        expect(compensatory.queryByText(/ditahan/)).toBeNull();
     });
 
     it("shows the total balance next to the available days (tofe-r1-s6-F4)", () => {
         render(<LeaveEmployeeBalance />);
-        expect(screen.getByText("24 hari saldo")).toBeTruthy();
-        expect(screen.getByText("1 hari saldo")).toBeTruthy();
+        expect(within(cardOf("Cuti Tahunan")).getByText("24 hari saldo")).toBeTruthy();
+        expect(within(cardOf("Cuti Pengganti")).getByText("1 hari saldo")).toBeTruthy();
+    });
+
+    it("follows the bucket of the DTO, not the order of the cards", () => {
+        state.balances = loaded(
+            balances({
+                balances: [
+                    { bucket: "COMPENSATORY", balance_units: 2, held_units: 0, available_units: 2 },
+                    { bucket: "ANNUAL", balance_units: 48, held_units: 12, available_units: 36 },
+                ],
+            }),
+        );
+        render(<LeaveEmployeeBalance />);
+        expect(within(cardOf("Cuti Tahunan")).getByText("18 hari tersedia")).toBeTruthy();
+        expect(within(cardOf("Cuti Pengganti")).getByText("1 hari tersedia")).toBeTruthy();
     });
 
     it("shows no held line when nothing is held", () => {
@@ -66,9 +88,10 @@ describe("AC7: the balance cards", () => {
 });
 
 describe("AC4: the lapse line", () => {
-    it("shows the earliest lapse under the card of its bucket", () => {
+    it("shows the earliest lapse under the card of its bucket only", () => {
         render(<LeaveEmployeeBalance />);
-        expect(screen.getByText("6 hari hangus pada 10 September 2027")).toBeTruthy();
+        expect(within(cardOf("Cuti Tahunan")).getByText("6 hari hangus pada 10 September 2027")).toBeTruthy();
+        expect(within(cardOf("Cuti Pengganti")).queryByText(/hangus pada/)).toBeNull();
     });
 
     it("shows no line when nothing lapses", () => {
