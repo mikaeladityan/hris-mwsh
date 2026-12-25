@@ -11,6 +11,60 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const backfillSeedGlobalHistory = `-- name: BackfillSeedGlobalHistory :execrows
+INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, effective_to, updated_at)
+SELECT first.parameter_key, 'global', first.value, $1::date, first.effective_from, now()
+FROM (
+    SELECT v.parameter_key, v.value, v.effective_from FROM settings_parameter_versions v
+    WHERE v.parameter_key = $2::text AND v.scope_key = 'global' AND v.cancelled_at IS NULL
+    ORDER BY v.effective_from LIMIT 1
+) first
+WHERE first.effective_from > $1::date
+`
+
+type BackfillSeedGlobalHistoryParams struct {
+	HeldFrom     pgtype.Date
+	ParameterKey string
+}
+
+// Fills the empty range before the first live global version of a parameter with the value of that version. It fixes a
+// database that an older seed run left with a first version that starts too late. A second run writes nothing: the first
+// version then starts on the date (towire-r2-s3-F1).
+func (q *Queries) BackfillSeedGlobalHistory(ctx context.Context, arg BackfillSeedGlobalHistoryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, backfillSeedGlobalHistory, arg.HeldFrom, arg.ParameterKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const backfillSeedLeaveTypeHistory = `-- name: BackfillSeedLeaveTypeHistory :execrows
+INSERT INTO settings_parameter_versions (parameter_key, scope_level, leave_type_id, value, effective_from, effective_to, updated_at)
+SELECT first.parameter_key, 'leave_type', $1::text, first.value, $2::date, first.effective_from, now()
+FROM (
+    SELECT v.parameter_key, v.value, v.effective_from FROM settings_parameter_versions v
+    WHERE v.parameter_key = $3::text AND v.scope_key = 'leave_type:' || $1::text
+      AND v.cancelled_at IS NULL
+    ORDER BY v.effective_from LIMIT 1
+) first
+WHERE first.effective_from > $2::date
+`
+
+type BackfillSeedLeaveTypeHistoryParams struct {
+	LeaveTypeID  string
+	HeldFrom     pgtype.Date
+	ParameterKey string
+}
+
+// The same fill for the versions of one leave type (towire-r2-s3-F2).
+func (q *Queries) BackfillSeedLeaveTypeHistory(ctx context.Context, arg BackfillSeedLeaveTypeHistoryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, backfillSeedLeaveTypeHistory, arg.LeaveTypeID, arg.HeldFrom, arg.ParameterKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const ensureSeedLeaveTypeKind = `-- name: EnsureSeedLeaveTypeKind :exec
 
 INSERT INTO reference_list_kinds (kind, managed_by_module)

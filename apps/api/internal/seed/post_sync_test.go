@@ -306,6 +306,89 @@ func TestPostSyncSeedKeepsTheSickAttachmentThreshold(t *testing.T) {
 	}
 }
 
+// towire-r2-s3-F1 (BR3): a database that an older run seeded with a period months version that starts in 2000 gets the empty
+// range before it filled, so an employee who joined on 1999-12-31 has a period length. A second run writes nothing.
+func TestPostSyncSeedFillsAPeriodMonthsVersionThatStartsLate(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx(t), `UPDATE settings_parameter_versions SET effective_from = '2000-01-01'::date
+		WHERE parameter_key = 'leave.annual.period_months' AND scope_key = 'global'`); err != nil {
+		t.Fatal(err)
+	}
+
+	fixed, err := seed.PostSync(ctx(t), pool, seedDay.AddDate(0, 0, 1))
+	if err != nil || fixed.GlobalVersions != 1 {
+		t.Fatalf("run on the old database = %+v, %v; want one global version filled", fixed, err)
+	}
+	on := time.Date(1999, time.December, 31, 0, 0, 0, 0, time.UTC)
+	got, err := platformsettings.NewReader().Resolve(ctx(t), pool, platformsettings.NewKey("leave.annual.period_months"), platformsettings.Subject{}, on)
+	if err != nil || string(got.Value) != "12" {
+		t.Fatalf("leave.annual.period_months on 1999-12-31 = %s, %v; want 12", got.Value, err)
+	}
+	again, err := seed.PostSync(ctx(t), pool, seedDay.AddDate(0, 0, 2))
+	if err != nil || again.Changed() {
+		t.Fatalf("run after the fix = %+v, %v; want nothing written", again, err)
+	}
+}
+
+// towire-r2-s3-F2 (BR13): the per-type versions do not start on the day of the run. A database where the sick threshold
+// version starts on a later day than the global one (an older run) is fixed: after HR changed the global value on day 2,
+// a read on day 2 still gives 3 for sick leave, and a fresh run gives 3 before its own day as well.
+func TestPostSyncSeedSickThresholdCoversTheHistoryOfAnOlderRun(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {
+		t.Fatal(err)
+	}
+	key := platformsettings.NewKey("permohonan.attachment.from_day")
+	sickID := ""
+	if err := pool.QueryRow(ctx(t), `SELECT id FROM reference_list_items WHERE kind = 'leave_type' AND code = 'SICK'`).Scan(&sickID); err != nil {
+		t.Fatal(err)
+	}
+	reader := platformsettings.NewReader()
+	sick := platformsettings.Subject{LeaveTypeID: sickID}
+	if got, err := reader.Resolve(ctx(t), pool, key, sick, seedDay.AddDate(0, 0, -10)); err != nil || string(got.Value) != "3" {
+		t.Fatalf("sick threshold before the day of the run = %s, %v; want 3 (the version starts on a fixed early date)", got.Value, err)
+	}
+
+	// The state of an older run: the sick version starts on day 3, and HR changed the global value to 5 on day 2.
+	day2, day3 := seedDay.AddDate(0, 0, 1), seedDay.AddDate(0, 0, 2)
+	if _, err := pool.Exec(ctx(t), `UPDATE settings_parameter_versions SET effective_from = $1::date
+		WHERE parameter_key = 'permohonan.attachment.from_day' AND scope_key = 'leave_type:' || $2::text`, day3, sickID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx(t), `UPDATE settings_parameter_versions SET effective_to = $1::date
+		WHERE parameter_key = 'permohonan.attachment.from_day' AND scope_key = 'global'`, day2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx(t), `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+		VALUES ('permohonan.attachment.from_day', 'global', '5'::jsonb, $1::date, now())`, day2); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := reader.Resolve(ctx(t), pool, key, sick, day2); err != nil || string(got.Value) != "5" {
+		t.Fatalf("setup: sick threshold on day 2 = %s, %v; want 5 (the gap of the old run)", got.Value, err)
+	}
+
+	if _, err := seed.PostSync(ctx(t), pool, day3); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, c := range []struct {
+		name    string
+		subject platformsettings.Subject
+		want    string
+	}{
+		{"sick", sick, "3"},
+		{"no type", platformsettings.Subject{}, "5"},
+	} {
+		got, err := reader.Resolve(ctx(t), pool, key, c.subject, day2)
+		if err != nil || string(got.Value) != c.want {
+			t.Errorf("%s on day 2: attachment from_day = %s, %v; want %s", c.name, got.Value, err, c.want)
+		}
+	}
+}
+
 func TestPostSyncSeedKeepsAnEditOfHR(t *testing.T) {
 	pool := freshTimeOffSeed(t)
 	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {

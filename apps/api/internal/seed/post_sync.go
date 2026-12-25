@@ -105,11 +105,15 @@ var globalSeeds = []struct{ Key, Value string }{
 	{keyOvertimeHalfDayPct, "50"},
 }
 
-// periodMonthsHeldFrom is the start of the first value of leave.annual.period_months. The key is the one value that the
+// seedHeldFrom is the start of the first value of leave.annual.period_months. The key is the one global value that the
 // leave ledger reads on a past date: the first annual adjustment of an employee reads the period length on the join
-// date, which is before the go-live date. The other keys are read on the business date, so they start on the go-live date.
-// The value holds from 1900-01-01, earlier than any join date that HR can enter (towire-r1-s14-F1, BR3).
-var periodMonthsHeldFrom = time.Date(1900, time.January, 1, 0, 0, 0, 0, time.UTC)
+// date, which is before the go-live date. The other global keys are read on the business date, so they start on the
+// go-live date. The value holds from 1900-01-01, earlier than any join date that HR can enter (towire-r1-s14-F1, BR3).
+//
+// The per-type versions start on the same fixed date, not on the day of the run: a run on a later day must not leave a
+// gap that a later global change fills with the wrong value (towire-r2-s3-F2, BR13). A database that an older run
+// seeded with a later start gets the empty range filled before the first live version (towire-r2-s3-F1).
+var seedHeldFrom = time.Date(1900, time.January, 1, 0, 0, 0, 0, time.UTC)
 
 // PostSyncResult counts the rows that one run wrote. A second run reports zero in every field.
 type PostSyncResult struct {
@@ -134,6 +138,7 @@ func (r PostSyncResult) String() string {
 func PostSync(ctx context.Context, pool *pgxpool.Pool, today time.Time) (PostSyncResult, error) {
 	var result PostSyncResult
 	day := pgtype.Date{Time: time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
+	held := pgtype.Date{Time: seedHeldFrom, Valid: true}
 	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		if err := dbstore.New(tx).LockCatalogSync(ctx); err != nil {
 			return fmt.Errorf("post-sync seed: lock: %w", err)
@@ -167,7 +172,7 @@ func PostSync(ctx context.Context, pool *pgxpool.Pool, today time.Time) (PostSyn
 		for _, g := range globalSeeds {
 			from := day
 			if g.Key == keyAnnualPeriodMonths {
-				from = pgtype.Date{Time: periodMonthsHeldFrom, Valid: true}
+				from = held
 			}
 			n, err := q.InsertSeedGlobalVersion(ctx, store.InsertSeedGlobalVersionParams{
 				ParameterKey: g.Key, Value: []byte(g.Value), EffectiveFrom: from,
@@ -176,17 +181,24 @@ func PostSync(ctx context.Context, pool *pgxpool.Pool, today time.Time) (PostSyn
 				return fmt.Errorf("post-sync seed: global value of %s: %w", g.Key, err)
 			}
 			result.GlobalVersions += int(n)
+			if g.Key == keyAnnualPeriodMonths {
+				filled, err := q.BackfillSeedGlobalHistory(ctx, store.BackfillSeedGlobalHistoryParams{ParameterKey: g.Key, HeldFrom: held})
+				if err != nil {
+					return fmt.Errorf("post-sync seed: fill the history of %s: %w", g.Key, err)
+				}
+				result.GlobalVersions += int(filled)
+			}
 		}
 		for _, t := range leaveTypeSeeds {
 			if t.MaxDaysPerRequest > 0 {
-				n, err := seedTypeVersion(ctx, q, keyTypeMaxDaysPerReq, ids[t.Code], t.MaxDaysPerRequest, day)
+				n, err := seedTypeVersion(ctx, q, keyTypeMaxDaysPerReq, ids[t.Code], t.MaxDaysPerRequest, held)
 				if err != nil {
 					return err
 				}
 				result.LeaveTypeVersions += n
 			}
 			if t.BackdateMaxWorkDay != nil {
-				n, err := seedTypeVersion(ctx, q, keyBackdateMaxWorkDays, ids[t.Code], *t.BackdateMaxWorkDay, day)
+				n, err := seedTypeVersion(ctx, q, keyBackdateMaxWorkDays, ids[t.Code], *t.BackdateMaxWorkDay, held)
 				if err != nil {
 					return err
 				}
@@ -194,7 +206,7 @@ func PostSync(ctx context.Context, pool *pgxpool.Pool, today time.Time) (PostSyn
 			}
 			// Sick leave keeps its own threshold: a later change of the global value must not move it (BR13).
 			if t.AttachmentFromDay != nil {
-				n, err := seedTypeVersion(ctx, q, keyAttachmentFromDay, ids[t.Code], *t.AttachmentFromDay, day)
+				n, err := seedTypeVersion(ctx, q, keyAttachmentFromDay, ids[t.Code], *t.AttachmentFromDay, held)
 				if err != nil {
 					return err
 				}
@@ -230,12 +242,18 @@ func ensureLeaveTypeItem(ctx context.Context, q *store.Queries, t leaveTypeSeed,
 	return id, false, nil
 }
 
-func seedTypeVersion(ctx context.Context, q *store.Queries, key, itemID string, value int, day pgtype.Date) (int, error) {
+// seedTypeVersion writes the first value of a key for one leave type, from the fixed start date. When a version exists
+// already and starts later, it fills the range before it.
+func seedTypeVersion(ctx context.Context, q *store.Queries, key, itemID string, value int, held pgtype.Date) (int, error) {
 	n, err := q.InsertSeedLeaveTypeVersion(ctx, store.InsertSeedLeaveTypeVersionParams{
-		ParameterKey: key, LeaveTypeID: itemID, Value: []byte(fmt.Sprintf("%d", value)), EffectiveFrom: day,
+		ParameterKey: key, LeaveTypeID: itemID, Value: []byte(fmt.Sprintf("%d", value)), EffectiveFrom: held,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("post-sync seed: %s for a leave type: %w", key, err)
 	}
-	return int(n), nil
+	filled, err := q.BackfillSeedLeaveTypeHistory(ctx, store.BackfillSeedLeaveTypeHistoryParams{ParameterKey: key, LeaveTypeID: itemID, HeldFrom: held})
+	if err != nil {
+		return 0, fmt.Errorf("post-sync seed: fill the history of %s for a leave type: %w", key, err)
+	}
+	return int(n) + int(filled), nil
 }

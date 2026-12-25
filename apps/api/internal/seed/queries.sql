@@ -123,6 +123,31 @@ WHERE NOT EXISTS (
     SELECT 1 FROM settings_parameter_versions v
     WHERE v.parameter_key = sqlc.arg(parameter_key)::text AND v.scope_key = 'leave_type:' || sqlc.arg(leave_type_id)::text);
 
+-- name: BackfillSeedGlobalHistory :execrows
+-- Fills the empty range before the first live global version of a parameter with the value of that version. It fixes a
+-- database that an older seed run left with a first version that starts too late. A second run writes nothing: the first
+-- version then starts on the date (towire-r2-s3-F1).
+INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, effective_to, updated_at)
+SELECT first.parameter_key, 'global', first.value, sqlc.arg(held_from)::date, first.effective_from, now()
+FROM (
+    SELECT v.parameter_key, v.value, v.effective_from FROM settings_parameter_versions v
+    WHERE v.parameter_key = sqlc.arg(parameter_key)::text AND v.scope_key = 'global' AND v.cancelled_at IS NULL
+    ORDER BY v.effective_from LIMIT 1
+) first
+WHERE first.effective_from > sqlc.arg(held_from)::date;
+
+-- name: BackfillSeedLeaveTypeHistory :execrows
+-- The same fill for the versions of one leave type (towire-r2-s3-F2).
+INSERT INTO settings_parameter_versions (parameter_key, scope_level, leave_type_id, value, effective_from, effective_to, updated_at)
+SELECT first.parameter_key, 'leave_type', sqlc.arg(leave_type_id)::text, first.value, sqlc.arg(held_from)::date, first.effective_from, now()
+FROM (
+    SELECT v.parameter_key, v.value, v.effective_from FROM settings_parameter_versions v
+    WHERE v.parameter_key = sqlc.arg(parameter_key)::text AND v.scope_key = 'leave_type:' || sqlc.arg(leave_type_id)::text
+      AND v.cancelled_at IS NULL
+    ORDER BY v.effective_from LIMIT 1
+) first
+WHERE first.effective_from > sqlc.arg(held_from)::date;
+
 -- name: InsertSeedLeaveCursor :execrows
 -- The go-live date of the annual grant job. It never moves after the first insert.
 INSERT INTO leave_cursors (name, grant_from)
