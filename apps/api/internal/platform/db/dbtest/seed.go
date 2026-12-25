@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 )
 
 // The Seed helpers insert one row with the columns a test needs. They are for _test.go files.
@@ -38,26 +41,24 @@ func SeedNameTidyRules(t testing.TB, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	// One transaction: a failed write leaves no partial fixture (ntci-r1 F3).
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatalf("dbtest seed: %v", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	for _, stmt := range []string{
-		`INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
-			VALUES ('name_tidy.rules', 'settings', 'Aturan perapian nama', 'object', '{"type":"object"}'::jsonb,
-			        ARRAY['global']::settings_scope_level[], now()) ON CONFLICT (key) DO NOTHING`,
-		`DELETE FROM settings_parameter_versions WHERE parameter_key = 'name_tidy.rules'`,
-		`INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
-			VALUES ('name_tidy.rules', 'global', '{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":3}'::jsonb,
-			        '2020-01-01', now())`,
-	} {
-		if _, err := tx.Exec(ctx, stmt); err != nil {
-			t.Fatalf("dbtest seed: %v", err)
+	// One transaction: a failed write leaves no partial fixture (ntci-r1 F3, D03: db.InTx, ntci-r2 s0-F1).
+	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+		for _, stmt := range []string{
+			`INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
+				VALUES ('name_tidy.rules', 'settings', 'Aturan perapian nama', 'object', '{"type":"object"}'::jsonb,
+				        ARRAY['global']::settings_scope_level[], now()) ON CONFLICT (key) DO NOTHING`,
+			`DELETE FROM settings_parameter_versions WHERE parameter_key = 'name_tidy.rules'`,
+			`INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+				VALUES ('name_tidy.rules', 'global', '{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":3}'::jsonb,
+				        '2020-01-01', now())`,
+		} {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				return err
+			}
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
+		return nil
+	})
+	if err != nil {
 		t.Fatalf("dbtest seed: %v", err)
 	}
 }
