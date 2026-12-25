@@ -1253,11 +1253,12 @@ func (q *Queries) InsertPunchEvidence(ctx context.Context, arg InsertPunchEviden
 
 const insertRecordIfAbsent = `-- name: InsertRecordIfAbsent :one
 INSERT INTO attendance_records (employee_id, work_date, occurrence_no, location_id, work_mode, wfa_area_id, time_zone, planned_start_at,
-    planned_end_at, latest_start_at, required_minutes, planned_break_minutes, assignment_id, pattern_version_id, roster_entry_id, updated_at)
+    planned_end_at, latest_start_at, required_minutes, planned_break_minutes, assignment_id, pattern_version_id, roster_entry_id,
+    overtime_order_id, updated_at)
 VALUES ($1, $2::date, $3, $4, $5::attendance_work_mode,
     $6, $7, $8, $9, $10,
     $11, $12, $13, $14,
-    $15, now())
+    $15, $16, now())
 ON CONFLICT (employee_id, work_date, occurrence_no) DO NOTHING
 RETURNING id
 `
@@ -1278,6 +1279,7 @@ type InsertRecordIfAbsentParams struct {
 	AssignmentID        pgtype.Text
 	PatternVersionID    pgtype.Text
 	RosterEntryID       pgtype.Text
+	OvertimeOrderID     pgtype.Text
 }
 
 // Flow.md → Locks step 2: the unique key gives one record to parallel Clock In requests (BR4, D03). No row back means that
@@ -1299,6 +1301,7 @@ func (q *Queries) InsertRecordIfAbsent(ctx context.Context, arg InsertRecordIfAb
 		arg.AssignmentID,
 		arg.PatternVersionID,
 		arg.RosterEntryID,
+		arg.OvertimeOrderID,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -1743,6 +1746,61 @@ func (q *Queries) ListCorrectionsOfRecord(ctx context.Context, recordID string) 
 			&i.RequestID,
 			&i.RequestKind,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEffectiveIntervals = `-- name: ListEffectiveIntervals :many
+SELECT DISTINCT r.id, r.employee_id, r.work_date, r.occurrence_no, r.time_zone, r.effective_in_at, r.effective_out_at
+FROM unnest($1::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest($2::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date BETWEEN d.work_date - 1 AND d.work_date + 1
+WHERE r.effective_in_at IS NOT NULL
+ORDER BY r.effective_in_at, r.occurrence_no, r.id
+`
+
+type ListEffectiveIntervalsParams struct {
+	EmployeeIds []string
+	WorkDates   []pgtype.Date
+}
+
+type ListEffectiveIntervalsRow struct {
+	ID             string
+	EmployeeID     string
+	WorkDate       pgtype.Date
+	OccurrenceNo   int32
+	TimeZone       string
+	EffectiveInAt  pgtype.Timestamptz
+	EffectiveOutAt pgtype.Timestamptz
+}
+
+// Delta time off §2: the effective Clock In and Clock Out of every record that can sit under a pair. A record is one pair, and a
+// Clock In can fall on the day after its work date, so each pair reads the work dates one day either side. The caller keeps
+// the records whose Clock In falls on the pair date. One statement for the whole batch.
+func (q *Queries) ListEffectiveIntervals(ctx context.Context, arg ListEffectiveIntervalsParams) ([]ListEffectiveIntervalsRow, error) {
+	rows, err := q.db.Query(ctx, listEffectiveIntervals, arg.EmployeeIds, arg.WorkDates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEffectiveIntervalsRow{}
+	for rows.Next() {
+		var i ListEffectiveIntervalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.OccurrenceNo,
+			&i.TimeZone,
+			&i.EffectiveInAt,
+			&i.EffectiveOutAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2241,6 +2299,55 @@ func (q *Queries) ListPairsWithAttendance(ctx context.Context, arg ListPairsWith
 	return items, nil
 }
 
+const listPeriodsOfPairs = `-- name: ListPeriodsOfPairs :many
+SELECT r.employee_id, r.work_date, r.occurrence_no, r.planned_start_at, r.planned_end_at
+FROM unnest($1::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest($2::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.work_date
+ORDER BY r.employee_id, r.work_date, r.occurrence_no
+`
+
+type ListPeriodsOfPairsParams struct {
+	EmployeeIds []string
+	WorkDates   []pgtype.Date
+}
+
+type ListPeriodsOfPairsRow struct {
+	EmployeeID     string
+	WorkDate       pgtype.Date
+	OccurrenceNo   int32
+	PlannedStartAt pgtype.Timestamptz
+	PlannedEndAt   pgtype.Timestamptz
+}
+
+// The stored planned window (the snapshot of the first punch, BR5) of every record of a batch of employee and work date pairs.
+// The half day cut reads the length of each period from it. One statement for the whole batch.
+func (q *Queries) ListPeriodsOfPairs(ctx context.Context, arg ListPeriodsOfPairsParams) ([]ListPeriodsOfPairsRow, error) {
+	rows, err := q.db.Query(ctx, listPeriodsOfPairs, arg.EmployeeIds, arg.WorkDates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPeriodsOfPairsRow{}
+	for rows.Next() {
+		var i ListPeriodsOfPairsRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.OccurrenceNo,
+			&i.PlannedStartAt,
+			&i.PlannedEndAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPunchesOfRecord = `-- name: ListPunchesOfRecord :many
 SELECT p.id, p.kind::text AS kind, p.server_at, p.zone_result::text AS zone_result, COALESCE(p.accuracy_m, -1)::float8 AS accuracy_m, p.distance_m, p.flags, p.note,
        (EXISTS (SELECT 1 FROM attendance_punch_evidence ev WHERE ev.punch_id = p.id)) AS evidence_available
@@ -2289,13 +2396,23 @@ func (q *Queries) ListPunchesOfRecord(ctx context.Context, recordID string) ([]L
 	return items, nil
 }
 
-const listRecordIDsToRebuild = `-- name: ListRecordIDsToRebuild :many
-SELECT id FROM attendance_records WHERE work_date >= $1::date AND daily_status <> 'ABSENT' ORDER BY work_date, id
+const listRecordIDsOfPairs = `-- name: ListRecordIDsOfPairs :many
+SELECT r.id
+FROM unnest($1::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest($2::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.work_date
+GROUP BY r.id, r.work_date, r.occurrence_no
+ORDER BY r.work_date, r.occurrence_no, r.id
 `
 
-// The records of the last days. An absence is set by hand and stays (BR20).
-func (q *Queries) ListRecordIDsToRebuild(ctx context.Context, fromDate pgtype.Date) ([]string, error) {
-	rows, err := q.db.Query(ctx, listRecordIDsToRebuild, fromDate)
+type ListRecordIDsOfPairsParams struct {
+	EmployeeIds []string
+	WorkDates   []pgtype.Date
+}
+
+// The rejudge job: the records of a batch of employee and work date pairs. One statement for the whole batch.
+func (q *Queries) ListRecordIDsOfPairs(ctx context.Context, arg ListRecordIDsOfPairsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listRecordIDsOfPairs, arg.EmployeeIds, arg.WorkDates)
 	if err != nil {
 		return nil, err
 	}
@@ -2491,7 +2608,7 @@ func (q *Queries) ListRecordsAwaitingClockOut(ctx context.Context, employeeID st
 }
 
 const listRecordsOfDates = `-- name: ListRecordsOfDates :many
-SELECT r.id, r.work_date, r.occurrence_no, r.close_reason,
+SELECT r.id, r.work_date, r.occurrence_no, r.close_reason, r.planned_start_at, r.planned_end_at, r.overtime_order_id,
        (SELECT p.server_at FROM attendance_punches p WHERE p.record_id = r.id AND p.kind = 'CLOCK_IN') AS clock_in_at
 FROM attendance_records r
 WHERE r.employee_id = $1 AND r.work_date BETWEEN $2::date AND $3::date
@@ -2504,14 +2621,18 @@ type ListRecordsOfDatesParams struct {
 }
 
 type ListRecordsOfDatesRow struct {
-	ID           string
-	WorkDate     pgtype.Date
-	OccurrenceNo int32
-	CloseReason  pgtype.Text
-	ClockInAt    pgtype.Timestamptz
+	ID              string
+	WorkDate        pgtype.Date
+	OccurrenceNo    int32
+	CloseReason     pgtype.Text
+	PlannedStartAt  pgtype.Timestamptz
+	PlannedEndAt    pgtype.Timestamptz
+	OvertimeOrderID pgtype.Text
+	ClockInAt       pgtype.Timestamptz
 }
 
-// The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN).
+// The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN) and the
+// planned window, and the id of the overtime order that a day-off record belongs to (amendment A7).
 func (q *Queries) ListRecordsOfDates(ctx context.Context, arg ListRecordsOfDatesParams) ([]ListRecordsOfDatesRow, error) {
 	rows, err := q.db.Query(ctx, listRecordsOfDates, arg.EmployeeID, arg.FromDate, arg.UntilDate)
 	if err != nil {
@@ -2526,6 +2647,9 @@ func (q *Queries) ListRecordsOfDates(ctx context.Context, arg ListRecordsOfDates
 			&i.WorkDate,
 			&i.OccurrenceNo,
 			&i.CloseReason,
+			&i.PlannedStartAt,
+			&i.PlannedEndAt,
+			&i.OvertimeOrderID,
 			&i.ClockInAt,
 		); err != nil {
 			return nil, err
@@ -2595,6 +2719,38 @@ func (q *Queries) ListRecordsOfEmployeeOnDate(ctx context.Context, arg ListRecor
 			&i.WorkMode,
 			&i.TimeZone,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecordsToRebuild = `-- name: ListRecordsToRebuild :many
+SELECT id, employee_id, work_date FROM attendance_records WHERE work_date >= $1::date AND daily_status <> 'ABSENT' ORDER BY work_date, id
+`
+
+type ListRecordsToRebuildRow struct {
+	ID         string
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+// The records of the last days. An absence is set by hand and stays (BR20). The employee and the date let the job read
+// the approved time off of all records in one batch.
+func (q *Queries) ListRecordsToRebuild(ctx context.Context, fromDate pgtype.Date) ([]ListRecordsToRebuildRow, error) {
+	rows, err := q.db.Query(ctx, listRecordsToRebuild, fromDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecordsToRebuildRow{}
+	for rows.Next() {
+		var i ListRecordsToRebuildRow
+		if err := rows.Scan(&i.ID, &i.EmployeeID, &i.WorkDate); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2757,20 +2913,22 @@ func (q *Queries) LockRecordForCorrection(ctx context.Context, id string) (LockR
 	return i, err
 }
 
-const lockRecordForRebuild = `-- name: LockRecordForRebuild :one
-SELECT r.id, r.employee_id, r.work_date, r.time_zone, r.planned_start_at, r.planned_end_at, r.latest_start_at, r.required_minutes,
+const lockRecordsForRebuild = `-- name: LockRecordsForRebuild :many
+SELECT r.id, r.employee_id, r.work_date, r.occurrence_no, r.time_zone, r.planned_start_at, r.planned_end_at, r.latest_start_at, r.required_minutes,
        r.planned_break_minutes, r.effective_in_at, r.effective_out_at, r.close_reason, r.daily_status::text AS daily_status,
        r.late_minutes, r.early_leave_minutes, r.break_minutes,
        EXISTS (SELECT 1 FROM attendance_breaks b WHERE b.record_id = r.id AND b.effective_end_at IS NULL) AS has_open_break,
        EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = r.id AND p.zone_result = 'OUT_OF_ZONE') AS out_of_zone
-FROM attendance_records r WHERE r.id = $1
+FROM attendance_records r WHERE r.id = ANY($1::text[])
+ORDER BY r.id
 FOR UPDATE OF r SKIP LOCKED
 `
 
-type LockRecordForRebuildRow struct {
+type LockRecordsForRebuildRow struct {
 	ID                  string
 	EmployeeID          string
 	WorkDate            pgtype.Date
+	OccurrenceNo        int32
 	TimeZone            string
 	PlannedStartAt      pgtype.Timestamptz
 	PlannedEndAt        pgtype.Timestamptz
@@ -2788,31 +2946,47 @@ type LockRecordForRebuildRow struct {
 	OutOfZone           bool
 }
 
-// Flow.md → Locks step 7: a record that a punch or a correction holds is left to the next run.
-func (q *Queries) LockRecordForRebuild(ctx context.Context, id string) (LockRecordForRebuildRow, error) {
-	row := q.db.QueryRow(ctx, lockRecordForRebuild, id)
-	var i LockRecordForRebuildRow
-	err := row.Scan(
-		&i.ID,
-		&i.EmployeeID,
-		&i.WorkDate,
-		&i.TimeZone,
-		&i.PlannedStartAt,
-		&i.PlannedEndAt,
-		&i.LatestStartAt,
-		&i.RequiredMinutes,
-		&i.PlannedBreakMinutes,
-		&i.EffectiveInAt,
-		&i.EffectiveOutAt,
-		&i.CloseReason,
-		&i.DailyStatus,
-		&i.LateMinutes,
-		&i.EarlyLeaveMinutes,
-		&i.BreakMinutes,
-		&i.HasOpenBreak,
-		&i.OutOfZone,
-	)
-	return i, err
+// Flow.md → Locks step 7: the records of a batch that no punch or correction holds. A held record is not in the answer; the
+// caller counts the difference. The rows come in id order, so two jobs lock in the same order. The caller reads the time off
+// after this lock, in the same transaction (D03).
+func (q *Queries) LockRecordsForRebuild(ctx context.Context, ids []string) ([]LockRecordsForRebuildRow, error) {
+	rows, err := q.db.Query(ctx, lockRecordsForRebuild, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockRecordsForRebuildRow{}
+	for rows.Next() {
+		var i LockRecordsForRebuildRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.OccurrenceNo,
+			&i.TimeZone,
+			&i.PlannedStartAt,
+			&i.PlannedEndAt,
+			&i.LatestStartAt,
+			&i.RequiredMinutes,
+			&i.PlannedBreakMinutes,
+			&i.EffectiveInAt,
+			&i.EffectiveOutAt,
+			&i.CloseReason,
+			&i.DailyStatus,
+			&i.LateMinutes,
+			&i.EarlyLeaveMinutes,
+			&i.BreakMinutes,
+			&i.HasOpenBreak,
+			&i.OutOfZone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lookupEmployees = `-- name: LookupEmployees :many
@@ -2977,6 +3151,23 @@ type SetRecordBreakMinutesParams struct {
 
 func (q *Queries) SetRecordBreakMinutes(ctx context.Context, arg SetRecordBreakMinutesParams) error {
 	_, err := q.db.Exec(ctx, setRecordBreakMinutes, arg.BreakMinutes, arg.ID)
+	return err
+}
+
+const setRecordLateEarly = `-- name: SetRecordLateEarly :exec
+UPDATE attendance_records SET late_minutes = $1, early_leave_minutes = $2, updated_at = now()
+WHERE id = $3 AND (late_minutes <> $1 OR early_leave_minutes <> $2)
+`
+
+type SetRecordLateEarlyParams struct {
+	LateMinutes       int32
+	EarlyLeaveMinutes int32
+	ID                string
+}
+
+// A rebuild with an excused half day recomputes the minutes against the cut window.
+func (q *Queries) SetRecordLateEarly(ctx context.Context, arg SetRecordLateEarlyParams) error {
+	_, err := q.db.Exec(ctx, setRecordLateEarly, arg.LateMinutes, arg.EarlyLeaveMinutes, arg.ID)
 	return err
 }
 

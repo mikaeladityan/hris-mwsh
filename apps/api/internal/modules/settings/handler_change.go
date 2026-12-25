@@ -125,14 +125,13 @@ func (h handler) createWorkflowVersion(w http.ResponseWriter, r *http.Request) e
 	}
 	steps := make([]workflowStepPayload, len(body.Steps))
 	for i, st := range body.Steps {
-		// Amendment A3 transition: the spec allows a null key and an ATASAN kind, but T25 owns that behavior.
-		// A null key becomes "" here, and the service refuses it as an unknown key (fail closed).
-		approver := ""
-		if st.ApproverPermission != nil {
-			approver = *st.ApproverPermission
+		// Amendment A3: the kind is optional (PERMISSION when absent); the service checks it against the key.
+		kind := ""
+		if st.ApproverKind != nil {
+			kind = string(*st.ApproverKind)
 		}
 		steps[i] = workflowStepPayload{
-			ApproverPermission: approver, EscalationPermission: st.EscalationPermission,
+			ApproverKind: kind, ApproverPermission: st.ApproverPermission, EscalationPermission: st.EscalationPermission,
 			Condition: st.Condition, TimeLimitHours: st.TimeLimitHours,
 		}
 	}

@@ -900,3 +900,30 @@ JOIN unnest(sqlc.arg(valid_untils)::date[]) WITH ORDINALITY AS u(valid_until, n)
 SELECT company_id, target_key, lower(period)::date AS valid_from, upper(period)::date AS valid_until
 FROM schedule_assignments
 WHERE cancelled_at IS NULL AND company_id = ANY(sqlc.arg(company_ids)::text[]) AND target_key = ANY(sqlc.arg(target_keys)::text[]);
+
+-- ── day exceptions (docs/modules/schedule/delta-time-off.md §1, §2; plan T26) ─────────────────────────────────────
+-- The reader of the live exception is in platform/plannedwork (GetLiveDayException). These queries write.
+
+-- name: GetDayExceptionByRequest :one
+-- The first exception of a request on a date, also a cancelled one. The unique key has no cancelled_at condition,
+-- so a replay of Apply after Remove finds the cancelled row and never revives it.
+SELECT id FROM schedule_day_exceptions
+WHERE request_id = sqlc.arg(request_id)::text AND work_date = sqlc.arg(work_date)::date;
+
+-- name: InsertDayException :one
+INSERT INTO schedule_day_exceptions (employee_id, work_date, kind, custom_start, custom_end, reason, source, request_id, created_by_account_id)
+VALUES (sqlc.arg(employee_id)::text, sqlc.arg(work_date)::date, sqlc.arg(kind)::text, sqlc.narg(custom_start)::time, sqlc.narg(custom_end)::time,
+        sqlc.arg(reason)::text, 'REQUEST', sqlc.arg(request_id)::text, sqlc.arg(created_by_account_id)::text)
+RETURNING id;
+
+-- name: ListLiveDayExceptionsOfRequest :many
+-- The live rows of a request on the given dates. The request_id key serves the lookup.
+SELECT id, employee_id, work_date FROM schedule_day_exceptions
+WHERE request_id = sqlc.arg(request_id)::text AND work_date = ANY(sqlc.arg(work_dates)::date[]) AND cancelled_at IS NULL;
+
+-- name: CancelDayExceptions :many
+-- Sets cancelled_at on the live rows. A row that is already cancelled does not match, so a replay changes nothing.
+UPDATE schedule_day_exceptions
+SET cancelled_at = now(), cancelled_by_account_id = sqlc.arg(actor_account_id)::text
+WHERE id = ANY(sqlc.arg(ids)::text[]) AND cancelled_at IS NULL
+RETURNING id, employee_id, work_date;

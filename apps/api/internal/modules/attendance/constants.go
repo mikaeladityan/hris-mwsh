@@ -66,6 +66,8 @@ const (
 	// statusJobMaxAttempts and retentionJobMaxAttempts are the retry limits of the jobs (flow.md → Daily status and the job).
 	statusJobMaxAttempts    = 3
 	retentionJobMaxAttempts = 5
+	// rejudgeJobMaxAttempts is the retry limit of the rejudge job (J05).
+	rejudgeJobMaxAttempts = 5
 	// jobActorEmail names a job in the activity log when no account is behind the line.
 	jobActorEmail = "system@system.local"
 

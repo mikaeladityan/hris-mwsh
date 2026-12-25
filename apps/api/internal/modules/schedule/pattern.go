@@ -25,6 +25,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
 // Service is the data-access and business layer of the module (ADR 0031 §4). A function with two or more writes
@@ -46,6 +47,9 @@ type Service struct {
 	planned *plannedwork.Reader
 	// calendar answers the calendar entries of a date for EMPTY_WORK_MODE (BR51). The default answers none (plan N6).
 	calendar plannedwork.Calendar
+	// timeOff answers the approved time off of the board cells and of the entries (delta-time-off §3). Display and
+	// WARN only. The default is not wired and answers none.
+	timeOff timeoffports.TimeOffReader
 	// jobs inserts the assignment import job in the execute transaction (BR43). Nil in a service that never executes.
 	jobs *river.Client[pgx.Tx]
 	// importChunkRows is the number of rows of one chunk transaction of the import job.
@@ -77,7 +81,7 @@ func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, zone
 	sr := platformsettings.NewReader()
 	return &Service{pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone,
 		settings: sr, attendance: plannedwork.NoAttendance{}, planned: plannedwork.NewReader(plannedwork.WithSettings(sr)),
-		calendar: plannedwork.NoCalendar{}}
+		calendar: plannedwork.NoCalendar{}, timeOff: timeoffports.UnwiredTimeOffReader{}}
 }
 
 func (s *Service) scopeOf(ctx context.Context, user auth.User) (rbac.Scope, error) {
