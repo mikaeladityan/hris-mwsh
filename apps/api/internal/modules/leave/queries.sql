@@ -502,3 +502,18 @@ WHERE e.status <> 'CANCELLED'
   AND (sqlc.narg('pattern')::text IS NULL OR e.full_name ILIKE sqlc.narg('pattern')::text OR e.employee_number ILIKE sqlc.narg('pattern')::text)
 ORDER BY e.full_name, e.id
 LIMIT @take::int;
+
+-- ───────────────────────── The adjustment upload history (T40) ─────────────────────────
+
+-- One page of the upload history of one account, newest first. Every role sees only its own rows (BR18). The summary row
+-- outlives the run record, so the state stays after the cleanup job. The actor name is the employee name of the account,
+-- then the email.
+-- name: ListAdjustmentRuns :many
+SELECT r.import_id, r.state, r.error_code, r.reason, r.applied_rows, r.skipped_rows, r.created_at,
+       ae.full_name AS actor_employee_name, ac.email AS actor_email, count(*) OVER ()::bigint AS total
+FROM leave_adjustment_runs r
+JOIN accounts ac ON ac.id = r.actor_account_id
+LEFT JOIN employees ae ON ae.account_id = r.actor_account_id
+WHERE r.actor_account_id = @actor_account_id
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT @page_size OFFSET @page_offset;

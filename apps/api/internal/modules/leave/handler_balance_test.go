@@ -18,6 +18,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -30,6 +31,7 @@ type routeEnv struct {
 	*ledgerEnv
 	handler http.Handler
 	tokens  *auth.Tokens
+	runner  *AdjustImportRunner
 	seq     int
 }
 
@@ -55,8 +57,18 @@ func newRouteEnv(t *testing.T) *routeEnv {
 		Now:   func() time.Time { return l.now },
 	}
 	d.Config.Env = "test"
-	Register(mux, d, Services{Balances: NewBalances(l.pool, l.ledger, d.Logger, d.Now, time.UTC)})
-	return &routeEnv{ledgerEnv: l, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk}
+	jobsClient, err := jobs.NewInsertOnlyClient(l.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := NewAdjustImportRunner(l.pool, l.ledger, jobsClient, d.Logger, d.Now)
+	Register(mux, d, Services{
+		Balances:     NewBalances(l.pool, l.ledger, d.Logger, d.Now, time.UTC),
+		Types:        NewTypeAdmin(l.pool, l.settings, d.Logger, d.Now, time.UTC),
+		Importer:     NewAdjustImporter(l.pool, fixedImportSettings{maxRows: 2000}, d.Now, time.UTC),
+		ImportRunner: runner,
+	})
+	return &routeEnv{ledgerEnv: l, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, runner: runner}
 }
 
 // token returns an access token of an existing account. A refresh token row gives the session.

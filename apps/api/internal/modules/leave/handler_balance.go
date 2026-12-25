@@ -14,6 +14,9 @@ import (
 // function, and writes the envelope. The permission and the scope are checked before and inside the service.
 type handler struct {
 	balances *Balances
+	types    *TypeAdmin
+	importer *AdjustImporter
+	runner   *AdjustImportRunner
 }
 
 // requestUser is the request user that Authenticate put in the context.

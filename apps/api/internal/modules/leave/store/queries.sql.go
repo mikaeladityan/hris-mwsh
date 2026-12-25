@@ -1192,6 +1192,72 @@ func (q *Queries) ListActiveLeaveTypes(ctx context.Context) ([]ListActiveLeaveTy
 	return items, nil
 }
 
+const listAdjustmentRuns = `-- name: ListAdjustmentRuns :many
+
+SELECT r.import_id, r.state, r.error_code, r.reason, r.applied_rows, r.skipped_rows, r.created_at,
+       ae.full_name AS actor_employee_name, ac.email AS actor_email, count(*) OVER ()::bigint AS total
+FROM leave_adjustment_runs r
+JOIN accounts ac ON ac.id = r.actor_account_id
+LEFT JOIN employees ae ON ae.account_id = r.actor_account_id
+WHERE r.actor_account_id = $1
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT $3 OFFSET $2
+`
+
+type ListAdjustmentRunsParams struct {
+	ActorAccountID string
+	PageOffset     int32
+	PageSize       int32
+}
+
+type ListAdjustmentRunsRow struct {
+	ImportID          string
+	State             string
+	ErrorCode         pgtype.Text
+	Reason            string
+	AppliedRows       int32
+	SkippedRows       int32
+	CreatedAt         pgtype.Timestamptz
+	ActorEmployeeName pgtype.Text
+	ActorEmail        string
+	Total             int64
+}
+
+// ───────────────────────── The adjustment upload history (T40) ─────────────────────────
+// One page of the upload history of one account, newest first. Every role sees only its own rows (BR18). The summary row
+// outlives the run record, so the state stays after the cleanup job. The actor name is the employee name of the account,
+// then the email.
+func (q *Queries) ListAdjustmentRuns(ctx context.Context, arg ListAdjustmentRunsParams) ([]ListAdjustmentRunsRow, error) {
+	rows, err := q.db.Query(ctx, listAdjustmentRuns, arg.ActorAccountID, arg.PageOffset, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAdjustmentRunsRow{}
+	for rows.Next() {
+		var i ListAdjustmentRunsRow
+		if err := rows.Scan(
+			&i.ImportID,
+			&i.State,
+			&i.ErrorCode,
+			&i.Reason,
+			&i.AppliedRows,
+			&i.SkippedRows,
+			&i.CreatedAt,
+			&i.ActorEmployeeName,
+			&i.ActorEmail,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBalanceRows = `-- name: ListBalanceRows :many
 SELECT e.id AS employee_id, e.employee_number, e.full_name, e.status::text AS status,
        COALESCE(h.annual_units, 0)::int AS annual_units, COALESCE(h.comp_units, 0)::int AS comp_units,
