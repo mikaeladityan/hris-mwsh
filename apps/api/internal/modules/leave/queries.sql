@@ -10,11 +10,13 @@
 -- name: LockEmployeeLedger :exec
 SELECT pg_advisory_xact_lock(7312001, hashtext(@employee_id::text));
 
--- Locks several employees in one statement, in the order of the array (the caller sorts it ascending, D14).
+-- Locks several employees in one statement. The lock key is hashtext(id), and two ids can share a hash. So the statement
+-- computes each hash once, keeps the distinct values, and takes the locks in ascending hash order (D14). Two chunks
+-- [A, B] and [B, C] with hash(A) = hash(C) then take the same keys in the same order and never deadlock.
 -- An import chunk uses it, so two uploads A-B and B-A never wait for each other.
 -- name: LockEmployeesLedger :exec
-SELECT pg_advisory_xact_lock(7312001, hashtext(ordered.id))
-FROM (SELECT t.id FROM unnest(@employee_ids::text[]) WITH ORDINALITY AS t(id, n) ORDER BY t.n) AS ordered;
+SELECT pg_advisory_xact_lock(7312001, ordered.key)
+FROM (SELECT k.key FROM (SELECT DISTINCT hashtext(t.id) AS key FROM unnest(@employee_ids::text[]) AS t(id)) AS k ORDER BY k.key) AS ordered;
 
 -- The head is created on first use, then read under the employee lock.
 -- name: EnsureHead :exec
@@ -508,7 +510,8 @@ LEFT JOIN LATERAL (
     SELECT MIN(l.expires_on)::date AS expires_on
     FROM leave_lots l
     WHERE l.employee_id = e.id AND l.expires_on > @today::date
-      AND (SELECT COALESCE(SUM(x.balance_units), 0) FROM leave_ledger_entries x
+      -- BR4: a lot with all its units held has no free unit, so it gives no lapse date (as GetNextExpiry).
+      AND (SELECT COALESCE(SUM(x.balance_units - x.held_units), 0) FROM leave_ledger_entries x
            WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket) > 0
 ) nx ON true
 WHERE e.status <> 'CANCELLED'

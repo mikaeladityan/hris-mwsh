@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -143,6 +144,85 @@ func TestLeaveStoreLockOrder(t *testing.T) {
 				}
 			case <-time.After(10 * time.Second):
 				t.Fatal("two writers did not finish: possible deadlock")
+			}
+		}
+	}
+}
+
+// s18-F1 (D14): two ids can share one hashtext. The statement locks each distinct hash once, in hash order, so the chunks
+// [A, B] and [B, C] with hash(A) = hash(C) take the same advisory locks in the same order and never deadlock.
+func TestLeaveStoreLockOrderWithEqualHashes(t *testing.T) {
+	e := newStoreEnv(t)
+	ctx := context.Background()
+	// Find two ids with one hashtext. 300000 names make about ten pairs, and hashtext is deterministic.
+	rows, err := e.pool.Query(ctx, `SELECT min('x' || n), max('x' || n) FROM generate_series(1, 300000) AS n
+		GROUP BY hashtext('x' || n) HAVING count(*) > 1 LIMIT 50`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var a, b, c string
+	for rows.Next() {
+		var p, q string
+		if err := rows.Scan(&p, &q); err != nil {
+			t.Fatal(err)
+		}
+		if p > q {
+			p, q = q, p
+		}
+		// B sits between them in byte order, and it has another hash.
+		if mid := p + "~"; mid < q && !strings.HasPrefix(q, p) {
+			a, b, c = p, mid, q
+			break
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if a == "" {
+		t.Fatal("no two ids with one hash and an id between them")
+	}
+
+	// One transaction that locks [A, B, C] holds two distinct advisory locks of the namespace, not three.
+	err = db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+		if err := lockEmployeesLedger(ctx, tx, []string{c, b, a}); err != nil {
+			return err
+		}
+		var held int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 7312001 AND pid = pg_backend_pid() AND granted`).Scan(&held); err != nil {
+			return err
+		}
+		if held != 2 {
+			t.Errorf("advisory locks held = %d, want 2 (A and C share one hash)", held)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	errs := make(chan error, 2)
+	run := func(ids []string) {
+		errs <- db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+			if err := lockEmployeesLedger(ctx, tx, ids); err != nil {
+				return err
+			}
+			time.Sleep(50 * time.Millisecond)
+			return nil
+		})
+	}
+	for i := 0; i < 20; i++ {
+		go run([]string{a, b})
+		go run([]string{b, c})
+		for j := 0; j < 2; j++ {
+			select {
+			case err := <-errs:
+				if err != nil {
+					t.Fatalf("round %d: %v", i, err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("two chunks did not finish: possible deadlock")
 			}
 		}
 	}
