@@ -251,7 +251,7 @@ ORDER BY (company_id IS NULL) ASC
 LIMIT 1;
 
 -- name: ListApprovalWorkflowSteps :many
-SELECT step_order, approver_permission, escalation_permission, time_limit_hours
+SELECT step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours
 FROM workflow_steps
 WHERE version_id = @version_id
 ORDER BY step_order ASC;

@@ -24,6 +24,60 @@ func TestDefaultOvertimeOrderReaderFailsClosed(t *testing.T) {
 	}
 }
 
+// Delta §2: with no effective punch, the map is empty and non-nil, so the realization job proposes 0 minutes
+// (no punch, no overtime).
+func TestEffectivePunchReaderDefault(t *testing.T) {
+	var r attendanceports.EffectivePunchReader = attendanceports.NoEffectivePunches{}
+	got, err := r.EffectivePunches(context.Background(), nil, []attendanceports.EmployeeDate{attendanceports.NewEmployeeDate("emp-1", day)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == nil || len(got) != 0 {
+		t.Fatalf("got = %v, want an empty non-nil map", got)
+	}
+}
+
+// Delta §3 rule 2: the default scheduler fails closed. An approval without a real scheduler rolls back.
+func TestRejudgeSchedulerDefaultFailsClosed(t *testing.T) {
+	var s attendanceports.RejudgeScheduler = attendanceports.UnwiredRejudgeScheduler{}
+	err := s.Schedule(context.Background(), nil, []attendanceports.EmployeeDate{attendanceports.NewEmployeeDate("emp-1", day)})
+	if !errors.Is(err, attendanceports.ErrNotWired) {
+		t.Fatalf("err = %v, want ErrNotWired", err)
+	}
+}
+
+// s2-F1: the key is the calendar date. The same local day as a UTC and a WIB instant is one key, so a reader that
+// stores the interval under one form is found through the other.
+func TestEmployeeDateKeyIsTheCalendarDate(t *testing.T) {
+	wib := time.FixedZone("WIB", 7*3600)
+	utc := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	local := time.Date(2026, 12, 25, 0, 0, 0, 0, wib)
+
+	stored := map[attendanceports.EmployeeDate][]attendanceports.WorkedInterval{
+		attendanceports.NewEmployeeDate("emp-1", utc): {{Open: true}},
+	}
+
+	got := stored[attendanceports.NewEmployeeDate("emp-1", local)]
+	if len(got) != 1 {
+		t.Fatalf("lookup through the WIB form found %d intervals, want 1", len(got))
+	}
+	if other := stored[attendanceports.NewEmployeeDate("emp-1", utc.AddDate(0, 0, 1))]; len(other) != 0 {
+		t.Fatalf("the next day must not match, got %v", other)
+	}
+}
+
+// Delta §1 (BR18, AC24): with no overtime module, no window exists, so a day off stays closed.
+func TestOvertimeWindowReaderDefaultFailsClosed(t *testing.T) {
+	var r attendanceports.OvertimeWindowReader = attendanceports.NoOvertimeWindows{}
+	windows, err := r.ActiveOrderWindows(context.Background(), nil, "emp-1", day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(windows) != 0 {
+		t.Fatalf("windows = %+v, want none", windows)
+	}
+}
+
 // BR25: with no Permohonan, no request is open, so the retention job may delete the evidence.
 func TestDefaultOpenRequestReaderAnswersNone(t *testing.T) {
 	var r attendanceports.OpenRequestReader = attendanceports.NoOpenRequests{}
