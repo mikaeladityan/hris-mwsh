@@ -17,9 +17,13 @@ const CodeVerifyAboveProposal = "VERIFY_ABOVE_PROPOSAL"
 // RequestOvertimeVerification). It is longer than the 10 characters that overtime_verifications_reason_length_check needs.
 const autoVerifyReason = "Sesuai usulan"
 
-// checkVerifiedMinutes allows only a value from 0 up to the proposal (BR8). The wire schema and the table CHECK cover the
-// lower bound and the 1,440 upper bound.
+// checkVerifiedMinutes allows only a value from 0 up to the proposal (BR8). The wire schema covers the lower bound for a
+// request, and the service refuses it too, so a direct call never reaches the table CHECK and fails as 500 (D13,
+// tobo-r1-s35-F1).
 func checkVerifiedMinutes(verified, proposed int32) error {
+	if verified < 0 {
+		return fieldIssue("verified_minutes", "Menit terverifikasi tidak boleh negatif")
+	}
 	if verified > proposed {
 		return ruleError(CodeVerifyAboveProposal, "Menit terverifikasi tidak boleh melebihi usulan")
 	}

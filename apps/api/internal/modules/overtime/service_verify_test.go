@@ -32,6 +32,22 @@ func TestVerifyInflated_AB3(t *testing.T) {
 	}
 }
 
+// D13, tobo-r1-s35-F1: a direct service call with -1 minutes and a valid reason gives 422 on verified_minutes and no revision.
+func TestVerifyNegativeMinutes(t *testing.T) {
+	e := newVerifyEnv(t)
+	r := e.proposed("2027-03-09", "18:00", "19:30", 90)
+
+	_, err := e.verify(e.sinta(), r, -1, reasonRestNotCounted, 0, newKey())
+
+	appError(t, err, http.StatusUnprocessableEntity, "")
+	if n := len(e.verifications(r.ID)); n != 0 {
+		t.Fatalf("verification rows = %d, want 0", n)
+	}
+	if got := e.realizationStatus(r.ID); got != "PROPOSED" {
+		t.Fatalf("status = %s, want PROPOSED", got)
+	}
+}
+
 // AC11: 100 of 90 gives 422. 60 with a reason is stored with the account and the activity line.
 func TestVerifyLowerOnly_AC11(t *testing.T) {
 	e := newVerifyEnv(t)
@@ -53,6 +69,39 @@ func TestVerifyLowerOnly_AC11(t *testing.T) {
 	var lines int
 	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM logging_activities WHERE email = $1`, e.sintaAcc+"@example.test").Scan(&lines); err != nil || lines != 1 {
 		t.Fatalf("activity lines = %d, %v; want 1", lines, err)
+	}
+}
+
+// AC11, BR8, tobo-r1-s36-F1: the result of a verification reads back with the day type and the compensation of the order.
+// A rest-day COMP_LEAVE order shows a wrong classification, because the default is a workday with PAY.
+func TestVerifyReadsBackDayTypeAndCompensation_AC11(t *testing.T) {
+	e := newVerifyEnv(t)
+	created := e.mustCreate(e.request(sat, "10:00", "14:00", "COMP_LEAVE"))
+	e.approve(e.dimasCaller(), created.Order.ID, 1)
+	e.approve(e.sintaCaller(), created.Order.ID, 2)
+	approved := e.order(created.Order.ID)
+	accepted, err := e.svc.AcceptOrder(e.ctx, e.reffy(), CommandInput{OrderID: approved.ID, ExpectedVersion: approved.RowVersion, Key: newKey()})
+	if err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	r, err := store.New(e.pool).InsertRealization(context.Background(), store.InsertRealizationParams{
+		OrderID: accepted.ID, ProposedMinutes: 240, WorkedIntervals: []byte(`[]`), Now: pgTime(orderNow),
+	})
+	if err != nil {
+		t.Fatalf("insert realization: %v", err)
+	}
+
+	e.mustVerify(e.sinta(), r, 60, reasonRestNotCounted, 0)
+
+	view, err := e.svc.ReadRealization(e.ctx, e.sinta(), r.ID)
+	if err != nil {
+		t.Fatalf("ReadRealization: %v", err)
+	}
+	if len(view.Verifications) != 1 || view.Verifications[0].VerifiedMinutes != 60 {
+		t.Fatalf("history = %+v, want one revision of 60 minutes", view.Verifications)
+	}
+	if view.Row.DayType != "WEEKLY_REST" || view.Row.Compensation != "COMP_LEAVE" {
+		t.Fatalf("day type %q and compensation %q, want WEEKLY_REST and COMP_LEAVE", view.Row.DayType, view.Row.Compensation)
 	}
 }
 
@@ -196,10 +245,13 @@ func TestVerifyHeldLockOnRealization(t *testing.T) {
 		_, err := e.verify(e.sinta(), r, 60, reasonRestNotCounted, 0, newKey())
 		done <- err
 	}()
+	// tobo-r1-s36-F2: wait until PostgreSQL shows a backend that waits on the lock with the FOR UPDATE read of the
+	// realization. A service that skipped LockRealization would wait later, on a write, and fail this wait.
+	waitForLockWait(t, e.pool, "%overtime_realizations WHERE id%FOR UPDATE%")
 	select {
 	case err := <-done:
 		t.Fatalf("verify finished while the lock was held: %v", err)
-	case <-time.After(300 * time.Millisecond):
+	default:
 	}
 	if err := holder.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -271,6 +323,10 @@ func TestVerifyParallelSameKeyOneEffect(t *testing.T) {
 	}
 	if len(e.verifications(r.ID)) != 1 || results[0].Verification.ID != results[1].Verification.ID {
 		t.Fatalf("rows = %d, ids %s and %s; want one row", len(e.verifications(r.ID)), results[0].Verification.ID, results[1].Verification.ID)
+	}
+	// tobo-r1-s36-F3: exactly one of the two answers is the replay.
+	if results[0].Replay == results[1].Replay {
+		t.Fatalf("replay flags = %v and %v, want one replay and one first answer", results[0].Replay, results[1].Replay)
 	}
 }
 

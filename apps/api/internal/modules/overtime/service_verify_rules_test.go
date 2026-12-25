@@ -1,9 +1,12 @@
 package overtime
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
 // BR8, AC11: HR may only lower the proposal.
@@ -15,6 +18,34 @@ func TestVerifyMinutesRule(t *testing.T) {
 		t.Fatalf("90 of 90: %v", err)
 	}
 	appError(t, checkVerifiedMinutes(100, 90), http.StatusUnprocessableEntity, CodeVerifyAboveProposal)
+	// tobo-r1-s35-F1: a negative value is a validation error on verified_minutes, never a pass.
+	err := checkVerifiedMinutes(-1, 60)
+	appError(t, err, http.StatusUnprocessableEntity, "")
+	if got := validationFields(t, err); len(got) != 1 || got[0] != "verified_minutes" {
+		t.Fatalf("fields = %v, want [verified_minutes]", got)
+	}
+}
+
+// validationFields lists the field paths of a validation AppError (tobo-r1-s36-F4).
+func validationFields(t *testing.T, err error) []string {
+	t.Helper()
+	var app *httpx.AppError
+	if !errors.As(err, &app) {
+		t.Fatalf("error = %v, want an AppError", err)
+	}
+	issues, ok := app.Details.([]httpx.Issue)
+	if !ok {
+		t.Fatalf("details = %#v, want []httpx.Issue", app.Details)
+	}
+	var out []string
+	for _, i := range issues {
+		for _, p := range i.Path {
+			if s, ok := p.(string); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
 }
 
 // The reason rule of the contract (RequestOvertimeVerification): required when the value differs from the proposal or
@@ -43,6 +74,9 @@ func TestVerifyReasonRule(t *testing.T) {
 			got, err := verifyReason(c.verified, c.proposed, c.expectedRevision, c.reason)
 			if c.wantField != "" {
 				appError(t, err, http.StatusUnprocessableEntity, "")
+				if fields := validationFields(t, err); len(fields) != 1 || fields[0] != c.wantField {
+					t.Fatalf("fields = %v, want [%s]", fields, c.wantField)
+				}
 				return
 			}
 			if err != nil || got != c.want {
