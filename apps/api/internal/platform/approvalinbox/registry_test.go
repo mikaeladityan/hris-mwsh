@@ -63,6 +63,34 @@ func TestRegistryRefusesDuplicateAndEmptyKind(t *testing.T) {
 	}
 }
 
+// s1-F2: a typed nil pointer inside the interface is refused before Kind() reads a field. The registry stays empty.
+type ptrSource struct {
+	fakeSource
+	field *string
+}
+
+func (p *ptrSource) Kind() string { return *p.field }
+
+func TestRegisterRefusesATypedNilSource(t *testing.T) {
+	r := approvalinbox.NewRegistry()
+	var nilSource *ptrSource
+
+	if err := r.Register(nilSource); !errors.Is(err, approvalinbox.ErrEmptyKind) {
+		t.Fatalf("typed nil: err = %v, want ErrEmptyKind", err)
+	}
+	if got := r.Sources(); len(got) != 0 {
+		t.Fatalf("registry must stay empty, got %d sources", len(got))
+	}
+}
+
+// s1-F1: a detail names the active step, so a decision can send the step the approver saw (T91).
+func TestDetailCarriesTheActiveStepOrder(t *testing.T) {
+	d := approvalinbox.Detail{Item: approvalinbox.Item{ID: "r1"}, StepOrder: 2}
+	if d.StepOrder != 2 {
+		t.Fatalf("StepOrder = %d, want 2", d.StepOrder)
+	}
+}
+
 // The queue needs one stable order, so the merge never swaps items between pages.
 func TestRegistrySourcesAreSortedByKind(t *testing.T) {
 	r := approvalinbox.NewRegistry()

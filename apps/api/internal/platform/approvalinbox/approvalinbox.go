@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"sync"
 	"time"
@@ -79,6 +80,9 @@ func (i Item) Position() Position {
 type Detail struct {
 	Item   Item
 	Reason string
+	// StepOrder is the active step. A client sends it back as Decision.StepOrder. When the Atasan step is
+	// skipped, the active step of HR is not 1.
+	StepOrder int
 }
 
 // Decision is what an approver sends for one step.
@@ -121,7 +125,7 @@ func NewRegistry() *Registry {
 
 // Register adds a source. It refuses a nil source, an empty kind, and a kind that is already registered.
 func (r *Registry) Register(s Source) error {
-	if s == nil || s.Kind() == "" {
+	if isNil(s) || s.Kind() == "" {
 		return ErrEmptyKind
 	}
 	r.mu.Lock()
@@ -131,6 +135,15 @@ func (r *Registry) Register(s Source) error {
 	}
 	r.sources[s.Kind()] = s
 	return nil
+}
+
+// isNil reports a nil interface or an interface that holds a nil pointer.
+func isNil(s Source) bool {
+	if s == nil {
+		return true
+	}
+	v := reflect.ValueOf(s)
+	return v.Kind() == reflect.Ptr && v.IsNil()
 }
 
 // Source returns the source of a kind.
