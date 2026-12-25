@@ -36,6 +36,7 @@ const previewOf = (over: Partial<LeaveAdjustmentImportPreviewDTO> = {}): LeaveAd
     valid_rows: 2,
     error_rows: 1,
     warning_rows: 0,
+    // The contract code of an unknown employee number is `EMPLOYEE_NOT_FOUND` (`LeaveAdjustmentIssueCode`).
     issues: [{ row_number: 3, column: "NOMOR", code: "EMPLOYEE_NOT_FOUND", severity: "ERROR" }],
     issues_total: 1,
     headers: ["NOMOR", "HARI"],
@@ -52,16 +53,19 @@ const next = () => fireEvent.click(screen.getByRole("button", { name: "Lanjut" }
 
 async function toReview(preview = previewOf()) {
     mocks.preview.mutateAsync.mockResolvedValue(preview);
-    render(<AdjustUploadWizard />);
+    const view = render(<AdjustUploadWizard />);
     chooseFile(csv());
-    typeReason(REASON);
+    // The reason has spaces at both ends: the wizard sends it trimmed (BR16, tofe-r1-s37-F3).
+    typeReason(`  ${REASON}  `);
     next();
     await screen.findByText("Tinjau Pratinjau");
+    return view;
 }
 
 beforeEach(() => {
     Object.assign(mocks.preview, { isPending: false });
     Object.assign(mocks.execute, { isPending: false });
+    mocks.execute.mutateAsync.mockReset();
 });
 afterEach(() => {
     cleanup();
@@ -152,7 +156,13 @@ describe("AdjustUploadWizard: step 2, Tinjau", () => {
         expect(within(counts).getByText("3")).toBeTruthy();
         expect(within(counts).getByText("2")).toBeTruthy();
         expect(within(counts).getByText("1")).toBeTruthy();
-        expect(screen.getByText("Nomor karyawan tidak ditemukan")).toBeTruthy();
+        // The text is in the row of line 3 of the issue table, so a toast alone does not pass (tofe-r1-s37-F1).
+        const message = screen.getAllByText("Nomor karyawan tidak ditemukan");
+        expect(message).toHaveLength(1);
+        const row = message[0]!.closest("tr");
+        expect(row).not.toBeNull();
+        expect(within(row as HTMLElement).getByText("3")).toBeTruthy();
+        expect(within(row as HTMLElement).getByText("NOMOR")).toBeTruthy();
         expect(screen.getByText("EMP-01")).toBeTruthy();
     });
 
@@ -171,9 +181,10 @@ describe("AdjustUploadWizard: step 2, Tinjau", () => {
 
 describe("AdjustUploadWizard: step 3, Ringkasan", () => {
     async function toSummary(preview = previewOf()) {
-        await toReview(preview);
+        const view = await toReview(preview);
         next();
         await screen.findByText("Ringkasan Penyesuaian");
+        return view;
     }
 
     it("shows the counts and the reason as read-only text, with `Jalankan Penyesuaian` as the primary action", async () => {
@@ -219,13 +230,22 @@ describe("AdjustUploadWizard: step 3, Ringkasan", () => {
         expect(screen.queryByText("boom")).toBeNull();
     });
 
-    it("disables the execute while it runs, so a second click sends nothing (AC27)", async () => {
-        await toSummary();
-        mocks.execute.isPending = true;
-        cleanup();
-        // A fresh mount with the pending flag set reaches step 3 again.
-        await toSummary();
-        expect((screen.getByRole("button", { name: /Jalankan Penyesuaian|Memproses/ }) as HTMLButtonElement).disabled).toBe(true);
+    it("a click starts one run; while it is pending the same wizard sends nothing on a second click (AC27, tofe-r1-s37-F2)", async () => {
+        // The run stays pending. The hook flips `isPending` and the screen renders again, as the real mutation does.
+        mocks.execute.mutateAsync.mockImplementation(() => {
+            mocks.execute.isPending = true;
+            return new Promise(() => undefined);
+        });
+        const view = await toSummary();
+        fireEvent.click(screen.getByRole("button", { name: "Jalankan Penyesuaian" }));
+        view.rerender(<AdjustUploadWizard />);
+
+        const button = screen.getByRole("button", { name: /Memproses/ }) as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        fireEvent.click(button);
+
+        expect(mocks.execute.mutateAsync).toHaveBeenCalledTimes(1);
+        expect(mocks.execute.mutateAsync).toHaveBeenCalledWith(IMPORT_ID);
     });
 
     it("shows a 409 as an alert and keeps the summary", async () => {

@@ -161,7 +161,7 @@ Bar | Batal | Lanjut @primary
 | Step 3 `Jalankan Penyesuaian` | `import_id` | `POST /api/app/leave/adjustment-imports/execute` | `leave:balance:adjust` | AC20, AC23, AC27 |
 | Status page | `state`, `progress`, `result` | poll → `GET /api/app/leave/adjustment-imports/{import_id}/status` every 1 s | `leave:balance:adjust` | AC23 |
 
-Step 3 `Jalankan Penyesuaian` is disabled when `valid_rows` is 0. A row with an issue shows in a table with the issue text, never as a toast. The issue texts are in Indonesian per code: `UNKNOWN_NUMBER` "Nomor karyawan tidak ditemukan" (the same code and text for a number that does not exist and for an employee outside the access list of the actor, S05), `NOT_ACTIVE` "Karyawan tidak aktif", `DUPLICATE` "Nomor muncul lebih dari sekali", `DAYS_STEP` "Hari harus kelipatan 0,5", `DAYS_ZERO` "Hari tidak boleh 0", `WOULD_GO_NEGATIVE` "Saldo akan kurang dari 0", `SELF_ADJUST` "Tidak dapat menyesuaikan nomor sendiri".
+Step 3 `Jalankan Penyesuaian` is disabled when `valid_rows` is 0. A row with an issue shows in a table with the issue text, never as a toast. The issue texts are in Indonesian per code: `REQUIRED_MISSING` "Kolom wajib masih kosong", `EMPLOYEE_NOT_FOUND` "Nomor karyawan tidak ditemukan" (the same code and text for a number that does not exist and for an employee outside the access list of the actor, S05), `EMPLOYEE_INACTIVE` "Karyawan tidak aktif", `DUPLICATE_EMPLOYEE` "Nomor muncul lebih dari sekali", `DAYS_INVALID` "Hari harus berupa angka", `DAYS_STEP` "Hari harus kelipatan 0,5", `DAYS_ZERO` "Hari tidak boleh 0", `WOULD_GO_NEGATIVE` "Saldo akan kurang dari 0", `SELF_ADJUST` "Tidak dapat menyesuaikan nomor sendiri".
 
 ### Upload history `/cuti/penyesuaian`
 
