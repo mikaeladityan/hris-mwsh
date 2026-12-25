@@ -90,6 +90,12 @@ func PlanSteps(ctx context.Context, managerOf ManagerFunc, in PlanInput) ([]Plan
 
 	out := make([]PlannedStep, 0, len(steps)+1)
 	waiting := false
+	// The Atasan is read once per plan. found=false is reused too (D09).
+	var (
+		manager     string
+		managerDone bool
+		managerOK   bool
+	)
 	for _, s := range steps {
 		p := PlannedStep{
 			Order: s.Order, ApproverKind: s.ApproverKind, ApproverPermission: s.ApproverPermission,
@@ -99,11 +105,15 @@ func PlanSteps(ctx context.Context, managerOf ManagerFunc, in PlanInput) ([]Plan
 			p.ApproverKind = KindPermission
 		}
 		if p.ApproverKind == KindAtasan {
-			manager, found, err := managerOf(ctx, in.SubjectEmployeeID, in.OnDate)
-			if err != nil {
-				return nil, fmt.Errorf("approval: resolve the Atasan: %w", err)
+			if !managerDone {
+				var err error
+				manager, managerOK, err = managerOf(ctx, in.SubjectEmployeeID, in.OnDate)
+				if err != nil {
+					return nil, fmt.Errorf("approval: resolve the Atasan: %w", err)
+				}
+				managerDone = true
 			}
-			if !found || manager == in.SubjectEmployeeID {
+			if !managerOK || manager == in.SubjectEmployeeID {
 				p.Status = StepSkipped
 			} else {
 				p.ApproverEmployeeID = manager
@@ -134,5 +144,8 @@ func CanDecide(step PlannedStep, callerEmployeeID string, callerHoldsKey bool) b
 	if step.ApproverKind == KindAtasan {
 		return step.ApproverEmployeeID != "" && callerEmployeeID == step.ApproverEmployeeID
 	}
-	return callerHoldsKey
+	if step.ApproverKind == KindPermission {
+		return callerHoldsKey
+	}
+	return false
 }

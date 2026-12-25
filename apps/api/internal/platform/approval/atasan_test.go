@@ -187,6 +187,28 @@ func TestApprovalCanDecidePermissionStep(t *testing.T) {
 	}
 }
 
+// s0-F2: an unknown kind is never decided by a key, and a PERMISSION step is.
+func TestApprovalCanDecideRefusesUnknownKind(t *testing.T) {
+	step := approval.PlannedStep{Order: 1, ApproverKind: approval.ApproverKind("OTHER"), Status: approval.StepWaiting}
+	if approval.CanDecide(step, "emp", true) {
+		t.Fatal("an unknown kind must not be decided, even with a key")
+	}
+}
+
+// s0-F1: two ATASAN steps read the Atasan once, also when there is none (found=false is reused).
+func TestApprovalAtasanIsReadOncePerPlan(t *testing.T) {
+	for name, managers := range map[string]map[string]string{"found": {"emp": "boss"}, "none": {}} {
+		var calls []call
+		got := plan(t, fakeManagers(managers, &calls), "emp", approval.HRStepPermohonan, atasanStep(1), atasanStep(2))
+		if len(calls) != 1 {
+			t.Errorf("%s: manager read %d times, want 1", name, len(calls))
+		}
+		if name == "found" && (len(got) != 2 || got[1].ApproverEmployeeID != "boss") {
+			t.Errorf("found: both steps must name the Atasan: %+v", got)
+		}
+	}
+}
+
 func TestApprovalPlanRefusesBadInput(t *testing.T) {
 	ctx := context.Background()
 	in := approval.PlanInput{Workflow: approval.Workflow{Steps: []approval.Step{atasanStep(1)}}, SubjectEmployeeID: "emp", OnDate: onDate, HRStepKey: approval.HRStepPermohonan}
