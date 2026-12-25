@@ -25,7 +25,7 @@ type storeEnv struct {
 	company string
 	actor   string
 	seq     int
-	grants  int
+	grants  map[string]int // GRANT lots written per employee: the period of the next lot follows from it
 }
 
 func newStoreEnv(t *testing.T) *storeEnv {
@@ -37,7 +37,7 @@ func newStoreEnv(t *testing.T) *storeEnv {
 	mustExec(t, pool, `DELETE FROM locations`)
 	mustExec(t, pool, `DELETE FROM companies`)
 	dbtest.SeedBase(t, pool, nil)
-	e := &storeEnv{t: t, pool: pool, actor: "acc-leave-actor"}
+	e := &storeEnv{t: t, pool: pool, actor: "acc-leave-actor", grants: map[string]int{}}
 	dbtest.SeedAccount(t, pool, e.actor, "ACTIVE", "role")
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO companies (code, legal_name, updated_at) VALUES ('LVS', 'LVS', now()) RETURNING id`).Scan(&e.company); err != nil {
@@ -86,21 +86,24 @@ func (e *storeEnv) grant(employee string, units int, expires string) (lotID, ope
 			return err
 		}
 		q := store.New(tx)
+		// One GRANT lot per period start (BR3): every call for the same employee moves its period one year on.
+		// The count is per employee, so the period start of a later employee never passes its expiry date
+		// (leave_lots_expires_on_check, data.md). The count is also in the reference id: the operation key is unique
+		// per reference, and two lots of one employee may lapse on one date.
+		e.grants[employee]++
 		op, err := q.InsertOperation(ctx, store.InsertOperationParams{
 			OperationKind: "GRANT", EmployeeID: employee, ReferenceType: "SYSTEM",
-			ReferenceID: fmt.Sprintf("%s:%s", employee, expires), AsOf: dateValue(day("2026-01-01")),
+			ReferenceID: fmt.Sprintf("%s:%s:%d", employee, expires, e.grants[employee]), AsOf: dateValue(day("2026-01-01")),
 		})
 		if err != nil {
 			return err
 		}
 		operationID = op.ID
-		// One GRANT lot per period start (BR3): every call of this helper moves the period one year on.
-		e.grants++
-		start := day("2026-01-01").AddDate(e.grants-1, 0, 0)
+		start := day("2026-01-01").AddDate(e.grants[employee]-1, 0, 0)
 		lot, err := q.InsertLot(ctx, store.InsertLotParams{
 			EmployeeID: employee, Bucket: "ANNUAL", Source: "GRANT", GrantedUnits: int32(units),
 			PeriodStart: dateValue(start), PeriodEnd: dateValue(start.AddDate(1, 0, -1)), ExpiresOn: dateValue(day(expires)),
-			PeriodNo: pgtype.Int4{Int32: int32(e.grants), Valid: true},
+			PeriodNo: pgtype.Int4{Int32: int32(e.grants[employee]), Valid: true},
 		})
 		if err != nil {
 			return err
