@@ -118,19 +118,21 @@ func wantActive(t *testing.T, e *env, employeeID string, asOf []time.Time, want 
 func TestIsActiveOn_AC35(t *testing.T) {
 	e := newEnv(t)
 	emp := e.employee("ACTIVE")
-	e.transition(emp, "ACTIVE", "INACTIVE", "2026-03-11 10:00")
-	e.transition(emp, "INACTIVE", "ACTIVE", "2026-06-01 08:00")
+	// INACTIVE is a final status (BR5), so the reactivation goes through SUSPENDED (s3-F1).
+	e.transition(emp, "ACTIVE", "SUSPENDED", "2026-03-11 10:00")
+	e.transition(emp, "SUSPENDED", "ACTIVE", "2026-06-01 08:00")
 
 	wantActive(t, e, emp,
 		dates("2026-03-10", "2026-03-11", "2026-04-15", "2026-05-31", "2026-06-01", "2026-12-01"),
 		[]bool{true, false, false, false, true, true})
 
-	// The end of the local date decides: a change at 23:30 local time counts for that date, one at 00:30 does not.
+	// The end of the local date decides: a change at 23:30 local time counts for that date, one at exactly 00:00 of
+	// the next date does not (the bound is strict, s3-F2).
 	late := e.employee("INACTIVE")
 	e.transition(late, "ACTIVE", "INACTIVE", "2026-07-10 23:30")
 	wantActive(t, e, late, dates("2026-07-10", "2026-07-09"), []bool{false, true})
 	early := e.employee("INACTIVE")
-	e.transition(early, "ACTIVE", "INACTIVE", "2026-07-11 00:30")
+	e.transition(early, "ACTIVE", "INACTIVE", "2026-07-11 00:00")
 	wantActive(t, e, early, dates("2026-07-10", "2026-07-11"), []bool{true, false})
 }
 
