@@ -322,7 +322,7 @@ func TestAC165_TheUploadTakesTheBusinessDateOnce(t *testing.T) {
 	e := newEnv(t)
 	ctx := e.stager(importKeys...)
 	day := clock()
-	svc := employee.NewService(e.pool, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return day }, "Asia/Jakarta", defaultPassword,
+	svc := employee.NewService(e.pool, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return day }, "Asia/Jakarta",
 		hrsettings.NewPolicy(settings.NewReader()))
 	svc.ObserveNameTidyRulesForTest(func(time.Time) { day = day.AddDate(0, 0, 1) })
 
