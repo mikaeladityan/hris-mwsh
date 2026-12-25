@@ -172,6 +172,35 @@ VALUES (@employee_id, @lot_id, @operation_id, @bucket, @kind, @balance_units, @h
 RETURNING id, employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units, reference_type, reference_id,
           reference_date, occurred_on, actor_account_id, reason, transfer_id, created_at;
 
+-- Many entries of one operation in one statement (D09). The shared columns are one value each. The rows come in the order
+-- of the arrays, so the entries keep the order of the plan.
+-- name: InsertEntries :many
+INSERT INTO leave_ledger_entries (employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units,
+                                  reference_type, reference_id, reference_date, occurred_on, actor_account_id, reason)
+SELECT @employee_id::text, r.lot_id, @operation_id::text, r.bucket, r.kind, r.balance_units, r.held_units,
+       @reference_type::text, @reference_id::text, r.reference_date, @occurred_on::date, sqlc.narg('actor_account_id')::text, sqlc.narg('reason')::text
+FROM (
+    SELECT a.lot_id, b.bucket, k.kind, bu.balance_units, hu.held_units, rd.reference_date, a.ord
+    FROM unnest(@lot_ids::text[]) WITH ORDINALITY AS a(lot_id, ord)
+    JOIN unnest(@buckets::text[]) WITH ORDINALITY AS b(bucket, ord) ON b.ord = a.ord
+    JOIN unnest(@kinds::text[]) WITH ORDINALITY AS k(kind, ord) ON k.ord = a.ord
+    JOIN unnest(@balance_units::int[]) WITH ORDINALITY AS bu(balance_units, ord) ON bu.ord = a.ord
+    JOIN unnest(@held_units::int[]) WITH ORDINALITY AS hu(held_units, ord) ON hu.ord = a.ord
+    JOIN unnest(@reference_dates::date[]) WITH ORDINALITY AS rd(reference_date, ord) ON rd.ord = a.ord
+) AS r
+ORDER BY r.ord
+RETURNING id, employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units, reference_type, reference_id,
+          reference_date, occurred_on, actor_account_id, reason, transfer_id, created_at;
+
+-- The HOLD entries of a request summed per lot, first-expiring-first, in one query (D09, data rule 3).
+-- name: ListHeldLots :many
+SELECT e.lot_id, e.bucket, SUM(e.held_units)::int AS held_units, l.expires_on
+FROM leave_ledger_entries e
+JOIN leave_lots l ON l.id = e.lot_id
+WHERE e.employee_id = @employee_id AND e.reference_type = 'REQUEST' AND e.reference_id = @reference_id AND e.kind = 'HOLD'
+GROUP BY e.lot_id, e.bucket, l.expires_on
+ORDER BY l.expires_on, e.lot_id;
+
 -- The join date of the employee, the anchor of the first period (flow.md → Lot dates and the chain).
 -- name: GetEmployeeJoinDate :one
 SELECT join_date

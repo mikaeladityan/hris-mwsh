@@ -1,11 +1,9 @@
 package leave
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -118,6 +116,19 @@ func appendOrConflict(ctx context.Context, tx store.DBTX, in entryInput) (store.
 	return entry, err
 }
 
+// appendAllOrConflict appends the entries of one operation in one batch and maps a broken head CHECK to 422
+// INSUFFICIENT_BALANCE (BR7, D03, D09). It returns the entries as port rows, in the order of ins.
+func appendAllOrConflict(ctx context.Context, tx store.DBTX, ins []entryInput) ([]timeoffports.LedgerEntry, error) {
+	entries, err := appendEntries(ctx, tx, ins)
+	if errors.Is(err, errHeadInvariant) {
+		return nil, insufficientBalance()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return toPortEntries(entries), nil
+}
+
 // Hold protects units of an employee for a request (BR7, BR8). It runs in the transaction of the caller and is
 // idempotent by (REQUEST, request id, HOLD): a replay returns the stored entries and selects no lot.
 func (l *Ledger) Hold(ctx context.Context, tx timeoffports.DBTX, in timeoffports.HoldInput) ([]timeoffports.LedgerEntry, error) {
@@ -162,58 +173,29 @@ func (l *Ledger) Hold(ctx context.Context, tx timeoffports.DBTX, in timeoffports
 		return nil, err
 	}
 	occurred := l.businessDate()
-	out := make([]timeoffports.LedgerEntry, 0, len(shares))
+	ins := make([]entryInput, 0, len(shares))
 	for _, s := range shares {
-		entry, err := appendOrConflict(ctx, tx, entryInput{
+		ins = append(ins, entryInput{
 			EmployeeID: in.EmployeeID, LotID: s.LotID, OperationID: op.ID, Bucket: in.Bucket, Kind: kindHold, HeldUnits: s.Units,
 			ReferenceType: refRequest, ReferenceID: in.RequestID, OccurredOn: occurred, ActorAccountID: in.ActorAccountID,
 		})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, toPortEntry(entry))
 	}
-	return out, nil
+	return appendAllOrConflict(ctx, tx, ins)
 }
 
 // heldLots reads the HOLD entries of a request and sums them per lot, first-expiring-first. It reads the lots of the
 // hold, so a Use or a Release never moves a hold to another lot (data rule 3).
 func heldLots(ctx context.Context, tx store.DBTX, employeeID, requestID string) ([]lotShare, string, error) {
-	q := store.New(tx)
-	rows, err := q.ListEntriesByReference(ctx, store.ListEntriesByReferenceParams{
-		EmployeeID: employeeID, ReferenceType: refRequest, ReferenceID: requestID, Kind: kindHold,
-	})
+	// One query joins the HOLD entries with their lots, sums per lot, and orders by expires_on and lot id (D09).
+	rows, err := store.New(tx).ListHeldLots(ctx, store.ListHeldLotsParams{EmployeeID: employeeID, ReferenceID: requestID})
 	if err != nil {
-		return nil, "", fmt.Errorf("leave: list hold entries: %w", err)
+		return nil, "", fmt.Errorf("leave: list held lots: %w", err)
 	}
 	bucket := ""
-	perLot := map[string]int32{}
-	var order []string
+	shares := make([]lotShare, 0, len(rows))
 	for _, r := range rows {
 		bucket = r.Bucket
-		if _, seen := perLot[r.LotID]; !seen {
-			order = append(order, r.LotID)
-		}
-		perLot[r.LotID] += r.HeldUnits
-	}
-	type lotOrder struct {
-		id      string
-		expires time.Time
-	}
-	ordered := make([]lotOrder, 0, len(order))
-	for _, id := range order {
-		lot, err := q.GetLot(ctx, id)
-		if err != nil {
-			return nil, "", fmt.Errorf("leave: get lot: %w", err)
-		}
-		ordered = append(ordered, lotOrder{id: id, expires: lot.ExpiresOn.Time})
-	}
-	slices.SortFunc(ordered, func(a, b lotOrder) int {
-		return cmp.Or(a.expires.Compare(b.expires), cmp.Compare(a.id, b.id))
-	})
-	shares := make([]lotShare, 0, len(ordered))
-	for _, o := range ordered {
-		shares = append(shares, lotShare{LotID: o.id, Units: perLot[o.id]})
+		shares = append(shares, lotShare{LotID: r.LotID, Units: r.HeldUnits})
 	}
 	return shares, bucket, nil
 }
@@ -279,20 +261,16 @@ func (l *Ledger) Use(ctx context.Context, tx timeoffports.DBTX, in timeoffports.
 		return nil, err
 	}
 	occurred := l.businessDate()
-	out := make([]timeoffports.LedgerEntry, 0, len(rows))
+	ins := make([]entryInput, 0, len(rows))
 	for _, r := range rows {
 		date := in.Days[r.Day]
-		entry, err := appendOrConflict(ctx, tx, entryInput{
+		ins = append(ins, entryInput{
 			EmployeeID: hold.EmployeeID, LotID: r.LotID, OperationID: op.ID, Bucket: bucket, Kind: kindUse,
 			BalanceUnits: -r.Units, HeldUnits: -r.Units, ReferenceType: refRequest, ReferenceID: in.RequestID,
 			ReferenceDate: &date, OccurredOn: occurred, ActorAccountID: in.ActorAccountID,
 		})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, toPortEntry(entry))
 	}
-	return out, nil
+	return appendAllOrConflict(ctx, tx, ins)
 }
 
 // Release frees the hold of a request that is rejected, cancelled, or expired (BR8). The actor is empty, because the
@@ -327,16 +305,12 @@ func (l *Ledger) Release(ctx context.Context, tx timeoffports.DBTX, requestID st
 		return nil, err
 	}
 	occurred := l.businessDate()
-	out := make([]timeoffports.LedgerEntry, 0, len(held))
+	ins := make([]entryInput, 0, len(held))
 	for _, h := range held {
-		entry, err := appendOrConflict(ctx, tx, entryInput{
+		ins = append(ins, entryInput{
 			EmployeeID: hold.EmployeeID, LotID: h.LotID, OperationID: op.ID, Bucket: bucket, Kind: kindRelease, HeldUnits: -h.Units,
 			ReferenceType: refRequest, ReferenceID: requestID, OccurredOn: occurred,
 		})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, toPortEntry(entry))
 	}
-	return out, nil
+	return appendAllOrConflict(ctx, tx, ins)
 }

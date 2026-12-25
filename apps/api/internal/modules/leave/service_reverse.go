@@ -84,18 +84,14 @@ func (l *Ledger) Reverse(ctx context.Context, tx timeoffports.DBTX, in timeoffpo
 	if err != nil {
 		return nil, err
 	}
-	out := make([]timeoffports.LedgerEntry, 0, len(plan))
+	ins := make([]entryInput, 0, len(plan))
 	for _, p := range plan {
 		date := p.Day
-		entry, err := appendOrConflict(ctx, tx, entryInput{
+		ins = append(ins, entryInput{
 			EmployeeID: useOp.EmployeeID, LotID: p.LotID, OperationID: op.ID, Bucket: buckets[p.LotID], Kind: kindReversal,
 			BalanceUnits: p.Units, ReferenceType: refRequest, ReferenceID: in.SourceRequestID, ReferenceDate: &date,
 			OccurredOn: occurred, ActorAccountID: in.ActorAccountID,
 		})
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, toPortEntry(entry))
 	}
-	return out, nil
+	return appendAllOrConflict(ctx, tx, ins)
 }

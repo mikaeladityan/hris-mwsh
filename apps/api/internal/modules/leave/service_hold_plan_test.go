@@ -79,6 +79,31 @@ func TestLeavePlanReverseSkipsUnitsAlreadyReversed(t *testing.T) {
 	}
 }
 
+// One cancellation that names two days refuses as a whole when one day came back already (BR17, AC28, s26-F1).
+func TestLeavePlanReverseRefusesTheWholeCancellation(t *testing.T) {
+	d1, d2 := day("2027-03-01"), day("2027-03-02")
+	used := []useRow{{LotID: "A", Day: d1, Units: 2}, {LotID: "A", Day: d2, Units: 2}}
+	reversed := []useRow{{LotID: "A", Day: d1, Units: 2}}
+	got, err := planReverse(used, reversed, []time.Time{d1, d2})
+	if got != nil || !errors.Is(err, errNothingToReverse) {
+		t.Fatalf("planReverse(day 1 and day 2) = %v, %v; want nil and errNothingToReverse", got, err)
+	}
+}
+
+// The batch applies one summed delta per bucket, in a fixed bucket order (D09).
+func TestLeaveSumHeadDeltas(t *testing.T) {
+	ins := []entryInput{
+		{Bucket: "COMPENSATORY", BalanceUnits: -2, HeldUnits: -2},
+		{Bucket: "ANNUAL", BalanceUnits: -1, HeldUnits: -1},
+		{Bucket: "ANNUAL", BalanceUnits: -3, HeldUnits: -3},
+		{Bucket: "ANNUAL", HeldUnits: 4},
+	}
+	want := []headDelta{{Bucket: "ANNUAL", BalanceDelta: -4, HeldDelta: 0}, {Bucket: "COMPENSATORY", BalanceDelta: -2, HeldDelta: -2}}
+	if got := sumHeadDeltas(ins); !reflect.DeepEqual(got, want) {
+		t.Fatalf("sumHeadDeltas = %v, want %v", got, want)
+	}
+}
+
 func TestLeaveReverseKeepsOneLotPerUse(t *testing.T) {
 	d1 := day("2027-03-01")
 	used := []useRow{{LotID: "A", Day: d1, Units: 1}, {LotID: "B", Day: d1, Units: 1}}

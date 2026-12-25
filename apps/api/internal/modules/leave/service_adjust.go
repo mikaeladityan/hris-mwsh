@@ -98,17 +98,22 @@ func adjustHash(employeeID, bucket string, units int32, reason string) []byte {
 	return h.Sum(nil)
 }
 
-// nextPeriodStart returns the first date of anchor plus a whole number of periods that is after today. The anchor is a
-// period start: the first one is the join date plus a period, and a later one comes from the grant marks.
-func nextPeriodStart(anchor time.Time, periodMonths int, today time.Time) (time.Time, error) {
-	if periodMonths <= 0 {
-		return time.Time{}, fmt.Errorf("leave: leave.annual.period_months is %d", periodMonths)
-	}
-	for k := 0; ; k++ {
-		if d := addMonths(anchor, k*periodMonths); d.After(today) {
-			return d, nil
+// nextPeriodStart returns the first period start that is after today. The anchor is a period start: the first one is
+// the join date plus a period, and a later one comes from the grant marks. Each period has the length that monthsAt
+// gives on its own start date, as the grant job reads it (AC31, s20-F1).
+func nextPeriodStart(anchor, today time.Time, monthsAt func(time.Time) (int, error)) (time.Time, error) {
+	start := anchor
+	for !start.After(today) {
+		months, err := monthsAt(start)
+		if err != nil {
+			return time.Time{}, err
 		}
+		if months <= 0 || months > maxPeriodMonths {
+			return time.Time{}, fmt.Errorf("leave: leave.annual.period_months is %d", months)
+		}
+		start = addMonths(start, months)
 	}
+	return start, nil
 }
 
 // annualLotExpiry is the lapse date of the lot of a positive annual adjustment: the next anniversary plus the expiry
@@ -124,15 +129,33 @@ func (l *Ledger) annualLotExpiry(ctx context.Context, tx store.DBTX, employeeID 
 	if terms.ExpiryMonths < 0 {
 		return time.Time{}, time.Time{}, fmt.Errorf("leave: leave.annual.expiry_months is %d", terms.ExpiryMonths)
 	}
-	anchor := addMonths(joinDate, terms.PeriodMonths)
+	// The terms of a period are the terms on its start date, as the grant job reads them. The first period starts one
+	// period after the join date, with the length read on the join date.
+	monthsAt := func(on time.Time) (int, error) {
+		t, err := l.settings.AnnualTerms(ctx, tx, employeeID, on)
+		if err != nil {
+			return 0, fmt.Errorf("leave: read the annual terms: %w", err)
+		}
+		return t.PeriodMonths, nil
+	}
+	anchor := joinDate
 	due, err := store.New(tx).GetLatestGrantNextDue(ctx, employeeID)
 	switch {
 	case err == nil:
 		anchor = due.Time
-	case !errors.Is(err, pgx.ErrNoRows):
+	case errors.Is(err, pgx.ErrNoRows):
+		months, err := monthsAt(joinDate)
+		if err != nil {
+			return time.Time{}, time.Time{}, err
+		}
+		if months <= 0 || months > maxPeriodMonths {
+			return time.Time{}, time.Time{}, fmt.Errorf("leave: leave.annual.period_months is %d", months)
+		}
+		anchor = addMonths(joinDate, months)
+	default:
 		return time.Time{}, time.Time{}, fmt.Errorf("leave: get the latest grant mark: %w", err)
 	}
-	next, err := nextPeriodStart(anchor, terms.PeriodMonths, today)
+	next, err := nextPeriodStart(anchor, today, monthsAt)
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
@@ -239,13 +262,14 @@ func (l *Ledger) Adjust(ctx context.Context, tx timeoffports.DBTX, in AdjustInpu
 	if err != nil {
 		return AdjustResult{}, err
 	}
-	entry := func(lotID string, units int32) (store.LeaveLedgerEntry, error) {
-		return appendOrConflict(ctx, tx, entryInput{
+	entry := func(lotID string, units int32) entryInput {
+		return entryInput{
 			EmployeeID: in.EmployeeID, LotID: lotID, OperationID: op.ID, Bucket: in.Bucket, Kind: kindAdjust, BalanceUnits: units,
 			ReferenceType: refAdjustKey, ReferenceID: in.Key, OccurredOn: today, ActorAccountID: in.ActorAccountID, Reason: reason,
-		})
+		}
 	}
-	var written []store.LeaveLedgerEntry
+	// One batch writes every entry of the operation: one entry per lot, one statement (D09).
+	var ins []entryInput
 	if in.Units > 0 {
 		lot, err := q.InsertLot(ctx, store.InsertLotParams{
 			EmployeeID: in.EmployeeID, Bucket: in.Bucket, Source: lotSourceAdjust, GrantedUnits: in.Units,
@@ -254,18 +278,17 @@ func (l *Ledger) Adjust(ctx context.Context, tx timeoffports.DBTX, in AdjustInpu
 		if err != nil {
 			return AdjustResult{}, fmt.Errorf("leave: insert adjust lot: %w", err)
 		}
-		e, err := entry(lot.ID, in.Units)
-		if err != nil {
-			return AdjustResult{}, err
-		}
-		written = append(written, e)
+		ins = append(ins, entry(lot.ID, in.Units))
 	}
 	for _, s := range shares {
-		e, err := entry(s.LotID, -s.Units)
-		if err != nil {
-			return AdjustResult{}, err
-		}
-		written = append(written, e)
+		ins = append(ins, entry(s.LotID, -s.Units))
+	}
+	written, err := appendEntries(ctx, tx, ins)
+	if errors.Is(err, errHeadInvariant) {
+		return AdjustResult{}, insufficientBalance()
+	}
+	if err != nil {
+		return AdjustResult{}, err
 	}
 
 	counter, err := q.BumpAdjustCounter(ctx, store.BumpAdjustCounterParams{

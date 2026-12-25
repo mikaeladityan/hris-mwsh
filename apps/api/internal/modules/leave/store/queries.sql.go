@@ -992,6 +992,94 @@ func (q *Queries) InsertCommand(ctx context.Context, arg InsertCommandParams) (s
 	return id, err
 }
 
+const insertEntries = `-- name: InsertEntries :many
+INSERT INTO leave_ledger_entries (employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units,
+                                  reference_type, reference_id, reference_date, occurred_on, actor_account_id, reason)
+SELECT $1::text, r.lot_id, $2::text, r.bucket, r.kind, r.balance_units, r.held_units,
+       $3::text, $4::text, r.reference_date, $5::date, $6::text, $7::text
+FROM (
+    SELECT a.lot_id, b.bucket, k.kind, bu.balance_units, hu.held_units, rd.reference_date, a.ord
+    FROM unnest($8::text[]) WITH ORDINALITY AS a(lot_id, ord)
+    JOIN unnest($9::text[]) WITH ORDINALITY AS b(bucket, ord) ON b.ord = a.ord
+    JOIN unnest($10::text[]) WITH ORDINALITY AS k(kind, ord) ON k.ord = a.ord
+    JOIN unnest($11::int[]) WITH ORDINALITY AS bu(balance_units, ord) ON bu.ord = a.ord
+    JOIN unnest($12::int[]) WITH ORDINALITY AS hu(held_units, ord) ON hu.ord = a.ord
+    JOIN unnest($13::date[]) WITH ORDINALITY AS rd(reference_date, ord) ON rd.ord = a.ord
+) AS r
+ORDER BY r.ord
+RETURNING id, employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units, reference_type, reference_id,
+          reference_date, occurred_on, actor_account_id, reason, transfer_id, created_at
+`
+
+type InsertEntriesParams struct {
+	EmployeeID     string
+	OperationID    string
+	ReferenceType  string
+	ReferenceID    string
+	OccurredOn     pgtype.Date
+	ActorAccountID pgtype.Text
+	Reason         pgtype.Text
+	LotIds         []string
+	Buckets        []string
+	Kinds          []string
+	BalanceUnits   []int32
+	HeldUnits      []int32
+	ReferenceDates []pgtype.Date
+}
+
+// Many entries of one operation in one statement (D09). The shared columns are one value each. The rows come in the order
+// of the arrays, so the entries keep the order of the plan.
+func (q *Queries) InsertEntries(ctx context.Context, arg InsertEntriesParams) ([]LeaveLedgerEntry, error) {
+	rows, err := q.db.Query(ctx, insertEntries,
+		arg.EmployeeID,
+		arg.OperationID,
+		arg.ReferenceType,
+		arg.ReferenceID,
+		arg.OccurredOn,
+		arg.ActorAccountID,
+		arg.Reason,
+		arg.LotIds,
+		arg.Buckets,
+		arg.Kinds,
+		arg.BalanceUnits,
+		arg.HeldUnits,
+		arg.ReferenceDates,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LeaveLedgerEntry{}
+	for rows.Next() {
+		var i LeaveLedgerEntry
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.LotID,
+			&i.OperationID,
+			&i.Bucket,
+			&i.Kind,
+			&i.BalanceUnits,
+			&i.HeldUnits,
+			&i.ReferenceType,
+			&i.ReferenceID,
+			&i.ReferenceDate,
+			&i.OccurredOn,
+			&i.ActorAccountID,
+			&i.Reason,
+			&i.TransferID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertEntry = `-- name: InsertEntry :one
 INSERT INTO leave_ledger_entries (employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units,
                                   reference_type, reference_id, reference_date, occurred_on, actor_account_id, reason, transfer_id)
@@ -1613,6 +1701,53 @@ func (q *Queries) ListHeads(ctx context.Context, employeeID string) ([]LeaveBala
 			&i.Bucket,
 			&i.BalanceUnits,
 			&i.HeldUnits,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHeldLots = `-- name: ListHeldLots :many
+SELECT e.lot_id, e.bucket, SUM(e.held_units)::int AS held_units, l.expires_on
+FROM leave_ledger_entries e
+JOIN leave_lots l ON l.id = e.lot_id
+WHERE e.employee_id = $1 AND e.reference_type = 'REQUEST' AND e.reference_id = $2 AND e.kind = 'HOLD'
+GROUP BY e.lot_id, e.bucket, l.expires_on
+ORDER BY l.expires_on, e.lot_id
+`
+
+type ListHeldLotsParams struct {
+	EmployeeID  string
+	ReferenceID string
+}
+
+type ListHeldLotsRow struct {
+	LotID     string
+	Bucket    string
+	HeldUnits int32
+	ExpiresOn pgtype.Date
+}
+
+// The HOLD entries of a request summed per lot, first-expiring-first, in one query (D09, data rule 3).
+func (q *Queries) ListHeldLots(ctx context.Context, arg ListHeldLotsParams) ([]ListHeldLotsRow, error) {
+	rows, err := q.db.Query(ctx, listHeldLots, arg.EmployeeID, arg.ReferenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHeldLotsRow{}
+	for rows.Next() {
+		var i ListHeldLotsRow
+		if err := rows.Scan(
+			&i.LotID,
+			&i.Bucket,
+			&i.HeldUnits,
+			&i.ExpiresOn,
 		); err != nil {
 			return nil, err
 		}

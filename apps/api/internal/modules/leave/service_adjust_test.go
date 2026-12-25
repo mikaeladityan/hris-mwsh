@@ -376,7 +376,7 @@ func TestLeaveAdjustNextPeriodStart(t *testing.T) {
 		{"zero months", "2026-01-01", "2026-06-01", 0, "", true},
 	}
 	for _, c := range cases {
-		got, err := nextPeriodStart(day(c.anchor), c.months, day(c.today))
+		got, err := nextPeriodStart(day(c.anchor), day(c.today), func(time.Time) (int, error) { return c.months, nil })
 		if c.wantErr {
 			if err == nil {
 				t.Fatalf("%s: no error", c.name)
@@ -386,6 +386,30 @@ func TestLeaveAdjustNextPeriodStart(t *testing.T) {
 		if err != nil || !got.Equal(day(c.want)) {
 			t.Fatalf("%s: got %s, %v, want %s", c.name, got.Format(time.DateOnly), err, c.want)
 		}
+	}
+}
+
+// Each period reads its own length on its start date (AC31, s20-F1): the period that starts 1 July is six months long
+// even when the length changed to twelve months on 1 September and the job has not settled it yet.
+func TestLeaveAdjustNextPeriodStartLengthChange(t *testing.T) {
+	changeOn := day("2026-09-01")
+	monthsAt := func(on time.Time) (int, error) {
+		if on.Before(changeOn) {
+			return 6, nil
+		}
+		return 12, nil
+	}
+	got, err := nextPeriodStart(day("2026-07-01"), day("2026-09-02"), monthsAt)
+	if err != nil || !got.Equal(day("2027-01-01")) {
+		t.Fatalf("got %s, %v, want 2027-01-01", got.Format(time.DateOnly), err)
+	}
+	// The period that starts 1 January 2027 is twelve months long.
+	got, err = nextPeriodStart(day("2026-07-01"), day("2027-01-02"), monthsAt)
+	if err != nil || !got.Equal(day("2028-01-01")) {
+		t.Fatalf("second period: got %s, %v, want 2028-01-01", got.Format(time.DateOnly), err)
+	}
+	if _, err := nextPeriodStart(day("2026-07-01"), day("2026-09-02"), func(time.Time) (int, error) { return 0, nil }); err == nil {
+		t.Fatal("a period of zero months gave no error")
 	}
 }
 

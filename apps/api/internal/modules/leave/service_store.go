@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -106,6 +107,89 @@ func appendEntry(ctx context.Context, tx store.DBTX, in entryInput) (store.Leave
 		return store.LeaveLedgerEntry{}, fmt.Errorf("leave: apply head: %w", err)
 	}
 	return entry, nil
+}
+
+// errBatchMismatch means that the entries of one batch differ in a column that the batch shares.
+var errBatchMismatch = errors.New("leave: the entries of one batch must share the employee, operation, reference, date, actor, and reason")
+
+// headDelta is the summed delta of the entries of one bucket.
+type headDelta struct {
+	Bucket       string
+	BalanceDelta int32
+	HeldDelta    int32
+}
+
+// sumHeadDeltas sums the entries per bucket, in ascending bucket order. The order is fixed, so two batches never take
+// the head row locks in a different order.
+func sumHeadDeltas(ins []entryInput) []headDelta {
+	sums := map[string]*headDelta{}
+	for _, in := range ins {
+		d, ok := sums[in.Bucket]
+		if !ok {
+			d = &headDelta{Bucket: in.Bucket}
+			sums[in.Bucket] = d
+		}
+		d.BalanceDelta += in.BalanceUnits
+		d.HeldDelta += in.HeldUnits
+	}
+	out := make([]headDelta, 0, len(sums))
+	for _, d := range sums {
+		out = append(out, *d)
+	}
+	slices.SortFunc(out, func(a, b headDelta) int { return strings.Compare(a.Bucket, b.Bucket) })
+	return out
+}
+
+// appendEntries inserts the entries of one operation in one statement and applies the summed delta to each balance
+// head once (AC26, D09). The query count does not grow with the number of lots or days. The caller holds the employee
+// lock. The entries share the employee, operation, reference, date, actor, and reason; the lot, bucket, kind, units,
+// and reference date differ. The CHECKs of the head see the end state of the batch, as the sum of the entries.
+// A head CHECK violation gives errHeadInvariant. The entries come back in the order of ins.
+func appendEntries(ctx context.Context, tx store.DBTX, ins []entryInput) ([]store.LeaveLedgerEntry, error) {
+	if len(ins) == 0 {
+		return nil, nil
+	}
+	first := ins[0]
+	p := store.InsertEntriesParams{
+		EmployeeID: first.EmployeeID, OperationID: first.OperationID, ReferenceType: first.ReferenceType,
+		ReferenceID: first.ReferenceID, OccurredOn: dateValue(first.OccurredOn), ActorAccountID: db.TextOrNull(first.ActorAccountID),
+		Reason: db.TextOrNull(first.Reason),
+	}
+	for _, in := range ins {
+		if in.EmployeeID != first.EmployeeID || in.OperationID != first.OperationID || in.ReferenceType != first.ReferenceType ||
+			in.ReferenceID != first.ReferenceID || !in.OccurredOn.Equal(first.OccurredOn) || in.ActorAccountID != first.ActorAccountID ||
+			in.Reason != first.Reason || in.TransferID != "" {
+			return nil, errBatchMismatch
+		}
+		p.LotIds = append(p.LotIds, in.LotID)
+		p.Buckets = append(p.Buckets, in.Bucket)
+		p.Kinds = append(p.Kinds, in.Kind)
+		p.BalanceUnits = append(p.BalanceUnits, in.BalanceUnits)
+		p.HeldUnits = append(p.HeldUnits, in.HeldUnits)
+		p.ReferenceDates = append(p.ReferenceDates, optionalDate(in.ReferenceDate))
+	}
+	q := store.New(tx)
+	deltas := sumHeadDeltas(ins)
+	for _, d := range deltas {
+		if err := q.EnsureHead(ctx, store.EnsureHeadParams{EmployeeID: first.EmployeeID, Bucket: d.Bucket}); err != nil {
+			return nil, fmt.Errorf("leave: ensure head: %w", err)
+		}
+	}
+	entries, err := q.InsertEntries(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("leave: insert entries: %w", err)
+	}
+	for _, d := range deltas {
+		if _, err := q.ApplyHead(ctx, store.ApplyHeadParams{
+			EmployeeID: first.EmployeeID, Bucket: d.Bucket, BalanceDelta: d.BalanceDelta, HeldDelta: d.HeldDelta,
+		}); err != nil {
+			if db.ErrorCode(err) == pgCheckViolation {
+				return nil, fmt.Errorf("%w: %w", errHeadInvariant, err)
+			}
+			return nil, fmt.Errorf("leave: apply head: %w", err)
+		}
+	}
+	return entries, nil
 }
 
 // dateValue converts a business date to a DATE value. Only the year, month, and day count.
