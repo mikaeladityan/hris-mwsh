@@ -7,7 +7,7 @@ Scope: apps/api/internal/modules/attendance (punch.go, today.go, queries.sql, st
 Skill: backend-security-review, frontend-security-review
 Findings: none (no must-fix and no should-fix finding); 1 observation (O1), not a defect
 Remediation: none needed. O1 is an accepted residual that the module docs already list (AB26).
-Re-review: the first scan failed with "Security evidence file is required for changed backend/frontend scope". This file is the evidence. The scan output after the commit of this file is in the worker report.
+Re-review: the first scan failed with "Security evidence file is required for changed backend/frontend scope". This file is the evidence. After its commit: `bun run check:security -- --base 6c0943cb --head HEAD` printed `security-quality: PASS (12 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed: 3
