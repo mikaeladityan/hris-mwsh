@@ -64,7 +64,11 @@ func TestLeaveSettingsWithoutValues(t *testing.T) {
 	ctx := context.Background()
 	on := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
-	// The catalog sync and the post-sync seed (T68) write the values. A fresh test database has none of the three keys.
+	// The catalog sync and the post-sync seed (T68) write the values, and a flow world test may have run before this one.
+	// The test removes the leave values itself, so the result does not depend on the test order (towire-r2-s0-F3).
+	if _, err := pool.Exec(ctx, `DELETE FROM settings_parameter_versions WHERE parameter_key LIKE 'leave.%'`); err != nil {
+		t.Fatal(err)
+	}
 	got, err := s.TypeNumbers(ctx, pool, "00000000-0000-0000-0000-0000000000aa", on)
 	if err != nil || got != (leave.TypeNumbers{}) {
 		t.Fatalf("TypeNumbers = %+v, %v; want zero numbers and no error", got, err)
