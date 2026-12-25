@@ -61,6 +61,10 @@ describe("leave adjustment import file route", () => {
     expect(options.accessToken).toBe("own-token");
     expect(options.formData.get("reason")).toBe(REASON);
     expect([...options.formData.keys()].sort()).toEqual(["file", "reason"]);
+    // The bytes of the forwarded file are the bytes of the CSV that came in (tofe-r1-s35-F1).
+    const forwarded = options.formData.get("file");
+    expect(forwarded).toBeInstanceOf(File);
+    expect(new Uint8Array(await (forwarded as File).arrayBuffer())).toEqual(new Uint8Array(await csv().arrayBuffer()));
   });
 
   it("refuses an undeclared field, a repeated reason, a non-CSV file, and a missing session before any API call", async () => {

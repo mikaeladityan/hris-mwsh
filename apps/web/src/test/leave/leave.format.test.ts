@@ -35,7 +35,8 @@ describe("formatSignedDays", () => {
     });
 });
 
-describe("entryDisplayUnits: the change of the usable balance", () => {
+// The amount of a history row. `-6` of a USE is the amount that the entry used; the usable balance of a USE that converts a hold stays the same.
+describe("entryDisplayUnits: the amount shown on a history row", () => {
     it("uses the balance change when it is not 0", () => {
         expect(entryDisplayUnits(entry({ kind: "GRANT", balance_units: 24, held_units: 0 }))).toBe(24);
         expect(entryDisplayUnits(entry({ kind: "USE", balance_units: -6, held_units: 0 }))).toBe(-6);

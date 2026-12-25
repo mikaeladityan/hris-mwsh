@@ -26,7 +26,10 @@ describe("AttendanceExcusedChip", () => {
     ];
     for (const [status, label] of labels) {
       render(<DailyStatusChip status={status} />);
-      expect(screen.getByText(label).className).not.toContain("text-info");
+      const chip = screen.getByText(label);
+      expect(chip.className).toContain("bg-secondary");
+      expect(chip.className).toContain("text-secondary-foreground");
+      expect(chip.className).not.toMatch(/(^|\s)(text|bg|border)-(info|warning|destructive)/);
       cleanup();
     }
   });

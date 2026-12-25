@@ -100,6 +100,13 @@ describe("leaveQueries.importStatus", () => {
         expect(interval({ state: { error: new ApiClientError(403, "x") } })).toBe(false);
     });
 
+    it("stops polling when a refetch answers 403 after a `queued` answer (tofe-r1-s35-F2)", () => {
+        const options = leaveQueries.importStatus("a1", ID);
+        const interval = options.refetchInterval as (q: { state: { data?: { state: string }; error: unknown } }) => number | false;
+        expect(interval({ state: { data: { state: "queued" }, error: new ApiClientError(403, "x") } })).toBe(false);
+        expect(interval({ state: { data: { state: "queued" }, error: new ApiClientError(500, "x") } })).toBe(1000);
+    });
+
     it("does not retry a 404 (an unknown or a foreign run)", () => {
         const retry = leaveQueries.importStatus("a1", ID).retry as (count: number, error: unknown) => boolean;
         expect(retry(0, new ApiClientError(404, "x"))).toBe(false);

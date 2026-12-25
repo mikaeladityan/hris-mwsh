@@ -20,7 +20,7 @@ describe("validateBalanceListSearch", () => {
     });
 
     it("keeps a trimmed search and a guid filter, and drops a bad guid", () => {
-        expect(validateBalanceListSearch({ search: "Budi", company_id: GUID, division_id: "no" })).toEqual({
+        expect(validateBalanceListSearch({ search: "  Budi  ", company_id: GUID, division_id: "no" })).toEqual({
             page: 1,
             search: "Budi",
             company_id: GUID,
