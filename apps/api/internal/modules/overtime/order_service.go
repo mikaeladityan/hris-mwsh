@@ -409,32 +409,14 @@ func (s *Service) workDateOf(ctx context.Context, d dbstore.DBTX, actor Actor, r
 	}
 	// The three candidates may all lie before the first placement (a start two days before it). Then none has a location, yet
 	// the date is still not covered. A placement that starts later makes the employee a located one (tobo-r3-r3-s1-F1).
-	// A candidate that an assignment with no location covers stays: it reads in UTC. Only a candidate that no assignment covers
-	// is dropped (tobo-r4-r4-s0-F1).
 	if !located {
-		q := store.New(d)
-		later, err := q.HasLaterLocatedPlacement(ctx, store.HasLaterLocatedPlacementParams{
+		later, err := store.New(d).HasLaterLocatedPlacement(ctx, store.HasLaterLocatedPlacementParams{
 			EmployeeID: req.EmployeeID, AfterDate: pgDate(utc.AddDate(0, 0, 1)),
 		})
 		if err != nil {
 			return fail(fmt.Errorf("overtime: read later placement: %w", err))
 		}
-		if later {
-			kept := order[:0]
-			for _, key := range order {
-				date, _ := time.Parse(time.DateOnly, key)
-				covered, err := q.HasAssignmentOn(ctx, store.HasAssignmentOnParams{EmployeeID: req.EmployeeID, OnDate: pgDate(date)})
-				if err != nil {
-					return fail(fmt.Errorf("overtime: read assignment cover: %w", err))
-				}
-				if covered {
-					kept = append(kept, key)
-				} else {
-					delete(probes, key)
-				}
-			}
-			order = kept
-		}
+		located = later
 	}
 	var holds []probe // the candidates whose zone gives the candidate date itself, in scope
 	inconsistent := false

@@ -1215,28 +1215,6 @@ func (q *Queries) GetVerificationByKey(ctx context.Context, arg GetVerificationB
 	return i, err
 }
 
-const hasAssignmentOn = `-- name: HasAssignmentOn :one
-SELECT EXISTS (
-    SELECT 1 FROM employee_assignments a
-    WHERE a.employee_id = $1::text AND a.cancelled_at IS NULL
-      AND a.period @> $2::date
-) AS covered
-`
-
-type HasAssignmentOnParams struct {
-	EmployeeID string
-	OnDate     pgtype.Date
-}
-
-// Whether a live assignment covers the date, with or without a location (tobo-r4-r4-s0-F1). The placement read answers for
-// every employee that exists, so it cannot tell an assignment with no location from a date that no assignment covers.
-func (q *Queries) HasAssignmentOn(ctx context.Context, arg HasAssignmentOnParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasAssignmentOn, arg.EmployeeID, arg.OnDate)
-	var covered bool
-	err := row.Scan(&covered)
-	return covered, err
-}
-
 const hasLaterLocatedPlacement = `-- name: HasLaterLocatedPlacement :one
 SELECT EXISTS (
     SELECT 1 FROM employee_assignments a

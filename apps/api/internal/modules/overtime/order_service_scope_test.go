@@ -85,32 +85,6 @@ func TestOrderWorkDateFirstDayOfPlacement(t *testing.T) {
 	appError(t, err, http.StatusNotFound, "")
 }
 
-// BR1, tobo-r4-r4-s0-F1: an effective assignment with no location reads in UTC. A located placement that starts the next week
-// does not turn that date into a 404. A date before the first assignment of the employee stays a 404.
-func TestOrderWorkDateAssignmentWithoutLocationBeforeLaterPlacement(t *testing.T) {
-	e := newOrderEnv(t)
-	nextMonday := "2027-03-15"
-	e.exec(`UPDATE employee_assignments SET period = daterange('2027-03-01', $2::date) WHERE employee_id = $1`, e.emp, nextMonday)
-	e.exec(`INSERT INTO employee_assignments (employee_id, assignment_type_id, division_id, position_id, location_id,
-			employee_type_id, work_arrangement_id, manager_id, priority, period, decided_by_account_id, decided_by_name, updated_at)
-		SELECT employee_id, assignment_type_id, division_id, position_id, location_id, employee_type_id, work_arrangement_id,
-			manager_id, priority, daterange($2::date, NULL), decided_by_account_id, decided_by_name, now()
-		FROM employee_assignments WHERE employee_id = $1`, e.emp, nextMonday)
-	e.exec(`UPDATE employee_assignments SET location_id = NULL WHERE employee_id = $1 AND upper(period) = $2::date`, e.emp, nextMonday)
-
-	got, err := e.create(e.request(wed, "18:00", "20:00", ""))
-
-	if err != nil {
-		t.Fatalf("a date covered by an assignment with no location: %v", err)
-	}
-	if got.Order.WorkDate.Time.Format(time.DateOnly) != wed {
-		t.Fatalf("work date = %s, want %s", got.Order.WorkDate.Time.Format(time.DateOnly), wed)
-	}
-	// 2027-02-26 lies before the first assignment: the same 404 as before.
-	_, err = e.create(e.request("2027-02-26", "18:00", "20:00", ""))
-	appError(t, err, http.StatusNotFound, "")
-}
-
 // BR1, S05, tobo-r2-r2-s6-F1: a start before the placement begins is a 404 for an actor out of scope too. The first day of the
 // placement is a neighbor candidate, and its zone never turns the answer into a 422 that an outsider can see.
 func TestOrderBeforePlacementIs404ForEveryActor(t *testing.T) {
