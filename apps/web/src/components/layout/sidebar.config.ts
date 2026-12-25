@@ -1,4 +1,5 @@
 import {
+  CalendarCheck,
   CalendarClock,
   CalendarDays,
   CalendarRange,
@@ -13,6 +14,7 @@ import {
   FileText,
   Home,
   History,
+  ListChecks,
   MapPin,
   MapPinOff,
   Megaphone,
@@ -130,7 +132,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       { title: "Laporan Koreksi", url: "/attendance/reports/corrections", icon: FileClock, perm: PERMISSIONS.attendance.auditRead },
     ],
   },
-  // The other overtime items (`Verifikasi Lembur`, `Kerja Hari Libur`) come with their screens.
   {
     label: "Cuti dan Lembur",
     keywords: ["cuti", "saldo cuti", "penyesuaian saldo", "unggah penyesuaian", "persetujuan", "permohonan", "lembur", "perintah lembur"],
@@ -149,6 +150,8 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         icon: Clock,
         perm: [PERMISSIONS.overtime.orderCreate, PERMISSIONS.overtime.orderApprove, PERMISSIONS.overtime.read],
       },
+      { title: "Verifikasi Lembur", url: "/lembur/verifikasi", icon: ListChecks, perm: [PERMISSIONS.overtime.verify, PERMISSIONS.overtime.read] },
+      { title: "Kerja Hari Libur", url: "/lembur/hari-libur", icon: CalendarCheck, perm: [PERMISSIONS.overtime.holidayWorkValidate, PERMISSIONS.overtime.read] },
       { title: "Saldo Cuti", url: "/cuti/saldo", icon: Wallet, perm: PERMISSIONS.leave.balanceRead },
       { title: "Riwayat Unggah", url: "/cuti/penyesuaian", icon: History, perm: PERMISSIONS.leave.balanceAdjust },
     ],

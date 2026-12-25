@@ -46,6 +46,18 @@ describe("sidebar group Cuti dan Lembur", () => {
         expect(itemsFor([PERMISSIONS.overtime.verify])?.map(([title]) => title) ?? []).not.toContain("Perintah Lembur");
     });
 
+    it("shows `Verifikasi Lembur` for overtime:verify or overtime:read, and `Kerja Hari Libur` for overtime:holiday-work:validate or overtime:read (overtime ui.md → Entry points)", () => {
+        for (const key of [PERMISSIONS.overtime.verify, PERMISSIONS.overtime.read]) {
+            expect(itemsFor([key])).toContainEqual(["Verifikasi Lembur", "/lembur/verifikasi"]);
+        }
+        for (const key of [PERMISSIONS.overtime.holidayWorkValidate, PERMISSIONS.overtime.read]) {
+            expect(itemsFor([key])).toContainEqual(["Kerja Hari Libur", "/lembur/hari-libur"]);
+        }
+        expect(itemsFor([PERMISSIONS.overtime.verify])?.map(([title]) => title)).not.toContain("Kerja Hari Libur");
+        expect(itemsFor([PERMISSIONS.overtime.holidayWorkValidate])?.map(([title]) => title)).not.toContain("Verifikasi Lembur");
+        expect(itemsFor([PERMISSIONS.overtime.orderCreate])?.map(([title]) => title)).not.toContain("Verifikasi Lembur");
+    });
+
     it("shows both items for HR and no group for another user", () => {
         expect(itemsFor([PERMISSIONS.leave.balanceRead, PERMISSIONS.leave.balanceAdjust])).toEqual([
             ["Saldo Cuti", "/cuti/saldo"],

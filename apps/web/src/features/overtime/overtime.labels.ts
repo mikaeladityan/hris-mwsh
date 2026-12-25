@@ -1,5 +1,15 @@
 // UI words of the overtime screens (overtime ui.md → Names). The enum types come from the contract (FU07).
-import type { OvertimeCompensationDTO, OvertimeDayTypeDTO, OvertimeOrderStatusDTO, OvertimeOwnChipDTO, OvertimeStepStatusDTO } from "@/lib/contract-types";
+import type {
+    OvertimeCompensationDTO,
+    OvertimeDayTypeDTO,
+    OvertimeHolidaySourceDTO,
+    OvertimeHolidayStatusDTO,
+    OvertimeListTabDTO,
+    OvertimeOrderStatusDTO,
+    OvertimeOwnChipDTO,
+    OvertimeRealizationStatusDTO,
+    OvertimeStepStatusDTO,
+} from "@/lib/contract-types";
 
 /** The chips of the own list. `value` is the URL param; no value is `Semua` (the default `all`). */
 export const OWN_CHIP_FILTERS: ReadonlyArray<{ value: Exclude<OvertimeOwnChipDTO, "all"> | undefined; label: string }> = [
@@ -38,6 +48,41 @@ export const DAY_TYPE_LABELS: Record<OvertimeDayTypeDTO, string> = {
 export const COMPENSATION_LABELS: Record<OvertimeCompensationDTO, string> = {
     PAY: "Uang Lembur",
     COMP_LEAVE: "Cuti Pengganti",
+};
+
+/** The tabs of `/lembur/verifikasi` and `/lembur/hari-libur`. The two lists share the tab keys of the contract. */
+export const VERIFY_TABS: ReadonlyArray<{ value: OvertimeListTabDTO; label: string }> = [
+    { value: "pending", label: "Perlu Verifikasi" },
+    { value: "done", label: "Selesai" },
+];
+export const HOLIDAY_TABS: ReadonlyArray<{ value: OvertimeListTabDTO; label: string }> = [
+    { value: "pending", label: "Perlu Divalidasi" },
+    { value: "done", label: "Selesai" },
+];
+
+export const REALIZATION_STATUS_LABELS: Record<OvertimeRealizationStatusDTO, string> = {
+    PROPOSED: "Perlu Verifikasi",
+    VERIFIED: "Terverifikasi",
+};
+export const REALIZATION_STATUS_CLASSES: Record<OvertimeRealizationStatusDTO, string> = {
+    PROPOSED: "border-warning/40 bg-warning/10 text-warning",
+    VERIFIED: "border-success/40 bg-success/10 text-success",
+};
+
+export const HOLIDAY_SOURCE_LABELS: Record<OvertimeHolidaySourceDTO, string> = {
+    ROSTER: "Jadwal",
+    ORDER: "Perintah Lembur",
+};
+
+export const HOLIDAY_STATUS_LABELS: Record<OvertimeHolidayStatusDTO, string> = {
+    PROPOSED: "Perlu Divalidasi",
+    APPROVED: "Disetujui",
+    REFUSED: "Ditolak",
+};
+export const HOLIDAY_STATUS_CLASSES: Record<OvertimeHolidayStatusDTO, string> = {
+    PROPOSED: "border-warning/40 bg-warning/10 text-warning",
+    APPROVED: "border-success/40 bg-success/10 text-success",
+    REFUSED: "border-destructive/40 bg-destructive/10 text-destructive",
 };
 
 export const STEP_STATUS_LABELS: Record<OvertimeStepStatusDTO, string> = {

@@ -65,6 +65,9 @@ export function orderConflictMessage(error: unknown): string | null {
     return code === "ORDER_NOT_APPROVED" || code === "STALE_VERSION" ? ORDER_CHANGED_MESSAGE : null;
 }
 
+/** The credit of a holiday work record. `units` count half days (0 to 2): "1 hari", "0,5 hari", "0 hari". */
+export const formatHolidayUnits = (units: number): string => `${formatQuantity(units / 2, 1)} hari`;
+
 const hours = (minutes: number): string => formatQuantity(minutes / MINUTES_PER_HOUR, 1);
 
 /**
