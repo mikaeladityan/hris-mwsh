@@ -55,7 +55,7 @@ func newEnv(t *testing.T) *env {
 	dbtest.ResetAccessData(t, pool)
 	// The clone of the package keeps the activity lines of earlier tests; the line counts start at zero.
 	mustExec(t, pool, `DELETE FROM logging_activities WHERE description LIKE 'Karyawan % mengakui pengumuman versi %'`)
-	mustExec(t, pool, `TRUNCATE employees CASCADE`)
+	dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
 	mustExec(t, pool, `DELETE FROM locations`)
 	mustExec(t, pool, `DELETE FROM companies`)
 	dbtest.SeedBase(t, pool, nil)

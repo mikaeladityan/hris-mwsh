@@ -40,7 +40,7 @@ func scheduleFixture(e *env) schedFx {
 	p := e.pool
 	mustExec(e.t, p, `TRUNCATE schedule_roster_notices, schedule_roster_warn_reasons, schedule_roster_entries, schedule_rosters, schedule_shifts,
 		schedule_pattern_days, schedule_pattern_versions, schedule_assignments, schedule_patterns CASCADE`)
-	mustExec(e.t, p, `TRUNCATE employees CASCADE`)
+	dbtest.TruncateCascade(e.t, p, `TRUNCATE employees CASCADE`)
 	mustExec(e.t, p, `DELETE FROM locations`)
 	mustExec(e.t, p, `DELETE FROM companies`)
 	mustExec(e.t, p, `DELETE FROM settings_parameter_versions WHERE parameter_key = 'schedule.work_mode.by_arrangement'`)

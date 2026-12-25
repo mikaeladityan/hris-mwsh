@@ -13,6 +13,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -56,8 +57,8 @@ func (s *submitEnv) publishedVersion(title string) string {
 // employee of company B. Only the first `n` belong to the audience.
 func (s *submitEnv) audience(n int) {
 	s.t.Helper()
-	mustExec(s.t, s.pool, `TRUNCATE employees CASCADE`)
-	s.t.Cleanup(func() { mustExec(s.t, s.pool, `TRUNCATE employees CASCADE`) })
+	dbtest.TruncateCascade(s.t, s.pool, `TRUNCATE employees CASCADE`)
+	s.t.Cleanup(func() { dbtest.TruncateCascade(s.t, s.pool, `TRUNCATE employees CASCADE`) })
 	mustExec(s.t, s.pool, `INSERT INTO accounts (id, email, password, status, role_id, updated_at)
 		SELECT 'aud-' || i, 'aud-' || i || '@example.test', 'x', 'ACTIVE'::"STATUS", 'pnv-role', now()
 		FROM generate_series(1, $1::int + 2) AS i`, n)

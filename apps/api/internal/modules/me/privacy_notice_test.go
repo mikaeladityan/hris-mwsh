@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 )
 
 // The two self-service routes of the privacy notice (api.md endpoints 9 and 10). The employee acts for itself only:
@@ -29,7 +31,7 @@ func newNoticeFx(e *env) *noticeFx {
 	e.t.Helper()
 	clean := func() {
 		mustExec(e.t, e.pool, `TRUNCATE privacy_notice_versions CASCADE`)
-		mustExec(e.t, e.pool, `TRUNCATE employees CASCADE`)
+		dbtest.TruncateCascade(e.t, e.pool, `TRUNCATE employees CASCADE`)
 		mustExec(e.t, e.pool, `DELETE FROM companies`)
 	}
 	clean()

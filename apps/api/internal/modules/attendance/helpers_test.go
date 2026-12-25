@@ -222,7 +222,7 @@ func newEnv(t *testing.T) *env {
 	mustExec(t, pool, `TRUNCATE `+attendanceTables+` CASCADE`)
 	dbtest.ResetAccessData(t, pool)
 	mustExec(t, pool, `DELETE FROM logging_activities`)
-	mustExec(t, pool, `TRUNCATE employees CASCADE`)
+	dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
 	mustExec(t, pool, `DELETE FROM locations`)
 	mustExec(t, pool, `DELETE FROM companies`)
 	dbtest.SeedBase(t, pool, nil)

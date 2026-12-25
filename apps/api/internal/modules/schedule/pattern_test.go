@@ -43,7 +43,7 @@ func newEnv(t testing.TB) *env {
 		schedule_pattern_versions, schedule_assignments, schedule_patterns, schedule_requests CASCADE`)
 	dbtest.ResetAccessData(t, pool)
 	e.exec(`DELETE FROM logging_activities`)
-	e.exec(`TRUNCATE employees CASCADE`)
+	dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
 	e.exec(`DELETE FROM locations`)
 	e.exec(`DELETE FROM companies`)
 	dbtest.SeedBase(t, pool, nil)

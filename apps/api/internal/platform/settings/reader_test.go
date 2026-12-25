@@ -79,7 +79,7 @@ func reset(t *testing.T) *pgxpool.Pool {
 	pool := dbtest.Pool(t)
 	clean := func() {
 		exec(t, pool, `DELETE FROM settings_parameter_versions`)
-		exec(t, pool, `TRUNCATE employees CASCADE`)
+		dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
 		exec(t, pool, `DELETE FROM locations`)
 		exec(t, pool, `DELETE FROM companies`)
 		exec(t, pool, `DELETE FROM reference_list_items`)

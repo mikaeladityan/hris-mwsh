@@ -50,7 +50,7 @@ func TestTheOrganizationWiringReadsThePriorityFromTheSeededSettings(t *testing.T
 		pos = "00000000-0000-4000-8000-0000000000a1"
 	)
 	dbtest.ResetAccessData(t, pool)
-	exec(`TRUNCATE employees CASCADE`)
+	dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
 	exec(`DELETE FROM locations`)
 	exec(`DELETE FROM companies`)
 	// The production catalog seeds the first values, as cmd/migrate does. ResetAccessData above truncates the

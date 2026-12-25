@@ -133,8 +133,8 @@ func newEnv(t *testing.T) *env {
 	pool := dbtest.Pool(t)
 	readSeedVersions(t, pool)
 	dbtest.ResetAccessData(t, pool)
+	dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
 	for _, sql := range []string{
-		`TRUNCATE employees CASCADE`,
 		`TRUNCATE employee_number_counters`,
 		`TRUNCATE logging_activities`,
 		`DELETE FROM locations`,

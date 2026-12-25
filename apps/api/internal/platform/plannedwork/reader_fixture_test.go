@@ -51,7 +51,7 @@ func newFixture(t testing.TB) *fixture {
 	f.exec(`TRUNCATE schedule_roster_warn_reasons, schedule_roster_entries, schedule_rosters, schedule_shifts, schedule_pattern_days,
 		schedule_pattern_versions, schedule_assignments, schedule_patterns CASCADE`)
 	dbtest.ResetAccessData(t, pool)
-	f.exec(`TRUNCATE employees CASCADE`)
+	dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
 	f.exec(`DELETE FROM locations`)
 	f.exec(`DELETE FROM companies`)
 	dbtest.SeedBase(t, pool, nil)

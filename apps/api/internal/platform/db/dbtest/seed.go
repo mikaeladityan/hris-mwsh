@@ -26,7 +26,8 @@ func ResetAccessData(t testing.TB, pool *pgxpool.Pool) {
 	t.Helper()
 	// The import rows hold a RESTRICT foreign key to employees, and the batch header holds none to anything: the
 	// batch tables go first in the list so no test keeps a staged row of an employee that the reset removes.
-	exec(t, pool, `TRUNCATE employee_import_rows, employee_import_batches, act_as_grant_divisions, refresh_tokens, accounts, roles, positions, divisions CASCADE`)
+	// Through accounts, this CASCADE reaches the leave ledger tables, which refuse a plain TRUNCATE (00047).
+	TruncateCascade(t, pool, `TRUNCATE employee_import_rows, employee_import_batches, act_as_grant_divisions, refresh_tokens, accounts, roles, positions, divisions CASCADE`)
 }
 
 // SeedDivision inserts a Division. parentID "" means a root.

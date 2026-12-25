@@ -72,12 +72,14 @@ var permohonanTables = []permohonanTable{
 			"permohonan_time_off_pkey",
 			"permohonan_time_off_request_id_fkey",
 			"permohonan_time_off_leave_type_fkey",
+			// Added by 00047 (T8, carry-over of the T7 review): the FK to the leave type attributes.
+			"permohonan_time_off_leave_type_id_fkey",
 			"permohonan_time_off_leave_type_kind_check",
 			"permohonan_time_off_units_check",
 			"permohonan_time_off_dates_check",
 			"permohonan_time_off_day_part_check",
 		},
-		indexes: []string{"permohonan_time_off_leave_type_idx"},
+		indexes: []string{"permohonan_time_off_leave_type_idx", "permohonan_time_off_leave_type_id_idx"},
 	},
 	{
 		name: "permohonan_day_change",

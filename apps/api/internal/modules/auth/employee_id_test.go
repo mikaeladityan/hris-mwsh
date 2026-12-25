@@ -1,12 +1,16 @@
 package auth_test
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+)
 
 // AC51, BR26 (contract side): /auth/me answers employee_id as null for an account with no employee (never an empty
 // string), and as the employee id for an account that an employee owns.
 func TestAC51_MeAnswersTheEmployeeIDOrNull(t *testing.T) {
 	e := newEnv(t)
-	mustExec(t, e.pool, `TRUNCATE employees CASCADE`)
+	dbtest.TruncateCascade(t, e.pool, `TRUNCATE employees CASCADE`)
 	mustExec(t, e.pool, `DELETE FROM companies WHERE code = 'AUTHEMP'`)
 	free := e.account("free")
 	owned := e.account("owned")

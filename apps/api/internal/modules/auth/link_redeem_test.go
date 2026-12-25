@@ -578,12 +578,12 @@ func TestRedeemWritesOneAuditRowPerCompanyWithTheSameLinkID(t *testing.T) {
 // AA-AC17 (aabe-r1-r1-s2-F1): the audit line of an account that an employee owns holds the employee number too.
 func TestRedeemAuditLineHoldsTheLinkExpiryAndTheEmployeeNumber(t *testing.T) {
 	e := newEnv(t)
-	mustExec(t, e.pool, `TRUNCATE employees CASCADE`)
+	dbtest.TruncateCascade(t, e.pool, `TRUNCATE employees CASCADE`)
 	mustExec(t, e.pool, `DELETE FROM companies WHERE code = 'AUTHEMP'`)
 	email := e.waiting("emp1", "ACTIVE")
 	company := scanOne[string](t, e.pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('AUTHEMP', 'AUTHEMP', now()) RETURNING id`)
 	t.Cleanup(func() {
-		mustExec(t, e.pool, `TRUNCATE employees CASCADE`)
+		dbtest.TruncateCascade(t, e.pool, `TRUNCATE employees CASCADE`)
 		mustExec(t, e.pool, `DELETE FROM account_companies WHERE company_id = $1`, company)
 		mustExec(t, e.pool, `DELETE FROM companies WHERE id = $1`, company)
 	})
