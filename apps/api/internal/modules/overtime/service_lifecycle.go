@@ -50,6 +50,9 @@ type transition struct {
 	// apply is the conditional UPDATE. Zero rows means that the row moved (D12).
 	apply   func(ctx context.Context, q *store.Queries, order store.OvertimeOrder, now time.Time, accountID string) (int64, error)
 	logText func(order store.OvertimeOrder) string
+	// hashParts are the body parts after the expected version that the request hash binds (S11). A body that changes under
+	// the same key is a 409, not a replay.
+	hashParts []string
 	// closeSteps closes every step that still waits in the same transaction.
 	closeSteps bool
 }
@@ -80,7 +83,8 @@ func (s *Service) DeclineOrder(ctx context.Context, actor Actor, in DeclineInput
 		apply: func(ctx context.Context, q *store.Queries, o store.OvertimeOrder, now time.Time, _ string) (int64, error) {
 			return q.DeclineOrder(ctx, store.DeclineOrderParams{ID: o.ID, ExpectedVersion: in.ExpectedVersion, DeclineNote: note, Now: pgTime(now)})
 		},
-		logText: func(o store.OvertimeOrder) string { return "Menolak perintah lembur " + o.Reference },
+		logText:   func(o store.OvertimeOrder) string { return "Menolak perintah lembur " + o.Reference },
+		hashParts: []string{in.Note}, // the note that is stored (tobo-r1-s25-F1)
 	})
 }
 
@@ -94,18 +98,18 @@ func (s *Service) CancelOrder(ctx context.Context, actor Actor, in CancelInput) 
 			if !actor.Scope.Allows(o.CompanyID) {
 				return httpx.NotFound("Perintah lembur tidak ditemukan", "")
 			}
-			if o.CreatedByAccountID != actor.AccountID || !in.HoldsCreateKey || in.ActAs {
+			if !cancelIdentityOK(o, actor.AccountID, in.HoldsCreateKey, in.ActAs) {
 				return httpx.Forbidden("Hanya pembuat perintah lembur yang dapat membatalkannya", "")
 			}
 			return nil
 		},
 		needs: func(o store.OvertimeOrder) error {
-			// The status and the window follow the shared predicate. The identity part passed in authorize.
-			switch o.Status {
-			case statusPending, statusApproved, statusActive:
-				return nil
+			// The three parts of CanCancel run in the order of the answers: identity (403) in authorize, status (409) here,
+			// and the window start (409) in runTransition. can_cancel and this call cannot drift apart (A2).
+			if !cancelStatusOK(o.Status) {
+				return errConflict(CodeAlreadyDecided, "Perintah lembur sudah selesai dan tidak bisa dibatalkan")
 			}
-			return errConflict(CodeAlreadyDecided, "Perintah lembur sudah selesai dan tidak bisa dibatalkan")
+			return nil
 		},
 		apply: func(ctx context.Context, q *store.Queries, o store.OvertimeOrder, now time.Time, _ string) (int64, error) {
 			return q.CancelOrder(ctx, store.CancelOrderParams{ID: o.ID, ExpectedVersion: in.ExpectedVersion, Now: pgTime(now)})
@@ -158,7 +162,7 @@ func (s *Service) runTransition(ctx context.Context, actor Actor, in CommandInpu
 			return fmt.Errorf("overtime: lock order: %w", err)
 		}
 
-		hash := commandHash(t.operation, order.ID, strconv.Itoa(int(in.ExpectedVersion)))
+		hash := commandHash(t.operation, order.ID, append([]string{strconv.Itoa(int(in.ExpectedVersion))}, t.hashParts...)...)
 		replayed, err := s.replayCommand(ctx, q, actor.AccountID, t.operation, in.Key, hash)
 		if err != nil {
 			return err
@@ -175,7 +179,7 @@ func (s *Service) runTransition(ctx context.Context, actor Actor, in CommandInpu
 		if err := t.needs(order); err != nil {
 			return err
 		}
-		if !order.WindowStart.Time.After(now) {
+		if !windowNotStarted(order, now) {
 			return errConflict(CodeOrderStarted, "Jendela lembur sudah dimulai")
 		}
 		rows, err := t.apply(ctx, q, order, now, actor.AccountID)

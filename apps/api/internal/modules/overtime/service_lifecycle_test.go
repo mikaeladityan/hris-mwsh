@@ -3,6 +3,7 @@ package overtime
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -57,13 +58,25 @@ func TestOrderDeclineStoresNote_A8(t *testing.T) {
 		t.Fatalf("decline note = %+v", declined.DeclineNote)
 	}
 
-	in.Note = "Alasan lain"
+	// tobo-r1-s25-F1: the same key with the same note is a replay. The same key with another note is a changed payload
+	// (409 IDEMPOTENCY_CONFLICT, S11). Both keep the first note and the single activity line.
 	again, err := e.svc.DeclineOrder(e.ctx, e.reffy(), in)
 	if err != nil || again.DeclineNote.String != "Ada acara keluarga" || again.RowVersion != declined.RowVersion {
 		t.Fatalf("replay = %+v, %v", again, err)
 	}
-	if got := e.order(withNote.ID); got.DeclineNote.String != "Ada acara keluarga" {
-		t.Fatalf("stored note after replay = %+v", got.DeclineNote)
+	in.Note = "Alasan lain"
+	_, err = e.svc.DeclineOrder(e.ctx, e.reffy(), in)
+	appError(t, err, http.StatusConflict, CodeIdempotencyConflict)
+	if got := e.order(withNote.ID); got.DeclineNote.String != "Ada acara keluarga" || got.RowVersion != declined.RowVersion {
+		t.Fatalf("stored note after the attempts = %+v, version %d", got.DeclineNote, got.RowVersion)
+	}
+	if n := e.commandCount(OperationDecline, withNote.ID); n != 1 {
+		t.Fatalf("decline commands = %d, want 1", n)
+	}
+	var lines int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM logging_activities WHERE description LIKE $1`,
+		"Menolak%"+withNote.Reference+"%").Scan(&lines); err != nil || lines != 1 {
+		t.Fatalf("activity lines = %d, %v; want 1", lines, err)
 	}
 
 	noNote := e.approvedOrder(wed, "18:00", "22:00")
@@ -178,6 +191,15 @@ func TestOrderHRStepOnlyKey_AC5(t *testing.T) {
 	other.AllCompanies, other.CompanyIDs = false, []string{e.company2}
 	err = e.decideAs(e.src, other, id, true, 2, newKey()) // an HR item of company Y
 	appError(t, err, http.StatusNotFound, "")
+
+	// tobo-r1-s29-F1: the HR queue lists the order for a caller with access to its company, and hides it when the scope
+	// moves to another company.
+	if items, err := e.src.ListWaiting(e.ctx, e.pool, e.sintaCaller(), nil, 10); err != nil || !slices.ContainsFunc(items, func(i approvalinbox.Item) bool { return i.ID == id }) {
+		t.Fatalf("HR queue = %v, %v; want the order %s", items, err, id)
+	}
+	if items, err := e.src.ListWaiting(e.ctx, e.pool, other, nil, 10); err != nil || slices.ContainsFunc(items, func(i approvalinbox.Item) bool { return i.ID == id }) {
+		t.Fatalf("HR queue of company Y = %v, %v; want no %s", items, err, id)
+	}
 
 	if err := e.decideAs(e.src, e.sintaCaller(), id, true, 2, newKey()); err != nil {
 		t.Fatalf("Sinta decides: %v", err)
@@ -335,21 +357,27 @@ func TestOrderNotifyOnRejection_BR17(t *testing.T) {
 	created := e.mustCreate(e.request(sat, "10:00", "14:00", "COMP_LEAVE")) // two steps
 	id := created.Order.ID
 	key := newKey()
+	// tobo-r1-s29-F2: the notice exists right after the first decision and the replay adds none.
+	checkNotices := func(when string) {
+		t.Helper()
+		if n := e.notices(e.leadAcc, titleDecision); n != 1 {
+			t.Errorf("%s: creator decision notices = %d, want 1", when, n)
+		}
+		if n := e.notices(e.empAcc, titleAcceptanceRequest); n != 0 {
+			t.Errorf("%s: employee was asked to accept a rejected order: %d", when, n)
+		}
+		if n := e.allNotices(); n != 1 {
+			t.Errorf("%s: notices of all accounts = %d, want 1", when, n)
+		}
+	}
 	if err := e.decideAs(e.src, e.dimasCaller(), id, false, 1, key); err != nil {
 		t.Fatalf("reject: %v", err)
 	}
+	checkNotices("after the first rejection")
 	if err := e.decideAs(e.src, e.dimasCaller(), id, false, 1, key); err != nil {
 		t.Fatalf("replay: %v", err)
 	}
-	if n := e.notices(e.leadAcc, titleDecision); n != 1 {
-		t.Errorf("creator decision notices = %d", n)
-	}
-	if n := e.notices(e.empAcc, titleAcceptanceRequest); n != 0 {
-		t.Errorf("employee was asked to accept a rejected order: %d", n)
-	}
-	if n := e.allNotices(); n != 1 {
-		t.Errorf("notices of all accounts = %d, want 1", n)
-	}
+	checkNotices("after the replay")
 	got := e.order(id)
 	steps, _ := store.New(e.pool).ListOrderSteps(context.Background(), id)
 	if got.Status != "REJECTED" || got.CurrentStepOrder.Valid || steps[0].Status != "REJECTED" || steps[1].Status != "SKIPPED" {
@@ -381,7 +409,12 @@ func TestOrderCancelCreatorBeforeStart_AC18(t *testing.T) {
 	if steps[0].Status != "SKIPPED" {
 		t.Fatalf("step = %s", steps[0].Status)
 	}
-	if items, _ := e.src.ListWaiting(e.ctx, e.pool, e.dimasCaller(), nil, 10); len(items) != 0 {
+	// tobo-r1-s30-F3: a failed read must fail the test, not look like an empty queue.
+	items, err := e.src.ListWaiting(e.ctx, e.pool, e.dimasCaller(), nil, 10)
+	if err != nil {
+		t.Fatalf("ListWaiting: %v", err)
+	}
+	if len(items) != 0 {
 		t.Fatalf("a cancelled order is still in the queue: %d", len(items))
 	}
 }
@@ -474,9 +507,14 @@ func TestOrderRaceAcceptCancel_AB9(t *testing.T) {
 	if wins != 1 {
 		t.Fatalf("wins = %d, errors = %v", wins, errs)
 	}
+	// tobo-r1-s30-F1: the stored status is the result of the call that won, with one more version.
+	want := "CANCELLED"
+	if errs[0] == nil {
+		want = "ACTIVE"
+	}
 	got := e.order(o.ID)
-	if (got.Status == "ACTIVE") != (errs[0] == nil) || got.RowVersion != o.RowVersion+1 {
-		t.Fatalf("status %s version %d, accept error %v", got.Status, got.RowVersion, errs[0])
+	if got.Status != want || got.RowVersion != o.RowVersion+1 {
+		t.Fatalf("status %s version %d, want %s version %d (accept error %v, cancel error %v)", got.Status, got.RowVersion, want, o.RowVersion+1, errs[0], errs[1])
 	}
 }
 
@@ -500,25 +538,35 @@ func TestOrderTwoApproversRace_AB9(t *testing.T) {
 	}
 	wg.Wait()
 
-	wins := 0
-	for _, err := range errs {
+	winner := -1
+	for i, err := range errs {
 		if err == nil {
-			wins++
+			if winner >= 0 {
+				t.Fatalf("two wins, errors = %v", errs)
+			}
+			winner = i
 			continue
 		}
 		appError(t, err, http.StatusConflict, "")
 	}
-	if wins != 1 {
-		t.Fatalf("wins = %d, errors = %v", wins, errs)
+	if winner < 0 {
+		t.Fatalf("no win, errors = %v", errs)
 	}
+	// tobo-r1-s30-F2: the stored decision and command carry the account of the winner, not any of the two.
+	winnerAccount := callers[winner].AccountID
 	var decided int
-	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM overtime_order_steps WHERE order_id = $1 AND step_order = 2 AND status = 'APPROVED' AND decided_by_account_id = ANY($2)`,
-		id, []string{e.sintaAcc, e.sinta2}).Scan(&decided); err != nil || decided != 1 {
-		t.Fatalf("stored decisions = %d, %v", decided, err)
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM overtime_order_steps WHERE order_id = $1 AND step_order = 2 AND status = 'APPROVED' AND decided_by_account_id = $2`,
+		id, winnerAccount).Scan(&decided); err != nil || decided != 1 {
+		t.Fatalf("stored decisions of the winner = %d, %v", decided, err)
 	}
 	var commands int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM overtime_commands WHERE operation = 'DECISION' AND target_id = $1 AND actor_account_id = $2`,
+		id, winnerAccount).Scan(&commands); err != nil || commands != 1 {
+		t.Fatalf("stored commands of the winner = %d, %v", commands, err)
+	}
+	var all int
 	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM overtime_commands WHERE operation = 'DECISION' AND target_id = $1 AND actor_account_id = ANY($2)`,
-		id, []string{e.sintaAcc, e.sinta2}).Scan(&commands); err != nil || commands != 1 {
-		t.Fatalf("stored commands = %d, %v", commands, err)
+		id, []string{e.sintaAcc, e.sinta2}).Scan(&all); err != nil || all != 1 {
+		t.Fatalf("stored commands of both accounts = %d, %v; want 1", all, err)
 	}
 }

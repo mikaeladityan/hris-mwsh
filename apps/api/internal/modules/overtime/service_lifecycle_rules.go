@@ -93,14 +93,22 @@ func involvedIn(steps []store.OvertimeOrderStep, c approvalinbox.Caller) bool {
 // caller is the creator account, holds the effective overtime:order:create key, and does not act as another account. The
 // status is PENDING, APPROVED, or ACTIVE and the window has not started.
 func CanCancel(order store.OvertimeOrder, accountID string, holdsCreateKey, actAs bool, now time.Time) bool {
-	if actAs || !holdsCreateKey || accountID == "" || order.CreatedByAccountID != accountID {
-		return false
-	}
-	switch order.Status {
-	case statusPending, statusApproved, statusActive:
-	default:
-		return false
-	}
+	return cancelIdentityOK(order, accountID, holdsCreateKey, actAs) && cancelStatusOK(order.Status) && windowNotStarted(order, now)
+}
+
+// cancelIdentityOK is the caller part of the cancel rule: the creator account, with the create key, not in act-as. The
+// cancel service answers 403 when it fails (BR14, tobo-r1-s25-F2).
+func cancelIdentityOK(order store.OvertimeOrder, accountID string, holdsCreateKey, actAs bool) bool {
+	return !actAs && holdsCreateKey && accountID != "" && order.CreatedByAccountID == accountID
+}
+
+// cancelStatusOK is the status part of the cancel rule: a live order. The cancel service answers 409 when it fails.
+func cancelStatusOK(status string) bool {
+	return status == statusPending || status == statusApproved || status == statusActive
+}
+
+// windowNotStarted is the time part of every command of the lifecycle: the window start is still ahead.
+func windowNotStarted(order store.OvertimeOrder, now time.Time) bool {
 	return order.WindowStart.Time.After(now)
 }
 

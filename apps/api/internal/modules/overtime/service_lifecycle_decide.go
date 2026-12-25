@@ -18,6 +18,7 @@ import (
 	dbstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 // The decision of one step (plan T56, flow §3 rule 1). It runs in the transaction of the queue handler, through
@@ -29,7 +30,10 @@ const noteMaxRunes = 500
 // Notice texts. BR16 asks for Settings templates; no template renderer exists in platform/ yet, so the text is fixed here
 // and the renderer is a follow-up.
 const (
+	// noticeLink is the page of the employee: the own order list. The creator reads the order in the order list instead
+	// (creatorNoticeLink), because the own page answers 404 for an order of another employee (BR17, AC20).
 	noticeLink              = "/me/permohonan/lembur/"
+	creatorNoticeLink       = "/lembur/perintah/"
 	titleApprovalWaiting    = "Perintah lembur menunggu persetujuan"
 	titleDecision           = "Keputusan perintah lembur"
 	titleAcceptanceRequest  = "Perintah lembur menunggu penerimaan Anda"
@@ -187,7 +191,7 @@ func (s *Service) closeRejected(ctx context.Context, tx dbstore.DBTX, q *store.Q
 	if _, err := q.SkipOpenSteps(ctx, store.SkipOpenStepsParams{OrderID: order.ID, Now: pgTime(now)}); err != nil {
 		return fmt.Errorf("overtime: close steps: %w", err)
 	}
-	return notify.Insert(ctx, tx, []string{order.CreatedByAccountID}, titleDecision, fmt.Sprintf(messageCreatorRejected, order.Reference), noticeLink+order.ID)
+	return notify.Insert(ctx, tx, []string{order.CreatedByAccountID}, titleDecision, fmt.Sprintf(messageCreatorRejected, order.Reference), creatorNoticeLink+order.ID)
 }
 
 // closeApproved sets APPROVED. The creator gets one decision notice and the employee one acceptance request (BR17).
@@ -198,7 +202,7 @@ func (s *Service) closeApproved(ctx context.Context, tx dbstore.DBTX, q *store.Q
 		return errConflict(CodeAlreadyDecided, "Perintah lembur sudah diputuskan atau berakhir")
 	}
 	link := noticeLink + order.ID
-	if err := notify.Insert(ctx, tx, []string{order.CreatedByAccountID}, titleDecision, fmt.Sprintf(messageCreatorApproved, order.Reference), link); err != nil {
+	if err := notify.Insert(ctx, tx, []string{order.CreatedByAccountID}, titleDecision, fmt.Sprintf(messageCreatorApproved, order.Reference), creatorNoticeLink+order.ID); err != nil {
 		return err
 	}
 	accounts, err := s.accountsOf(ctx, q, order.EmployeeID)
@@ -254,7 +258,14 @@ func (s *Service) approversOf(ctx context.Context, tx dbstore.DBTX, q *store.Que
 		if err != nil {
 			return nil, err
 		}
-		return withoutAccount(accounts, order.CreatedByAccountID), nil
+		// An Atasan whose company access was revoked cannot read the order, so the notice must not name it (S05).
+		inScope, err := q.AccountsWithCompanyAccess(ctx, store.AccountsWithCompanyAccessParams{
+			AccountIds: accounts, AllKey: rbac.CompanyAccessAll, CompanyID: order.CompanyID,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("overtime: read company access of the approvers: %w", err)
+		}
+		return withoutAccount(inScope, order.CreatedByAccountID), nil
 	}
 	return approval.Holders(ctx, tx, step.PermissionKey.String, []string{order.CompanyID}, order.CreatedByAccountID)
 }

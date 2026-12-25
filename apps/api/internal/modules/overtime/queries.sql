@@ -657,6 +657,19 @@ WHERE e.work_date = sqlc.arg(work_date)::date
   )
 ORDER BY e.employee_id;
 
+-- name: AccountsWithCompanyAccess :many
+-- Which of the accounts are active and have the company in scope: a system position, the all-company key, or the company in
+-- account_companies (ADR 0035). The notice of an Atasan step goes only to such an account (S05, tobo-r1-s26-F2).
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.id = ANY (sqlc.arg(account_ids)::text[])
+  AND a.status = 'ACTIVE'
+  AND (p.is_system OR sqlc.arg(all_key)::text = ANY (r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = sqlc.arg(company_id)::text))
+ORDER BY a.id;
+
 -- name: EmployeeCompanies :many
 -- The company of each employee, in one read (D09). The holiday work notice counts the records for each company with it.
 SELECT id AS employee_id, company_id FROM employees WHERE id = ANY (sqlc.arg(employee_ids)::text[]);

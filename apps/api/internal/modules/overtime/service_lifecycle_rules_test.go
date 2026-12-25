@@ -85,6 +85,9 @@ func TestCommandHash(t *testing.T) {
 		"target":    commandHash(OperationDecision, "o2", "true", "ok", "1"),
 		"body":      commandHash(OperationDecision, "o1", "false", "ok", "1"),
 		"shifted":   commandHash(OperationDecision, "o1", "true", "ok1", ""),
+		// tobo-r1-s28-F1: each of the two parts alone changes the hash (the decision body is approve, note, step_order).
+		"note only":       commandHash(OperationDecision, "o1", "true", "other", "1"),
+		"step_order only": commandHash(OperationDecision, "o1", "true", "ok", "2"),
 	} {
 		if bytes.Equal(a, b) {
 			t.Errorf("%s: hash is equal", name)
@@ -127,6 +130,11 @@ func TestCanCancel(t *testing.T) {
 	for _, c := range cases {
 		if got := CanCancel(c.order, c.caller, c.key, c.actAs, now); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+		// tobo-r1-s25-F2: the cancel service answers from the three parts. Their conjunction is can_cancel.
+		parts := cancelIdentityOK(c.order, c.caller, c.key, c.actAs) && cancelStatusOK(c.order.Status) && windowNotStarted(c.order, now)
+		if parts != c.want {
+			t.Errorf("%s: the three parts give %v, want %v", c.name, parts, c.want)
 		}
 	}
 }

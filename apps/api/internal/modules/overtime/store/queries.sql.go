@@ -40,6 +40,46 @@ func (q *Queries) AcceptOrder(ctx context.Context, arg AcceptOrderParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const accountsWithCompanyAccess = `-- name: AccountsWithCompanyAccess :many
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.id = ANY ($1::text[])
+  AND a.status = 'ACTIVE'
+  AND (p.is_system OR $2::text = ANY (r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = $3::text))
+ORDER BY a.id
+`
+
+type AccountsWithCompanyAccessParams struct {
+	AccountIds []string
+	AllKey     string
+	CompanyID  string
+}
+
+// Which of the accounts are active and have the company in scope: a system position, the all-company key, or the company in
+// account_companies (ADR 0035). The notice of an Atasan step goes only to such an account (S05, tobo-r1-s26-F2).
+func (q *Queries) AccountsWithCompanyAccess(ctx context.Context, arg AccountsWithCompanyAccessParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, accountsWithCompanyAccess, arg.AccountIds, arg.AllKey, arg.CompanyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const activateStep = `-- name: ActivateStep :execrows
 UPDATE overtime_order_steps
 SET status = 'PENDING', due_at = $1::timestamptz, activated_at = $2::timestamptz, updated_at = $2::timestamptz
