@@ -828,6 +828,18 @@ func (q *Queries) HasOverlappingOrder(ctx context.Context, arg HasOverlappingOrd
 	return overlaps, err
 }
 
+const holidayWorkCompany = `-- name: HolidayWorkCompany :one
+SELECT e.company_id FROM overtime_holiday_work h JOIN employees e ON e.id = h.employee_id WHERE h.id = $1::text
+`
+
+// The record has no company_id: the company of its employee cuts the access list and names the activity line (BR15).
+func (q *Queries) HolidayWorkCompany(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, holidayWorkCompany, id)
+	var company_id string
+	err := row.Scan(&company_id)
+	return company_id, err
+}
+
 const holidayWorkReady = `-- name: HolidayWorkReady :many
 SELECT h.id AS holiday_work_id,
        (h.source = 'ROSTER' OR NOT EXISTS (

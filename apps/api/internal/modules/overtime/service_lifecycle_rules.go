@@ -19,6 +19,8 @@ const (
 	OperationAccept   = "ACCEPT"
 	OperationDecline  = "DECLINE"
 	OperationCancel   = "CANCEL"
+	// OperationHolidayWorkDecision is the command row of a holiday work decision (plan T88).
+	OperationHolidayWorkDecision = "HOLIDAY_WORK_DECISION"
 )
 
 // Order and step status values that the lifecycle reads. They equal the CHECK lists of 00048_overtime.sql.

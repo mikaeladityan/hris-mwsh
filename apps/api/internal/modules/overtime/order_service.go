@@ -21,6 +21,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
 // The order service: preview and create (plan T55, docs/modules/overtime/flow.md §2). The lifecycle (accept, decline,
@@ -54,6 +55,9 @@ type ServiceConfig struct {
 	Planner  Planner
 	Activity *activity.Writer
 	Notifier OrderNotifier
+	// Creditor writes the compensation leave of an approved holiday work record (BR13). A nil value takes the fail-closed
+	// default, so an unwired creditor never reports a credit that does not exist.
+	Creditor timeoffports.CompCreditor
 }
 
 // Service holds the order use cases of the module.
@@ -65,15 +69,20 @@ type Service struct {
 	placements placement.Source
 	activity   *activity.Writer
 	notifier   OrderNotifier
+	creditor   timeoffports.CompCreditor
 }
 
-// NewService returns the service. A nil Now takes time.Now.
+// NewService returns the service. A nil Now takes time.Now. A nil Creditor takes the unwired default.
 func NewService(c ServiceConfig) *Service {
 	now := c.Now
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{pool: c.Pool, now: now, settings: c.Settings, planner: c.Planner, activity: c.Activity, notifier: c.Notifier}
+	creditor := c.Creditor
+	if creditor == nil {
+		creditor = timeoffports.UnwiredCompCreditor{}
+	}
+	return &Service{pool: c.Pool, now: now, settings: c.Settings, planner: c.Planner, activity: c.Activity, notifier: c.Notifier, creditor: creditor}
 }
 
 // Actor is the caller of an order use case. The handler reads it from the token and never from the body (S05).
@@ -82,6 +91,9 @@ type Actor struct {
 	EmployeeID string
 	// Scope is the company access list of the caller (BR15, ADR 0035).
 	Scope rbac.Scope
+	// IsAdmin is true for a system position (Admin). Only the holiday work decision reads it: Admin may decide the own
+	// record (AC17). The handler sets it from the token.
+	IsAdmin bool
 }
 
 // OrderPreview is the answer of PreviewOrder. The used minutes are the totals with this window added. They are nil on a

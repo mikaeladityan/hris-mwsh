@@ -407,6 +407,10 @@ RETURNING *;
 -- name: GetHolidayWork :one
 SELECT * FROM overtime_holiday_work WHERE id = sqlc.arg(id)::text;
 
+-- name: HolidayWorkCompany :one
+-- The record has no company_id: the company of its employee cuts the access list and names the activity line (BR15).
+SELECT e.company_id FROM overtime_holiday_work h JOIN employees e ON e.id = h.employee_id WHERE h.id = sqlc.arg(id)::text;
+
 -- name: InsertHolidayWork :one
 -- One record per employee and date (AB5, AC15). A record that exists makes this a no-op: pgx.ErrNoRows.
 INSERT INTO overtime_holiday_work (employee_id, work_date, source, reference_minutes, worked_minutes, proposed_units, updated_at)
