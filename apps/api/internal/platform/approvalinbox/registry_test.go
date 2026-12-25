@@ -21,8 +21,8 @@ func (fakeSource) CountWaiting(context.Context, approvalinbox.DBTX, approvalinbo
 func (fakeSource) Get(context.Context, approvalinbox.DBTX, approvalinbox.Caller, string) (approvalinbox.Detail, error) {
 	return approvalinbox.Detail{}, nil
 }
-func (fakeSource) Decide(context.Context, approvalinbox.DBTX, approvalinbox.Caller, string, approvalinbox.Decision) error {
-	return nil
+func (fakeSource) Decide(context.Context, approvalinbox.DBTX, approvalinbox.Caller, string, approvalinbox.Decision) (approvalinbox.Detail, error) {
+	return approvalinbox.Detail{}, nil
 }
 
 // AC34: a missing source means no items of that kind. An empty registry is valid and has no kinds.

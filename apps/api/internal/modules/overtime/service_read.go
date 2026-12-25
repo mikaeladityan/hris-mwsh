@@ -64,6 +64,11 @@ func companyIDs(scope rbac.Scope) []string {
 
 // zonesOf reads the work zone of each (employee, date) pair in one query (D09).
 func (s *Service) zonesOf(ctx context.Context, pairs []zonePair) (zoneIndex, error) {
+	return zonesWith(ctx, store.New(s.pool), pairs)
+}
+
+// zonesWith is zonesOf on the queries of a caller: the queue detail reads inside the transaction of a decision.
+func zonesWith(ctx context.Context, q *store.Queries, pairs []zonePair) (zoneIndex, error) {
 	out := zoneIndex{}
 	if len(pairs) == 0 {
 		return out, nil
@@ -74,7 +79,7 @@ func (s *Service) zonesOf(ctx context.Context, pairs []zonePair) (zoneIndex, err
 		ids = append(ids, p.employeeID)
 		dates = append(dates, pgDate(p.date))
 	}
-	rows, err := store.New(s.pool).WorkZones(ctx, store.WorkZonesParams{EmployeeIds: ids, WorkDates: dates})
+	rows, err := q.WorkZones(ctx, store.WorkZonesParams{EmployeeIds: ids, WorkDates: dates})
 	if err != nil {
 		return nil, fmt.Errorf("overtime: read work zones: %w", err)
 	}

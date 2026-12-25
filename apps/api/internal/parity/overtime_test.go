@@ -11,6 +11,10 @@ func TestOvertimeParityRoutes(t *testing.T) {
 	if len(timeOffUnmountedPrefixes) != 0 {
 		t.Fatalf("timeOffUnmountedPrefixes = %v, want empty", timeOffUnmountedPrefixes)
 	}
+	// Amendment 9: every operation of the time off contract has a route, the two overtime queue items of permohonan included.
+	if len(timeOffPendingOperations) != 0 {
+		t.Fatalf("timeOffPendingOperations = %v, want empty", timeOffPendingOperations)
+	}
 	walked := 0
 	for _, op := range operations(t) {
 		if !strings.HasPrefix(op.Path, "/api/app/overtime/") {

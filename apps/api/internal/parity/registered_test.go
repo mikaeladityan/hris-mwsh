@@ -123,10 +123,7 @@ func TestTheMuxHasNoRouteThatTheContractLacks(t *testing.T) {
 // fails for a listed operation that is registered (a stale entry) and for a listed operation that the contract
 // lacks (a typo). The list must be empty when the be-wire track ends: the checkpoint of T67 (W2) asserts that
 // len(timeOffPendingOperations) == 0 (plan amendment 9), so no operation stays unregistered.
-var timeOffPendingOperations = []string{
-	"GET /api/app/permohonan/inbox/overtime-orders/{id}",
-	"POST /api/app/permohonan/inbox/overtime-orders/{id}/decisions",
-}
+var timeOffPendingOperations = []string{}
 
 // isTimeOffPending reports whether the operation is in timeOffPendingOperations. The tests that send a request to
 // every operation of the contract (401, permission key, guards) skip such an operation, because no route answers it

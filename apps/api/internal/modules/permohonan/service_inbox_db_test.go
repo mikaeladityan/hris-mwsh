@@ -71,8 +71,8 @@ func (f *fakeOvertime) Get(context.Context, approvalinbox.DBTX, approvalinbox.Ca
 	return approvalinbox.Detail{}, nil
 }
 
-func (f *fakeOvertime) Decide(context.Context, approvalinbox.DBTX, approvalinbox.Caller, string, approvalinbox.Decision) error {
-	return nil
+func (f *fakeOvertime) Decide(context.Context, approvalinbox.DBTX, approvalinbox.Caller, string, approvalinbox.Decision) (approvalinbox.Detail, error) {
+	return approvalinbox.Detail{}, nil
 }
 
 func (e *decideEnv) inbox(t *testing.T, user auth.User, in inboxInput) inboxResult {

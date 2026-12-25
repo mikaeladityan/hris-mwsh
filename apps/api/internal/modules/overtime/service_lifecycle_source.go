@@ -68,7 +68,20 @@ func (i *InboxSource) CountWaiting(ctx context.Context, d approvalinbox.DBTX, ca
 // Get returns one order with the step that decides now. An order outside the company access list, an order with no step
 // of the caller, and a missing order give the same 404 (S05).
 func (i *InboxSource) Get(ctx context.Context, d approvalinbox.DBTX, caller approvalinbox.Caller, id string) (approvalinbox.Detail, error) {
-	order, steps, err := i.svc.readForCaller(ctx, store.New(d), caller, id)
+	q := store.New(d)
+	order, steps, err := i.svc.readForCaller(ctx, q, caller, id)
+	if err != nil {
+		return approvalinbox.Detail{}, err
+	}
+	view, err := q.GetOrderView(ctx, id)
+	if err != nil {
+		return approvalinbox.Detail{}, fmt.Errorf("overtime: read order view: %w", err)
+	}
+	stepViews, err := q.ListStepViews(ctx, []string{id})
+	if err != nil {
+		return approvalinbox.Detail{}, fmt.Errorf("overtime: read step views: %w", err)
+	}
+	zones, err := zonesWith(ctx, q, []zonePair{{view.EmployeeID, view.WorkDate.Time}})
 	if err != nil {
 		return approvalinbox.Detail{}, err
 	}
@@ -78,9 +91,17 @@ func (i *InboxSource) Get(ctx context.Context, d approvalinbox.DBTX, caller appr
 			SubmittedAt: order.CreatedAt.Time,
 		},
 		Reason: order.Reason,
+		Order: &approvalinbox.OrderFields{
+			EmployeeName: view.EmployeeName, CreatedByName: view.CreatedByName, Status: view.Status, DayType: view.DayType,
+			Compensation: view.Compensation, TimeZone: zones.of(view.EmployeeID, view.WorkDate.Time),
+			WindowStart: view.WindowStart.Time, WindowEnd: view.WindowEnd.Time, Steps: orderSteps(stepViews),
+			CanDecide: i.svc.callerCanDecide(order, steps, caller),
+		},
 	}
 	if order.CurrentStepOrder.Valid {
 		detail.StepOrder = int(order.CurrentStepOrder.Int32)
+		current := detail.StepOrder
+		detail.Order.CurrentStepOrder = &current
 		if row, ok := stepByOrder(steps, detail.StepOrder); ok {
 			detail.Item.DueAt = timePtr(row.DueAt)
 		}
@@ -88,9 +109,39 @@ func (i *InboxSource) Get(ctx context.Context, d approvalinbox.DBTX, caller appr
 	return detail, nil
 }
 
-// Decide records one decision in the transaction of the queue handler.
-func (i *InboxSource) Decide(ctx context.Context, tx approvalinbox.DBTX, caller approvalinbox.Caller, id string, in approvalinbox.Decision) error {
-	return i.svc.decide(ctx, tx, caller, id, in)
+// callerCanDecide is true when the caller may decide the current step now: the order waits, its window has not started,
+// the caller is not the creator, and the caller owns the step (S10, S14). Decide applies the same rules.
+func (s *Service) callerCanDecide(order store.OvertimeOrder, steps []store.OvertimeOrderStep, caller approvalinbox.Caller) bool {
+	if order.Status != statusPending || !order.CurrentStepOrder.Valid || !order.WindowStart.Time.After(s.now()) || isCreator(order, caller) {
+		return false
+	}
+	step, ok := stepByOrder(steps, int(order.CurrentStepOrder.Int32))
+	return ok && mayDecideStep(step, caller.EmployeeID, caller.Permissions)
+}
+
+// orderSteps maps the step views to the port type. The due time is set only for the step that waits.
+func orderSteps(rows []store.ListStepViewsRow) []approvalinbox.OrderStep {
+	out := make([]approvalinbox.OrderStep, 0, len(rows))
+	for _, r := range rows {
+		step := approvalinbox.OrderStep{
+			StepOrder: int(r.StepOrder), ApproverKind: r.ApproverKind, ApproverName: firstName(r.StoredApproverName, r.DeciderName),
+			Status: r.Status, DecidedAt: timePtr(r.DecidedAt), Note: textPtr(r.Note),
+		}
+		if r.Status == "PENDING" {
+			step.DueAt = timePtr(r.DueAt)
+		}
+		out = append(out, step)
+	}
+	return out
+}
+
+// Decide records one decision in the transaction of the queue handler and returns the order as the caller reads it
+// after the decision.
+func (i *InboxSource) Decide(ctx context.Context, tx approvalinbox.DBTX, caller approvalinbox.Caller, id string, in approvalinbox.Decision) (approvalinbox.Detail, error) {
+	if err := i.svc.decide(ctx, tx, caller, id, in); err != nil {
+		return approvalinbox.Detail{}, err
+	}
+	return i.Get(ctx, tx, caller, id)
 }
 
 func titleOf(reference string) string { return "Perintah lembur " + reference }

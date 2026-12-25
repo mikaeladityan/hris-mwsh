@@ -1,16 +1,17 @@
 package permohonan
 
 // The handlers of the approval queue and of the decision (plan T51; api.md → GET /inbox, POST /requests/{id}/decisions).
-// The two routes for an overtime order item wait for the extension of the port approvalinbox (plan report of T51): the
-// port gives too few fields for the contract body, so they stay in timeOffPendingOperations.
+// The two routes for an overtime order item read and decide through the port approvalinbox.Source (integration task).
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approval"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approvalinbox"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
@@ -142,3 +143,96 @@ func (h handler) decide(w http.ResponseWriter, r *http.Request) error {
 }
 
 func jsontimeOf(t time.Time) contract.PermohonanInstant { return contract.PermohonanInstant(t) }
+
+// inboxOvertimeGet returns one overtime order item of the queue. The overtime source applies the company access list and
+// the step rules; an item that the caller may not read answers 404 (S05).
+func (h handler) inboxOvertimeGet(w http.ResponseWriter, r *http.Request) error {
+	user, err := requestUser(r.Context())
+	if err != nil {
+		return err
+	}
+	detail, err := h.svc.InboxOvertimeOrder(r.Context(), user, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	return writeInboxOvertime(w, detail)
+}
+
+// inboxOvertimeDecide decides the current step of an overtime order. The body is that of POST /requests/{id}/decisions.
+// The source records the decision and its activity line in one transaction (S02, S11).
+func (h handler) inboxOvertimeDecide(w http.ResponseWriter, r *http.Request) error {
+	user, err := requestUser(r.Context())
+	if err != nil {
+		return err
+	}
+	var body contract.RequestPermohonanDecision
+	if err := decodeStrict(r.Body, &body); err != nil {
+		return err
+	}
+	if err := checkKey(body.IdempotencyKey); err != nil {
+		return err
+	}
+	decision := approval.Decision(body.Decision)
+	if decision != approval.DecisionApprove && decision != approval.DecisionReject {
+		return errValidation("DECISION", "Keputusan harus APPROVE atau REJECT", "decision")
+	}
+	if body.StepOrder < 1 {
+		return errValidation("STEP_ORDER", "Urutan langkah tidak valid", "step_order")
+	}
+	in := approvalinbox.Decision{
+		Approve: decision == approval.DecisionApprove, StepOrder: body.StepOrder, IdempotencyKey: strings.ToLower(body.IdempotencyKey),
+	}
+	if body.Note != nil {
+		if strings.TrimSpace(*body.Note) == "" {
+			return errValidation("NOTE", "Catatan tidak boleh kosong", "note")
+		}
+		in.Reason = *body.Note
+	}
+	detail, err := h.svc.DecideOvertimeOrder(r.Context(), user, r.PathValue("id"), in)
+	if err != nil {
+		return err
+	}
+	return writeInboxOvertime(w, detail)
+}
+
+func writeInboxOvertime(w http.ResponseWriter, detail approvalinbox.Detail) error {
+	out, err := overtimeItemResponse(detail)
+	if err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
+// overtimeItemResponse maps the detail of the overtime source to the wire body. A detail without the order fields means
+// the source filled none: that is a wiring fault, not a client error.
+func overtimeItemResponse(d approvalinbox.Detail) (contract.ResponsePermohonanInboxOvertimeOrder, error) {
+	o := d.Order
+	if o == nil {
+		return contract.ResponsePermohonanInboxOvertimeOrder{}, errors.New("permohonan: the overtime source returned no order fields")
+	}
+	zone := o.TimeZone
+	out := contract.ResponsePermohonanInboxOvertimeOrder{
+		CanDecide: o.CanDecide, Compensation: contract.OvertimeCompensation(o.Compensation), CreatedByName: o.CreatedByName,
+		CurrentStepOrder: o.CurrentStepOrder, DayType: contract.OvertimeDayType(o.DayType), EmployeeId: d.Item.EmployeeID,
+		EmployeeName: o.EmployeeName, Id: d.Item.ID, Reason: d.Reason, Reference: d.Item.Reference,
+		Status: contract.OvertimeOrderStatus(o.Status), Steps: make([]contract.OvertimeStep, len(o.Steps)), TimeZone: &zone,
+		WindowEnd: jsontimeOf(o.WindowEnd), WindowStart: jsontimeOf(o.WindowStart),
+	}
+	for i, s := range o.Steps {
+		step := contract.OvertimeStep{
+			ApproverKind: contract.WorkflowApproverKind(s.ApproverKind), ApproverName: s.ApproverName, Note: s.Note,
+			Status: contract.OvertimeStepStatus(s.Status), StepOrder: s.StepOrder,
+		}
+		if s.DecidedAt != nil {
+			at := jsontimeOf(*s.DecidedAt)
+			step.DecidedAt = &at
+		}
+		if s.DueAt != nil {
+			at := jsontimeOf(*s.DueAt)
+			step.DueAt = &at
+		}
+		out.Steps[i] = step
+	}
+	return out, nil
+}

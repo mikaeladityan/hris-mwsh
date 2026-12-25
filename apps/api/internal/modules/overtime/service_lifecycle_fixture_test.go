@@ -83,10 +83,21 @@ func (e *lifeEnv) reffy() Actor {
 // decideAs runs Source.Decide in its own transaction, like the queue handler does.
 func (e *lifeEnv) decideAs(svcSrc *InboxSource, c approvalinbox.Caller, orderID string, approve bool, step int, key string) error {
 	e.t.Helper()
+	_, err := e.decideDetail(svcSrc, c, orderID, approve, step, key)
+	return err
+}
+
+// decideDetail is decideAs with the Detail that Source.Decide returns.
+func (e *lifeEnv) decideDetail(svcSrc *InboxSource, c approvalinbox.Caller, orderID string, approve bool, step int, key string) (approvalinbox.Detail, error) {
+	e.t.Helper()
 	ctx := e.ctxOf(c)
-	return db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
-		return svcSrc.Decide(ctx, tx, c, orderID, approvalinbox.Decision{Approve: approve, Reason: "Sesuai kebutuhan", StepOrder: step, IdempotencyKey: key})
+	var detail approvalinbox.Detail
+	err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+		var err error
+		detail, err = svcSrc.Decide(ctx, tx, c, orderID, approvalinbox.Decision{Approve: approve, Reason: "Sesuai kebutuhan", StepOrder: step, IdempotencyKey: key})
+		return err
 	})
+	return detail, err
 }
 
 func (e *lifeEnv) approve(c approvalinbox.Caller, orderID string, step int) {

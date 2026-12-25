@@ -81,7 +81,7 @@ func UploadPaths() []string {
 // Each route chains Authenticate, RequireActive, RequirePerm, the body limit where the route has one, and Validate, in
 // this order, so 401 comes before 403, and 403 before 413 and 422 (S01). The eight /me/ routes drop RequirePerm only:
 // the handler reads the employee from the token (api.md). The nine HR and approver routes (T51) keep RequirePerm or
-// RequireAnyPerm with their own key list. The two overtime inbox routes wait for the port extension (see mount).
+// RequireAnyPerm with their own key list. The two overtime inbox routes use the overtime keys.
 func Register(mux *http.ServeMux, d deps.Deps, services Services) {
 	if err := services.validate(); err != nil {
 		panic(err)
@@ -134,8 +134,7 @@ func mount(mux *http.ServeMux, d deps.Deps, svc *service) {
 
 	// The HR and approver routes. Each one has its own key list (S01, api.md). A route with several keys uses
 	// RequireAnyPerm: the service then cuts the rows or checks the step by the key that the data needs (BR20, AC37).
-	// A write route also refuses an act-as token, before the key check (internal/parity TestGuards). The routes of the overtime order items arrive
-	// when the port approvalinbox carries the order fields (the report of T51).
+	// A write route also refuses an act-as token, before the key check (internal/parity TestGuards).
 	read := middleware.RequirePerm(rbac.PermohonanRead)
 	onBehalf := middleware.RequirePerm(rbac.PermohonanCreateOnbehalf)
 	inboxKeys := middleware.RequireAnyPerm(rbac.PermohonanApprove, rbac.PermohonanHrStepApprove, rbac.OvertimeOrderApprove, rbac.OvertimeHrStepApprove)
@@ -156,4 +155,9 @@ func mount(mux *http.ServeMux, d deps.Deps, svc *service) {
 	route("POST "+basePath+"/requests/{id}/decisions", h.decide, chain(self, decideKeys), rate, limit)
 	route("GET "+basePath+"/form-options", h.hrFormOptions, onBehalf)
 	route("GET "+basePath+"/lookups/employees", h.hrLookupEmployees, onBehalf)
+
+	// The overtime order items of the queue: the keys of the overtime source; its step check is the authority (S05).
+	overtimeKeys := middleware.RequireAnyPerm(rbac.OvertimeOrderApprove, rbac.OvertimeHrStepApprove)
+	route("GET "+basePath+"/inbox/overtime-orders/{id}", h.inboxOvertimeGet, overtimeKeys)
+	route("POST "+basePath+"/inbox/overtime-orders/{id}/decisions", h.inboxOvertimeDecide, chain(self, overtimeKeys), rate, limit)
 }
