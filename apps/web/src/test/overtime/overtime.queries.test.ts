@@ -1,3 +1,4 @@
+import { InfiniteQueryObserver, QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/features/overtime/overtime.service", () => ({
@@ -84,10 +85,16 @@ describe("overtimeQueries keys (FD05, FS02)", () => {
     });
 
     it("reads the holiday work list with the tab, and the row carries its own revision", async () => {
-        vi.mocked(overtimeService.listHolidayWork).mockResolvedValue({ items: [{ id: ID, proposal_revision: 2, ready: false }] } as never);
+        // The response type comes from the service (the contract DTO). The row keeps only the fields under test (reason: a full row repeats the DTO).
+        const response: Awaited<ReturnType<typeof overtimeService.listHolidayWork>> = {
+            items: [{ id: ID, proposal_revision: 2, ready: false } as Awaited<ReturnType<typeof overtimeService.listHolidayWork>>["items"][number]],
+            total: 1,
+            page: 1,
+            take: 25,
+        };
+        vi.mocked(overtimeService.listHolidayWork).mockResolvedValue(response);
         const options = overtimeQueries.holidayWork("a1", { tab: "pending", page: 1, take: 25 });
-        const run = options.queryFn as unknown as () => Promise<{ items: { proposal_revision: number; ready: boolean }[] }>;
-        const page = await run();
+        const page = await new QueryClient().fetchQuery(options);
         expect(page.items[0]).toMatchObject({ proposal_revision: 2, ready: false });
         expect(vi.mocked(overtimeService.listHolidayWork).mock.calls).toEqual([[{ tab: "pending", page: 1, take: 25 }]]);
     });
@@ -109,11 +116,40 @@ describe("overtimeQueries.myOrders (infinite scroll, keyset, at most 100 rows)",
 
     it("stops at the last page and never loads more than 100 rows", () => {
         const options = overtimeQueries.myOrders("a1", { chip: "all" });
-        const next = options.getNextPageParam as (last: { next_cursor: string | null }) => string | undefined;
-        expect(next({ next_cursor: "cur-2" })).toBe("cur-2");
-        expect(next({ next_cursor: null })).toBeUndefined();
+        const next = options.getNextPageParam as (last: { next_cursor: string | null }, all: unknown[]) => string | undefined;
+        expect(next({ next_cursor: "cur-2" }, [{}])).toBe("cur-2");
+        expect(next({ next_cursor: null }, [{}])).toBeUndefined();
         expect(OVERTIME_ME_LIMIT * OVERTIME_ME_MAX_PAGES).toBeLessThanOrEqual(100);
         expect(options.maxPages).toBe(OVERTIME_ME_MAX_PAGES);
+    });
+
+    it("offers no next page at the cap even when the last row still has a cursor, so the first page stays (tofe-r1-s44-F1)", async () => {
+        let call = 0;
+        vi.mocked(overtimeService.myOrders).mockReset();
+        vi.mocked(overtimeService.myOrders).mockImplementation(async () => {
+            call += 1;
+            return { items: [{ id: `order-${call}` }], next_cursor: `cur-${call}` } as never;
+        });
+        const qc = new QueryClient();
+        const observer = new InfiniteQueryObserver(qc, overtimeQueries.myOrders("a1", { chip: "all" }));
+        await observer.refetch();
+        for (let step = 0; step < OVERTIME_ME_MAX_PAGES + 2; step += 1) {
+            if (!observer.getCurrentResult().hasNextPage) break;
+            await observer.fetchNextPage();
+        }
+        const result = observer.getCurrentResult();
+        expect(result.hasNextPage).toBe(false);
+        expect(vi.mocked(overtimeService.myOrders)).toHaveBeenCalledTimes(OVERTIME_ME_MAX_PAGES);
+        expect(result.data?.pages).toHaveLength(OVERTIME_ME_MAX_PAGES);
+        expect(result.data?.pages[0]?.items[0]).toMatchObject({ id: "order-1" });
+        await observer.fetchNextPage();
+        expect(vi.mocked(overtimeService.myOrders)).toHaveBeenCalledTimes(OVERTIME_ME_MAX_PAGES);
+    });
+
+    it("offers a next page below the cap from the cursor of the last page", () => {
+        const next = overtimeQueries.myOrders("a1", { chip: "all" }).getNextPageParam as (last: { next_cursor: string | null }, all: unknown[]) => string | undefined;
+        expect(next({ next_cursor: "cur-2" }, [{}])).toBe("cur-2");
+        expect(next({ next_cursor: "cur-5" }, Array.from({ length: OVERTIME_ME_MAX_PAGES }, () => ({})))).toBeUndefined();
     });
 });
 

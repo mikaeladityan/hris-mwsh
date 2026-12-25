@@ -35,7 +35,8 @@ export const overtimeQueries = {
             initialPageParam: undefined as string | undefined,
             queryFn: ({ pageParam }) =>
                 overtimeService.myOrders(pageParam ? { ...params, cursor: pageParam, limit: OVERTIME_ME_LIMIT } : { ...params, limit: OVERTIME_ME_LIMIT }),
-            getNextPageParam: (last) => last.next_cursor ?? undefined,
+            // No page after the cap: `maxPages` would drop the first page when the next page arrives (overtime ui.md → Q1).
+            getNextPageParam: (last, pages) => (pages.length >= OVERTIME_ME_MAX_PAGES ? undefined : (last.next_cursor ?? undefined)),
             maxPages: OVERTIME_ME_MAX_PAGES,
             staleTime: OVERTIME_LIST_STALE_TIME,
         }),

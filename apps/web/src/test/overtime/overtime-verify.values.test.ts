@@ -10,6 +10,10 @@ describe("verifyFormDefaults", () => {
         expect(verifyFormDefaults({ proposed_minutes: 90, verified_minutes: null })).toEqual({ verified_minutes: "90", reason: "" });
         expect(verifyFormDefaults({ proposed_minutes: 90, verified_minutes: 60 })).toEqual({ verified_minutes: "60", reason: "" });
     });
+
+    it("keeps a verified value of 0 minutes as the start of a correction, not the proposal (BR8, tofe-r1-s43-F1)", () => {
+        expect(verifyFormDefaults({ proposed_minutes: 90, verified_minutes: 0 })).toEqual({ verified_minutes: "0", reason: "" });
+    });
 });
 
 describe("verifyFormSchema", () => {
