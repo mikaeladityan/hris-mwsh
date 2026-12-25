@@ -2,6 +2,8 @@ package overtime
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync"
@@ -117,30 +119,23 @@ func (e *jobEnv) delayMinutes(value string) {
 	// seed row and no version of another fixture.
 	ctx := context.Background()
 	key := KeyRealizationDelayMinutes.String()
-	type moved struct{ id, from string }
-	var seeds []moved
+	// Only the open live version is moved: the no-overlap constraint covers live rows only, and a live version has at most one
+	// open end per key and scope. The fixture saves both dates of that row (tobo-r6-r6-s0-F1).
+	var seedID string
+	var seedFrom string
+	var seedTo *string
 	err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, effective_from::text FROM settings_parameter_versions
-			WHERE parameter_key = $1 AND scope_level = 'global' AND id NOT LIKE $2 AND effective_from < $3::date
-			ORDER BY effective_from FOR UPDATE`, key, e.prefix+"%", delaySeedMoved)
-		if err != nil {
+		err := tx.QueryRow(ctx, `SELECT id, effective_from::text, effective_to::text FROM settings_parameter_versions
+			WHERE parameter_key = $1 AND scope_level = 'global' AND id NOT LIKE $2
+			  AND cancelled_at IS NULL AND effective_to IS NULL AND effective_from < $3::date
+			FOR UPDATE`, key, e.prefix+"%", delaySeedMoved).Scan(&seedID, &seedFrom, &seedTo)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows): // nothing seeded: the fixture version has no rival
+		case err != nil:
 			return err
-		}
-		for rows.Next() {
-			var m moved
-			if err := rows.Scan(&m.id, &m.from); err != nil {
-				rows.Close()
-				return err
-			}
-			seeds = append(seeds, m)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		for _, m := range seeds {
-			if _, err := tx.Exec(ctx, `UPDATE settings_parameter_versions SET effective_from = $2::date, effective_to = NULL WHERE id = $1`,
-				m.id, delaySeedMoved); err != nil {
+		default:
+			if _, err = tx.Exec(ctx, `UPDATE settings_parameter_versions SET effective_from = $2::date WHERE id = $1`,
+				seedID, delaySeedMoved); err != nil {
 				return err
 			}
 		}
@@ -156,10 +151,21 @@ func (e *jobEnv) delayMinutes(value string) {
 			if _, err := tx.Exec(ctx, `DELETE FROM settings_parameter_versions WHERE id = $1`, e.prefix+"delay"); err != nil {
 				return err
 			}
-			for _, m := range seeds {
-				if _, err := tx.Exec(ctx, `UPDATE settings_parameter_versions SET effective_from = $2::date WHERE id = $1`, m.id, m.from); err != nil {
-					return err
-				}
+			if seedID == "" {
+				return nil
+			}
+			if _, err := tx.Exec(ctx, `UPDATE settings_parameter_versions SET effective_from = $2::date, effective_to = $3::date WHERE id = $1`,
+				seedID, seedFrom, seedTo); err != nil {
+				return err
+			}
+			var from string
+			var to *string
+			if err := tx.QueryRow(ctx, `SELECT effective_from::text, effective_to::text FROM settings_parameter_versions WHERE id = $1`,
+				seedID).Scan(&from, &to); err != nil {
+				return err
+			}
+			if from != seedFrom || (to == nil) != (seedTo == nil) || (to != nil && *to != *seedTo) {
+				return fmt.Errorf("the seed row is %s..%v, want %s..%v", from, to, seedFrom, seedTo)
 			}
 			return nil
 		})
