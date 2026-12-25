@@ -272,29 +272,73 @@ func TestLeaveStoreLockOrderWithEqualHashes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	errs := make(chan error, 2)
-	run := func(ids []string) {
-		errs <- db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
-			if err := lockEmployeesLedger(ctx, tx, ids); err != nil {
-				return err
-			}
-			time.Sleep(50 * time.Millisecond)
-			return nil
-		})
+	// s12-F1: the order of the locks is the order of the hash, not the order of the id. A control transaction holds the
+	// highest key. The chunk blocks on it, and by then it must hold the lowest key. A pair is tested apart for [A, B] and
+	// [B, C]: the id order and the hash order differ in one of them, because hash(A) = hash(C) and hash(B) is another.
+	for _, ids := range [][]string{{a, b}, {b, c}} {
+		assertLowestKeyFirst(t, e, ids)
 	}
-	for i := 0; i < 20; i++ {
-		go run([]string{a, b})
-		go run([]string{b, c})
-		for j := 0; j < 2; j++ {
-			select {
-			case err := <-errs:
-				if err != nil {
-					t.Fatalf("round %d: %v", i, err)
-				}
-			case <-time.After(10 * time.Second):
-				t.Fatal("two chunks did not finish: possible deadlock")
-			}
+}
+
+// assertLowestKeyFirst holds the highest advisory key of ids in a control transaction, starts a chunk that locks ids,
+// waits until the chunk is blocked, and checks that it holds the lowest key by then.
+func assertLowestKeyFirst(t *testing.T, e *storeEnv, ids []string) {
+	t.Helper()
+	ctx := context.Background()
+	var k0, k1 int32
+	if err := e.pool.QueryRow(ctx, `SELECT hashtext($1), hashtext($2)`, ids[0], ids[1]).Scan(&k0, &k1); err != nil {
+		t.Fatal(err)
+	}
+	low, high := min(k0, k1), max(k0, k1)
+	if low == high {
+		t.Fatalf("ids %v share one hash", ids)
+	}
+	control, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = control.Rollback(ctx) }()
+	if _, err := control.Exec(ctx, `SELECT pg_advisory_xact_lock(7312001, $1)`, high); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- db.InTx(ctx, e.pool, func(tx pgx.Tx) error { return lockEmployeesLedger(ctx, tx, ids) })
+	}()
+
+	// pg_locks shows a two-int advisory key as classid and objid; objid is the unsigned form of the second int.
+	const keyOf = `(($1::bigint) + 4294967296) % 4294967296`
+	var waiter int
+	blocked := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !blocked; time.Sleep(20 * time.Millisecond) {
+		err := e.pool.QueryRow(ctx, `SELECT COALESCE(max(pid), 0) FROM pg_locks
+			WHERE locktype = 'advisory' AND classid = 7312001 AND objid::bigint = `+keyOf+` AND NOT granted`, high).Scan(&waiter)
+		if err != nil {
+			t.Fatal(err)
 		}
+		blocked = waiter != 0
+	}
+	if !blocked {
+		t.Fatalf("the chunk %v never waited for the highest key", ids)
+	}
+	var holdsLow bool
+	if err := e.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND classid = 7312001
+		AND objid::bigint = `+keyOf+` AND granted AND pid = $2)`, low, waiter).Scan(&holdsLow); err != nil {
+		t.Fatal(err)
+	}
+	if !holdsLow {
+		t.Fatalf("the chunk %v waits for the highest key and holds not the lowest key: the lock order is not the hash order", ids)
+	}
+	if err := control.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the chunk %v did not finish after the control transaction ended", ids)
 	}
 }
 
