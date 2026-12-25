@@ -103,7 +103,8 @@ flowchart LR
   LG -->|"must change password and no employee_id"| CB["/account/change-password"]
   ME -->|"bottom nav Jadwal"| JS["/me/schedule Jadwal Saya"]
   ME -->|"bottom nav Absensi, Absen Masuk, Absen Pulang"| AB["/me/attendance"]
-  ME -->|"bottom nav Pengumuman"| AN["/me/announcements"]
+  ME -->|"bottom nav Permohonan"| PM["/me/permohonan"]
+  ME -->|"home card Pengumuman, Lihat semua"| AN["/me/announcements"]
   ME -->|"top bar bell"| NT["/me/notifications"]
   ME -->|"bottom nav Akun"| AC["/me Akun"]
   AC --> PR["Profil Saya, Alamat, Ubah Password, Pemberitahuan Privasi"]
@@ -113,7 +114,7 @@ flowchart LR
   OM -->|"without employee_id"| BA["/account"]
 ```
 
-Entry point of an employee: the login landing of BR26. An account without `employee_id` opens the same profile components at `/account/*` in the backoffice layout (BR30). The URL `/me` is one path: with `employee_id` it shows the shell Akun page, without it redirects to `/account`. The bottom nav item `Akun` always opens the shell `/me`. `/me/announcements` and `/me/privacy-notice` belong to other pipelines ([ADR 0039](../../architecture/0039-employee-shell-minimal.md)).
+Entry point of an employee: the login landing of BR26. An account without `employee_id` opens the same profile components at `/account/*` in the backoffice layout (BR30). The URL `/me` is one path: with `employee_id` it shows the shell Akun page, without it redirects to `/account`. The bottom nav item `Akun` always opens the shell `/me`. `/me/announcements` (opened from the Beranda card) and `/me/privacy-notice` belong to other pipelines ([ADR 0039](../../architecture/0039-employee-shell-minimal.md)).
 
 ## Screens
 
@@ -390,7 +391,7 @@ States: empty list "Belum ada siklus." with the action `Tambah Siklus`; with a f
 
 ### Employee shell layout (BR27, BR29, BR31)
 
-The layout `(employee)` is mobile-only. A page head shows the title and a bell with the unread count (BR35, NEW). The head is transparent and scrolls with the page [changed 2026-12-25: was a white bar with a border]. A page below a menu item has a back link in the head. On Beranda the head lies on the dark panel and shows the bell only (AC161). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has five items: `Beranda` (`/me/home`), `Jadwal` (`/me/schedule`), `Absensi` (`/me/attendance`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). The banner slot floats over the top of the page and moves nothing (AC166) [changed 2026-12-25: was under the head]. The landing page `/me/home` also has a card slot, filled by the `announcement` module (at most 5 rows, announcement BR29). The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
+The layout `(employee)` is mobile-only. A page head shows the title and a bell with the unread count (BR35, NEW). The head is transparent and scrolls with the page [changed 2026-12-25: was a white bar with a border]. A page below a menu item has a back link in the head. On Beranda the head lies on the dark panel and shows the bell only (AC161). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has five items: `Beranda` (`/me/home`), `Jadwal` (`/me/schedule`), `Absensi` (`/me/attendance`), `Permohonan` (`/me/permohonan`), `Akun` (`/me`) [changed 2026-12-25, user decision: `Pengumuman` leaves the nav; the card on Beranda opens `/me/announcements`, and the pages under it mark `Beranda`]. The banner slot floats over the top of the page and moves nothing (AC166) [changed 2026-12-25: was under the head]. The landing page `/me/home` also has a card slot, filled by the `announcement` module (at most 5 rows, announcement BR29). The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
 
 ### Kartu Pasang Aplikasi (employee shell, BR63)
 
@@ -400,7 +401,7 @@ Task: an employee who opens the app in a browser tab learns once that the app ca
 Beranda @primary
 Pasang aplikasi di layar utama agar jadwal terbuka lebih cepat, tanpa membuka peramban. | Pasang Aplikasi @muted | Tutup @muted
 Ratna Wulandari | Staf Gudang
-Beranda @primary | Jadwal @muted | Absensi @muted | Pengumuman @muted | Akun @muted
+Beranda @primary | Jadwal @muted | Absensi @muted | Permohonan @muted | Akun @muted
 ```
 
 iOS Safari shows the steps instead of a button:
@@ -433,7 +434,7 @@ Ratna Wulandari | Staf Gudang
 Senin 28 Des 2026 | 09:00 - 17:30 | WFO | Kantor Contoh (Monas) | Absen Masuk @primary
 Riwayat Absensi | Alamat | Tanda Tangan | Privasi
 Pengumuman Wajib Dibaca | Aturan jam masuk gudang | Tenggat 30 Des 2026 | Lihat semua
-Beranda @primary | Jadwal @muted | Absensi @muted | Pengumuman @muted | Akun @muted
+Beranda @primary | Jadwal @muted | Absensi @muted | Permohonan @muted | Akun @muted
 ```
 
 | Element | Data shown or sent | Action | Condition | AC |
@@ -461,7 +462,7 @@ Hari ini, Senin 8 Mar | 10:00 - 19:00 WIB | Istirahat 60 menit @primary
 Selasa 9 Mar | Libur | Libur Nasional @muted
 Kamis 11 Mar | WFA | 09:00 - 17:30 WIB | Istirahat 60 menit, Dekat Office 1 dan Manukan
 Rabu 10 Mar | Belum ada jadwal @muted
-Beranda @muted | Jadwal @primary | Absensi @muted | Pengumuman @muted | Akun @muted
+Beranda @muted | Jadwal @primary | Absensi @muted | Permohonan @muted | Akun @muted
 ```
 
 | Element | Data shown | Action → endpoint | Permission | AC |

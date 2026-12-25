@@ -11,7 +11,7 @@ The browser never calls the API (ADR 0033): a server function of the BFF calls e
 | Decision | Choice | Reason |
 |---|---|---|
 | Task of the employee screens | An employee asks for time off, a day off, new hours for one day, or an attendance fix, and follows the status | A few times a month, on a phone |
-| Entry (user decision, design batch 1 Q4) | A bottom-nav item `Permohonan` (the fourth of six, after `Absensi`) opens `/me/permohonan` with three tabs: `Pengajuan`, `Saldo Cuti`, `Lembur`. The default tab is `Pengajuan` | One door for the time-off area. Staging added `Beranda` (employee home redesign), so the nav has six items. The item width follows its label |
+| Entry (user decision, design batch 1 Q4) | A bottom-nav item `Permohonan` (the fourth of five, after `Absensi`) opens `/me/permohonan` with three tabs: `Pengajuan`, `Saldo Cuti`, `Lembur`. The default tab is `Pengajuan` | One door for the time-off area. Staging added `Beranda` (employee home redesign). User decision 2026-12-25: the bottom nav has five items (`Beranda`, `Jadwal`, `Absensi`, `Permohonan`, `Akun`); `Pengumuman` leaves the nav and opens from the card on `Beranda`. The item width follows its label |
 | Floorplan `/me/permohonan` | Fiori **list report**, phone form: a title, the tabs, a status filter (chips: Semua, Menunggu, Disetujui, Ditolak), one card per request. The primary action `Buat Permohonan` sits beside the title (DS-F02). No table | DS-F01, DS-F02. Phone reads cards |
 | List loading mode (user decision 2026-12-24, Q1) | Infinite scroll, no virtualization, at most 100 rows loaded, like `Pengumuman` | `AGENTS.md` → Open decisions |
 | Floorplan `/me/permohonan/baru` | **Object page in create mode**, one column. First field "Jenis Permohonan" (radio group of up to 4: Cuti dan Izin, Ubah Hari Kerja, Perbaikan Absensi; cancellation starts from a detail page). Fields change with the kind | DS-F03, DS-O02. The kind decides the fields, so the user chooses it first |
@@ -91,7 +91,7 @@ Buat Permohonan @primary
 Chips | Semua | Menunggu | Disetujui | Ditolak
 Card | Cuti Tahunan | 11-15 Jan 2027 | Menunggu
 Card | Alasan Terlambat | 5 Jan 2027 | Disetujui
-Bottom nav | Beranda | Jadwal | Absensi | Permohonan @primary | Pengumuman | Akun
+Bottom nav | Beranda | Jadwal | Absensi | Permohonan @primary | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |

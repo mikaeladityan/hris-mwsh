@@ -89,7 +89,7 @@ Card | Cuti Pengganti | 1 hari tersedia
 Heading | Riwayat
 Row | 10 Mar 2026 | Pemberian | +12 hari
 Row | 11 Jan 2027 | Ditahan | -3 hari
-Bottom nav | Jadwal | Absensi | Permohonan @primary | Pengumuman | Akun
+Bottom nav | Beranda | Jadwal | Absensi | Permohonan @primary | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |

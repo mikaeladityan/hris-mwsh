@@ -85,7 +85,7 @@ Tabs | Pengajuan | Saldo Cuti | Lembur @primary
 Chips | Semua | Perlu Diterima | Aktif | Selesai
 Card | 8 Mar 2027 | 18.00-20.00 | Perlu Diterima
 Card | 1 Mar 2027 | 18.00-19.30 | Aktif
-Bottom nav | Jadwal | Absensi | Permohonan @primary | Pengumuman | Akun
+Bottom nav | Beranda | Jadwal | Absensi | Permohonan @primary | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
