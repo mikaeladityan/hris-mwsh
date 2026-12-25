@@ -14,10 +14,6 @@ import { useActionOvertimeCancel, useOvertimeCancelSlot } from "../use.overtime"
 const FAILED_MESSAGE = "Perintah belum dibatalkan. Coba lagi.";
 const STARTED_MESSAGE = "Perintah sudah dimulai dan tidak dapat dibatalkan.";
 
-/** Only a `PENDING`, `APPROVED`, or `ACTIVE` order whose window has not started can be cancelled (overtime ui.md → Order detail). */
-export const canCancelOrder = (order: Pick<ResponseOvertimeOrderDTO, "status" | "window_start">, now: Date): boolean =>
-    (order.status === "PENDING" || order.status === "APPROVED" || order.status === "ACTIVE") && Date.parse(order.window_start) > now.getTime();
-
 interface Props {
     order: ResponseOvertimeOrderDTO;
     /** Loads the order again after a 409. */
@@ -25,9 +21,9 @@ interface Props {
 }
 
 /**
- * `Batalkan Perintah`, the one header action (a secondary action, DS-B03). The detail DTO carries no creator flag, so the
- * button shows by the key and the state; the API answers 403 for a caller who is not the creator, and the toast shows it. A
- * lost answer shows `Kirim Ulang` with the same key (FS12, DS-M07).
+ * `Batalkan Perintah`, the one header action (a secondary action, DS-B03). The server computes `can_cancel` for the caller
+ * (creator, effective create key, status, window start, no act-as session, S10); the client never decides it. A lost answer
+ * shows `Kirim Ulang` with the same key (FS12, DS-M07).
  */
 export function OvertimeOrderActions({ order, reload }: Props) {
     const cancel = useActionOvertimeCancel(useOvertimeCancelSlot(), order.id);
@@ -58,7 +54,7 @@ export function OvertimeOrderActions({ order, reload }: Props) {
             </Button>
         );
     }
-    if (!canCancelOrder(order, new Date())) return null;
+    if (!order.can_cancel) return null;
 
     return (
         <>

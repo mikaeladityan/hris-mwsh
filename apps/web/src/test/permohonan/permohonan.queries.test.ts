@@ -29,7 +29,7 @@ const ID = "11111111-1111-4111-8111-111111111111";
 describe("permohonanQueries keys (FD05, FS02)", () => {
     it("nest every key under the permohonan root and carry the account scope", () => {
         const keys = [
-            permohonanQueries.meFormOptions("a1").queryKey,
+            permohonanQueries.meFormOptions("a1", {}).queryKey,
             permohonanQueries.meRequests("a1", {}).queryKey,
             permohonanQueries.meRequest("a1", ID).queryKey,
             permohonanQueries.inbox("a1", {}).queryKey,
@@ -40,6 +40,16 @@ describe("permohonanQueries keys (FD05, FS02)", () => {
             permohonanQueries.employeeLookup("a1", {}).queryKey,
         ];
         for (const key of keys) expect(key.slice(0, 2)).toEqual([...PERMOHONAN_KEY, "a1"]);
+    });
+
+    it("split the form options key by work date, so the zone of one date never serves another (A2)", () => {
+        expect(permohonanQueries.meFormOptions("a1", { work_date: "2027-01-05" }).queryKey).not.toEqual(permohonanQueries.meFormOptions("a1", {}).queryKey);
+        expect(permohonanQueries.meFormOptions("a1", { work_date: "2027-01-05" }).queryKey).not.toEqual(
+            permohonanQueries.meFormOptions("a1", { work_date: "2027-02-05" }).queryKey,
+        );
+        expect(permohonanQueries.formOptions("a1", { employee_id: ID, work_date: "2027-01-05" }).queryKey).not.toEqual(
+            permohonanQueries.formOptions("a1", { employee_id: ID }).queryKey,
+        );
     });
 
     it("split the key by account, by tab, and by page, so cached pages never mix", () => {

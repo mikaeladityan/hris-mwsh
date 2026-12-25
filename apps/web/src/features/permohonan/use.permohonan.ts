@@ -1,6 +1,5 @@
-import { skipToken, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, skipToken, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
-import { useAttendanceToday } from "@/features/attendance/use.attendance";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
@@ -12,6 +11,7 @@ import type {
     QueryPermohonanInboxListDTO,
     QueryPermohonanListDTO,
     QueryPermohonanLookupEmployeesDTO,
+    QueryPermohonanMeFormOptionsDTO,
     RequestPermohonanCancelDTO,
     RequestPermohonanCancellationDTO,
     RequestPermohonanCreateDTO,
@@ -60,19 +60,16 @@ function usePermohonanAccess() {
 }
 
 // ── READ: employee, own rows ──────────────────────────────────────────────────
-export function useMyPermohonanFormOptions() {
+/**
+ * The own form options. `work_date` sets the date of `time_zone`. A new date keeps the last answer while it loads
+ * (`isPlaceholderData`), so the form does not flash; the caller must not use a placeholder zone to convert a time.
+ */
+export function useMyPermohonanFormOptions(params: QueryPermohonanMeFormOptionsDTO) {
     const { accountScope, signedIn } = usePermohonanAccess();
-    const options = permohonanQueries.meFormOptions(accountScope);
-    return useQuery({ ...options, queryFn: signedIn ? options.queryFn : skipToken });
+    const options = permohonanQueries.meFormOptions(accountScope, params);
+    return useQuery({ ...options, queryFn: signedIn ? options.queryFn : skipToken, placeholderData: keepPreviousData });
 }
 
-/**
- * The time zone of the work location of the signed-in employee, or null while it loads or when it is unknown. The attendance
- * fix turns its local times into instants in this zone, the same source as the attendance correction form.
- */
-export function useMyWorkTimeZone(): string | null {
-    return useAttendanceToday().data?.time_zone ?? null;
-}
 
 /** The server count and checks of the form. Waits while the body is null (the form is not valid yet). */
 export function useMyPermohonanPreview(body: RequestPermohonanPreviewDTO | null) {
@@ -123,10 +120,15 @@ export function usePermohonanRequest(id: string | undefined) {
     return useQuery({ ...options, queryFn: canReadRequest && id ? options.queryFn : skipToken });
 }
 
+/** The options of one employee. A new date of the same employee keeps the last answer; a new employee never does. */
 export function usePermohonanFormOptions(params: QueryPermohonanFormOptionsDTO | undefined) {
     const { accountScope, canCreateOnBehalf } = usePermohonanAccess();
     const options = permohonanQueries.formOptions(accountScope, params ?? { employee_id: "" });
-    return useQuery({ ...options, queryFn: canCreateOnBehalf && params?.employee_id ? options.queryFn : skipToken });
+    return useQuery({
+        ...options,
+        queryFn: canCreateOnBehalf && params?.employee_id ? options.queryFn : skipToken,
+        placeholderData: (previous, previousQuery) => (previousQuery?.queryKey.at(-1) as QueryPermohonanFormOptionsDTO | undefined)?.employee_id === params?.employee_id ? previous : undefined,
+    });
 }
 
 /** The server count and checks for the chosen employee. Waits while the body is null (no employee or an invalid form). */

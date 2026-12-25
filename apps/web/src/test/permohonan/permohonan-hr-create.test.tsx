@@ -67,6 +67,7 @@ const OPTIONS = (over: Partial<ResponsePermohonanFormOptionsDTO> = {}): Response
     ],
     attendance_kinds: ["FORGOT_CLOCK_IN", "LATE_REASON", "OUT_OF_ZONE_REVIEW"],
     day_change_allowed: true,
+    time_zone: "Asia/Jakarta",
     ...over,
 });
 const PREVIEW = (over: Partial<ResponsePermohonanPreviewDTO> = {}): ResponsePermohonanPreviewDTO => ({
@@ -130,7 +131,7 @@ describe("HrCreateOnBehalf", () => {
         expect(reason.maxLength).toBe(1000);
     });
 
-    it("offers only the attendance kinds that need no local time, and hides the day change kind when the employee has none (BR19)", async () => {
+    it("offers every attendance kind the server lists, and hides the day change kind when the employee has none (BR19)", async () => {
         mocks.options.data = OPTIONS({ day_change_allowed: false });
         renderForm();
         await chooseEmployee();
@@ -140,8 +141,31 @@ describe("HrCreateOnBehalf", () => {
         fireEvent.click(screen.getByRole("radio", { name: "Perbaikan Absensi" }));
         fireEvent.click(await screen.findByRole("combobox", { name: /Jenis Perbaikan/ }));
         expect(await screen.findByText("Alasan terlambat")).toBeTruthy();
-        expect(screen.queryByText("Lupa absen masuk")).toBeNull();
-        expect(screen.queryByLabelText(/Jam Masuk/)).toBeNull();
+        expect(screen.getByText("Lupa absen masuk")).toBeTruthy();
+    });
+
+    it("asks the form options for the zone of the chosen work date, and sends the time as an instant of that zone (A2)", async () => {
+        mocks.options.data = OPTIONS({ time_zone: "Asia/Jakarta" });
+        renderForm();
+        await chooseEmployee();
+        fireEvent.click(screen.getByRole("radio", { name: "Perbaikan Absensi" }));
+        fireEvent.click(await screen.findByRole("combobox", { name: /Jenis Perbaikan/ }));
+        fireEvent.click(await screen.findByText("Lupa absen masuk"));
+        expect(mocks.optionsCalls.at(-1)).toEqual({ employee_id: EMPLOYEE_ID });
+        fireEvent.click(await screen.findByRole("button", { name: "Tanggal" }));
+        fireEvent.click(screen.getAllByRole("gridcell").map((cell) => cell.querySelector("button")).find((button) => button?.textContent === "15")!);
+        await waitFor(() => expect(mocks.optionsCalls.at(-1)).toEqual({ employee_id: EMPLOYEE_ID, work_date: expect.stringMatching(/^\d{4}-\d{2}-15$/) }));
+        expect(screen.getByText("Jam mengikuti zona waktu lokasi kerja karyawan (Asia/Jakarta).")).toBeTruthy();
+        fireEvent.change(screen.getByLabelText(/Jam Masuk/), { target: { value: "08:30" } });
+        fireEvent.change(screen.getByLabelText(/Alasan HR/), { target: { value: "Karyawan sakit dan tidak sempat mengajukan." } });
+        fireEvent.click(screen.getByRole("button", { name: "Buat Permohonan" }));
+        await waitFor(() => expect(mocks.create.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.create.submit.mock.calls[0][0]).toMatchObject({
+            employee_id: EMPLOYEE_ID,
+            kind: "ATTENDANCE",
+            attendance_kind: "FORGOT_CLOCK_IN",
+            proposed_in: expect.stringMatching(/^\d{4}-\d{2}-15T01:30:00\.000Z$/),
+        });
     });
 
     it("shows the balance hint from the server count and never counts days itself (BR16)", async () => {

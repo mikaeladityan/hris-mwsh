@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
@@ -13,6 +13,8 @@ import { LeaveGuardDialog, useLeaveGuard } from "@/features/schedule/components/
 import { useSubmitFlow } from "@/hooks/use-submit-flow";
 import type { ResponsePermohonanRequestDTO } from "@/lib/contract-types";
 import {
+    formOptionsTimeZone,
+    formOptionsWorkDate,
     permohonanFormDefaults,
     permohonanFormSchemaFor,
     toPermohonanCreateCommand,
@@ -23,7 +25,7 @@ import {
 import { previewProblem } from "../permohonan-preview.problem";
 import { balanceHint } from "../permohonan.format";
 import { FILE_REQUIRED_MESSAGE } from "../permohonan.labels";
-import { useFormPermohonanCreate, useMyPermohonanFormOptions, useMyPermohonanPreview, useMyWorkTimeZone, usePermohonanCreateSlot } from "../use.permohonan";
+import { useFormPermohonanCreate, useMyPermohonanFormOptions, useMyPermohonanPreview, usePermohonanCreateSlot } from "../use.permohonan";
 import { PermohonanAttachmentField } from "./permohonan-attachment-field";
 import { PermohonanFormFields } from "./permohonan-form-fields";
 
@@ -41,19 +43,22 @@ interface Props {
 export function PermohonanCreateForm({ previousRequest }: Props) {
     usePageTitle("Buat Permohonan");
     const navigate = useNavigate();
-    const options = useMyPermohonanFormOptions();
     const write = useFormPermohonanCreate(usePermohonanCreateSlot());
-    const timeZone = useMyWorkTimeZone();
-    const schema = useMemo(() => permohonanFormSchemaFor(timeZone), [timeZone]);
+    // The zone depends on the chosen work date, and the date lives in the form: the resolver reads the schema of the latest zone.
+    const schemaRef = useRef(permohonanFormSchemaFor(null));
+    const start = useMemo(() => (previousRequest ? toPermohonanResubmitValues(previousRequest) : null) ?? permohonanFormDefaults(), [previousRequest]);
+    const form = useForm<PermohonanFormValues>({ resolver: (values, context, resolverOptions) => zodResolver(schemaRef.current)(values, context, resolverOptions), defaultValues: start });
+    const values = form.watch();
+    const options = useMyPermohonanFormOptions(formOptionsWorkDate(values.kind, values.work_date));
+    const timeZone = formOptionsTimeZone(options);
+    schemaRef.current = useMemo(() => permohonanFormSchemaFor(timeZone), [timeZone]);
     const initial = useMemo(() => (previousRequest ? toPermohonanResubmitValues(previousRequest, timeZone) : null) ?? permohonanFormDefaults(), [previousRequest, timeZone]);
-    const form = useForm<PermohonanFormValues>({ resolver: zodResolver(schema), defaultValues: initial });
     // The times of an attendance resubmit are local times: they fill in once the work zone is known, until the user edits.
     const { isDirty } = form.formState;
     useEffect(() => {
         if (previousRequest?.kind === "ATTENDANCE" && timeZone !== null && !isDirty) form.reset(initial);
     }, [previousRequest, timeZone, isDirty, initial, form]);
 
-    const values = form.watch();
     // The files are not part of the preview. Its key changes with the text fields only.
     const previewBody = useMemo(() => toPermohonanPreviewBody(values, timeZone), [JSON.stringify({ ...values, files: [] }), timeZone]);
     const preview = useMyPermohonanPreview(previewBody);

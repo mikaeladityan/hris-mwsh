@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+    formOptionsTimeZone,
+    formOptionsWorkDate,
     PERMOHONAN_FILE_MAX_BYTES,
     PERMOHONAN_FILE_MAX_COUNT,
     PermohonanFormSchema,
@@ -176,6 +178,28 @@ describe("the ATTENDANCE form (BR10, AC9): local times become instants in the wo
             cancellation: null,
         } as unknown as ResponsePermohonanRequestDTO;
         expect(toPermohonanResubmitValues(rejected, WIB)).toMatchObject({ kind: "ATTENDANCE", work_date: "2027-01-05", attendance_kind: "FORGOT_CLOCK_IN", proposed_in: "08:30", proposed_out: "", reason: "Lupa", files: [] });
+    });
+});
+
+describe("formOptionsWorkDate (A2: the zone of the work date)", () => {
+    it("asks for the zone of the chosen date for an attendance fix with a complete date", () => {
+        expect(formOptionsWorkDate("ATTENDANCE", "2027-01-05")).toEqual({ work_date: "2027-01-05" });
+        expect(formOptionsWorkDate("ATTENDANCE", " 2027-01-05 ")).toEqual({ work_date: "2027-01-05" });
+    });
+
+    it("sends no date for another kind, an empty date, or a half typed date (the zone of today then)", () => {
+        expect(formOptionsWorkDate("TIME_OFF", "2027-01-05")).toEqual({});
+        expect(formOptionsWorkDate("DAY_CHANGE", "2027-01-05")).toEqual({});
+        expect(formOptionsWorkDate("ATTENDANCE", "")).toEqual({});
+        expect(formOptionsWorkDate("ATTENDANCE", "2027-1-5")).toEqual({});
+    });
+});
+
+describe("formOptionsTimeZone", () => {
+    it("gives the zone of a settled answer, and null while the answer is a placeholder or missing", () => {
+        expect(formOptionsTimeZone({ data: { time_zone: "Asia/Jakarta" }, isPlaceholderData: false })).toBe("Asia/Jakarta");
+        expect(formOptionsTimeZone({ data: { time_zone: "Asia/Jakarta" }, isPlaceholderData: true })).toBeNull();
+        expect(formOptionsTimeZone({})).toBeNull();
     });
 });
 

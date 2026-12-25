@@ -11,12 +11,12 @@ import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentine
 import type { OvertimeMyOrderRowDTO, OvertimeOwnChipDTO } from "@/lib/contract-types";
 import { cn } from "@/lib/utils";
 import { OWN_CHIP_FILTERS } from "../overtime.labels";
-import { browserZone, canRespondToOrder, formatWindowInZone } from "../overtime.format";
+import { canRespondToOrder, formatWindowInZone } from "../overtime.format";
 import { useMyOvertimeOrders } from "../use.overtime";
 import { OvertimeStatusBadge } from "./overtime-status-badge";
 
 /** An order that waits for the answer of the employee shows a warning chip in place of the plain status (DS-C08). */
-function OrderCard({ row, now, zone }: { row: OvertimeMyOrderRowDTO; now: Date; zone: string }) {
+function OrderCard({ row, now }: { row: OvertimeMyOrderRowDTO; now: Date }) {
     const waiting = canRespondToOrder(row, now);
     return (
         <li>
@@ -27,7 +27,7 @@ function OrderCard({ row, now, zone }: { row: OvertimeMyOrderRowDTO; now: Date; 
                 className="flex items-start justify-between gap-3 rounded-md border border-border bg-background px-3 py-3 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
                 <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-sm font-medium">{formatWindowInZone(row.window_start, row.window_end, zone)}</span>
+                    <span className="text-sm font-medium">{formatWindowInZone(row.window_start, row.window_end, row.time_zone)}</span>
                     <span className="text-[10px] text-muted-foreground">{row.reference}</span>
                 </div>
                 {waiting ? (
@@ -71,7 +71,6 @@ export function OvertimeMeList({ chip }: { chip: OvertimeOwnChipDTO | undefined 
     const { data, isLoading, isError, isFetchNextPageError, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useMyOvertimeOrders(chip ? { chip } : {});
     const sentinelRef = useRef<HTMLDivElement>(null);
     const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
-    const zone = browserZone();
 
     useLoadMoreSentinel({
         sentinelRef,
@@ -126,7 +125,7 @@ export function OvertimeMeList({ chip }: { chip: OvertimeOwnChipDTO | undefined 
             <>
                 <ul className="flex flex-col gap-2">
                     {rows.map((row) => (
-                        <OrderCard key={row.id} row={row} now={now} zone={zone} />
+                        <OrderCard key={row.id} row={row} now={now} />
                     ))}
                 </ul>
                 <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />

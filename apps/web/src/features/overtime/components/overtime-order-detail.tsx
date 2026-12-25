@@ -111,9 +111,7 @@ export function OvertimeOrderDetail({ id }: { id: string }) {
                                 </Button>
                             </Can>
                         )}
-                        <Can perm={PERMISSIONS.overtime.orderCreate}>
-                            <OvertimeOrderActions order={data} reload={() => void refetch()} />
-                        </Can>
+                        <OvertimeOrderActions order={data} reload={() => void refetch()} />
                     </div>
                 </div>
             </div>

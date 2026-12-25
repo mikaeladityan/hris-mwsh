@@ -11,7 +11,7 @@ export const Route = createFileRoute("/(employee)/me/permohonan/baru")({
     loader: ({ context }) => {
         const user = context.store.get(currentUserAtom);
         if (!user) return;
-        startQuery(context.queryClient, permohonanQueries.meFormOptions(user.id));
+        startQuery(context.queryClient, permohonanQueries.meFormOptions(user.id, {}));
     },
     component: PermohonanCreateRoute,
 });

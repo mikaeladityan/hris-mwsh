@@ -2,6 +2,7 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type {
     PermohonanStatusDTO,
     QueryPermohonanFormOptionsDTO,
+    QueryPermohonanMeFormOptionsDTO,
     QueryPermohonanInboxListDTO,
     QueryPermohonanListDTO,
     QueryPermohonanLookupEmployeesDTO,
@@ -28,10 +29,10 @@ export const isInsideInboxWindow = (page: number, take: number): boolean => page
 // loaded (FS02). The root still invalidates all. The queue holds a `cursor` in its params, so a cursor page never shares a
 // key with a page number.
 export const permohonanQueries = {
-    meFormOptions: (accountScope: string) =>
+    meFormOptions: (accountScope: string, params: QueryPermohonanMeFormOptionsDTO) =>
         queryOptions({
-            queryKey: [...PERMOHONAN_KEY, accountScope, "me-form-options"] as const,
-            queryFn: () => permohonanService.meFormOptions(),
+            queryKey: [...PERMOHONAN_KEY, accountScope, "me-form-options", params] as const,
+            queryFn: () => permohonanService.meFormOptions(params),
             staleTime: PERMOHONAN_LIST_STALE_TIME,
         }),
     // The preview is a POST that writes nothing. A 422 is a rule answer (`BACKDATE_LIMIT`), so it never retries and never stays stale.

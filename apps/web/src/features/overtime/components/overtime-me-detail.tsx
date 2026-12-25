@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError } from "@/lib/api-error";
 import type { ResponseOvertimeMyOrderDTO } from "@/lib/contract-types";
 import { formatDateRange } from "@/features/permohonan/permohonan.format";
-import { browserZone, formatDuration, formatWindowInZone } from "../overtime.format";
+import { formatDuration, formatWindowInZone } from "../overtime.format";
 import { COMPENSATION_LABELS, DAY_TYPE_LABELS } from "../overtime.labels";
 import { useMyOvertimeOrder } from "../use.overtime";
 import { OvertimeMeActions } from "./overtime-me-actions";
@@ -17,7 +17,7 @@ import { OvertimeSteps } from "./overtime-steps";
 export function orderKeyFacts(order: ResponseOvertimeMyOrderDTO): Array<[label: string, value: string]> {
     return [
         ["Tanggal", formatDateRange(order.work_date, null)],
-        ["Jam", formatWindowInZone(order.window_start, order.window_end, browserZone())],
+        ["Jam", formatWindowInZone(order.window_start, order.window_end, order.time_zone)],
         ["Durasi", formatDuration(order.window_minutes)],
         ["Jenis Hari", DAY_TYPE_LABELS[order.day_type]],
         ["Kompensasi", COMPENSATION_LABELS[order.compensation]],

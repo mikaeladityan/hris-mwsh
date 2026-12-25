@@ -98,7 +98,7 @@ export function PermohonanFormFields({ control, errors, values, types, dayChange
                     )}
                     {(askIn || askOut) && (
                         <p className="text-xs text-muted-foreground">
-                            {timeZone ? `Jam mengikuti zona waktu lokasi kerja (${timeZone}).` : "Zona waktu lokasi kerja belum diketahui. Muat ulang halaman ini setelah data absensi tersedia."}
+                            {timeZone ? `Jam mengikuti zona waktu lokasi kerja (${timeZone}).` : "Zona waktu lokasi kerja pada tanggal ini sedang dimuat. Tunggu sebentar atau muat ulang halaman ini."}
                         </p>
                     )}
                 </>

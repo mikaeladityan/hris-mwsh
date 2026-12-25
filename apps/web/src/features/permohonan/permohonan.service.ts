@@ -1,6 +1,7 @@
 import { unwrapBff } from "@/lib/bff-result";
 import type {
     QueryPermohonanFormOptionsDTO,
+    QueryPermohonanMeFormOptionsDTO,
     QueryPermohonanInboxListDTO,
     QueryPermohonanListDTO,
     QueryPermohonanLookupEmployeesDTO,
@@ -45,8 +46,9 @@ import {
 import { postCreateWithFiles } from "./permohonan-upload.service";
 
 // ── Employee, own rows ────────────────────────────────────────────────────────
-export const meFormOptions = async (): Promise<ResponsePermohonanFormOptionsDTO> =>
-    unwrapBff(await permohonanMeFormOptionsFn({ data: {} }));
+/** `work_date` sets the date of the `time_zone` in the answer (the zone of the work location on that date). */
+export const meFormOptions = async (query: QueryPermohonanMeFormOptionsDTO): Promise<ResponsePermohonanFormOptionsDTO> =>
+    unwrapBff(await permohonanMeFormOptionsFn({ data: { query } }));
 export const mePreview = async (body: RequestPermohonanPreviewDTO): Promise<ResponsePermohonanPreviewDTO> =>
     unwrapBff(await permohonanMePreviewFn({ data: { body } }));
 /** A request without a file, as JSON. A request with a file goes through the file route of the create form. */

@@ -50,10 +50,6 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/components/ui/table/use-load-more-sentinel", () => ({ useLoadMoreSentinel: vi.fn() }));
-vi.mock("@/features/overtime/overtime.format", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/features/overtime/overtime.format")>()),
-    browserZone: () => "Asia/Jakarta",
-}));
 vi.mock("@/features/overtime/use.overtime", () => ({
     useMyOvertimeOrders: () => mocks.list,
     useMyOvertimeOrder: () => mocks.detail,
@@ -73,6 +69,7 @@ const row = (over: Record<string, unknown> = {}) => ({
     id: ID,
     reference: "LMB-0000000A",
     work_date: "2027-03-08",
+    time_zone: "Asia/Jakarta",
     ...WINDOW,
     day_type: "WORKDAY",
     status: "APPROVED",
@@ -120,6 +117,12 @@ describe("OvertimeEmployeeOrders", () => {
         expect(within(cards[0]!).getByText("Perlu Diterima")).toBeTruthy();
         expect(within(cards[1]!).getByText("Aktif")).toBeTruthy();
         expect(cards[0]!.getAttribute("href")).toBe(`/me/permohonan/lembur/${ID}`);
+    });
+
+    it("shows the window in the `time_zone` of the order, not the zone of the browser (A2)", () => {
+        Object.assign(mocks.list, { data: pages([row({ time_zone: "Asia/Makassar" })]) });
+        renderWith(<OvertimeMeList chip={undefined} />);
+        expect(within(screen.getByTestId("overtime-card")).getByText("8 Mar 2027, 19.00 sampai 21.00 WITA")).toBeTruthy();
     });
 
     it("shows a plain status for an approved order whose window has started", () => {
@@ -172,6 +175,12 @@ describe("OvertimeMeDetail", () => {
         expect(screen.getByText("Uang Lembur")).toBeTruthy();
         expect(screen.getByText("Menyelesaikan laporan akhir bulan")).toBeTruthy();
         expect(screen.getByText("Siti")).toBeTruthy();
+    });
+
+    it("shows the detail window in the `time_zone` of the order (A2)", () => {
+        Object.assign(mocks.detail, { data: order({ time_zone: "Asia/Jayapura" }) });
+        renderWith(<OvertimeMeDetail id={ID} />);
+        expect(screen.getByText("8 Mar 2027, 20.00 sampai 22.00 WIT")).toBeTruthy();
     });
 
     it("shows `Terima` and `Tolak` for an approved order before its start, and no button after the start (AC7)", () => {

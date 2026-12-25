@@ -41,9 +41,6 @@ export function formatClockRangeInZone(start: string, end: string, timeZone: str
     return `${clock(from.time)}-${clock(to.time)}${nextDay} ${zoneLabel(timeZone, start)}`;
 }
 
-/** The zone of this browser. The own order DTO carries no zone, so the employee reads the times of the phone (own tab only). */
-export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
 /**
  * `Terima` and `Tolak` show for an `APPROVED` order whose window has not started (ui.md → Own order detail). The server tests
  * the same rule and answers 409 when the time has passed; this check only hides the buttons.

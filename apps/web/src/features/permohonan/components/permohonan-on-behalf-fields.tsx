@@ -15,8 +15,9 @@ interface Props {
     /** The options of the chosen employee, not of the HR account. */
     types: readonly PermohonanTypeOptionDTO[];
     dayChangeAllowed: boolean;
-    /** The sub-kinds that the form offers: those that need no local time (`onBehalfReasonOnlyKinds`). */
     attendanceKinds: readonly AttendanceRequestKindDTO[];
+    /** The zone of the work location of the employee on the work date. The proposed times are local times of it. Null: not known. */
+    timeZone: string | null;
     setValue: (name: "kind" | "day_part" | "change_kind", value: string) => void;
     /** A message of the preview for a field, shown when the form holds no message of its own for it. */
     problem: { field: "leave_type_id" | "start_date" | "work_date" | null; message: string } | null;
@@ -28,9 +29,11 @@ const CHANGE_OPTIONS = Object.entries(DAY_CHANGE_LABELS).map(([value, label]) =>
 
 /**
  * The kind fields of the HR create form (permohonan ui.md → HR on behalf): the same fields as the employee form, without the
- * attachment and the proposed punches. The kind comes first because it decides the rest.
+ * attachment. The kind comes first because it decides the rest.
  */
-export function PermohonanOnBehalfFields({ control, errors, values, types, dayChangeAllowed, attendanceKinds, setValue, problem, disabled }: Props) {
+export function PermohonanOnBehalfFields({ control, errors, values, types, dayChangeAllowed, attendanceKinds, timeZone, setValue, problem, disabled }: Props) {
+    const askIn = values.attendance_kind === "FORGOT_CLOCK_IN" || values.attendance_kind === "DEVICE_OR_NETWORK_FAILURE";
+    const askOut = values.attendance_kind === "FORGOT_CLOCK_OUT" || values.attendance_kind === "DEVICE_OR_NETWORK_FAILURE";
     const typeOptions: Option[] = types.map((type) => ({ value: type.id, label: type.name }));
     const attendanceOptions: Option[] = attendanceKinds.map((kind) => ({ value: kind, label: ATTENDANCE_KIND_LABELS[kind] }));
     const chosen = types.find((type) => type.id === values.leave_type_id);
@@ -63,6 +66,17 @@ export function PermohonanOnBehalfFields({ control, errors, values, types, dayCh
                 <>
                     <SelectForm control={control} name="attendance_kind" label="Jenis Perbaikan" options={attendanceOptions} required error={errors.attendance_kind} />
                     <DatePickerForm control={control} name="work_date" label="Tanggal" required error={errors.work_date ?? problemFor("work_date")} />
+                    {(askIn || askOut) && (
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            {askIn && <TimeInputForm control={control} name="proposed_in" label="Jam Masuk" required={values.attendance_kind === "FORGOT_CLOCK_IN"} error={errors.proposed_in} />}
+                            {askOut && <TimeInputForm control={control} name="proposed_out" label="Jam Pulang" required={values.attendance_kind === "FORGOT_CLOCK_OUT"} error={errors.proposed_out} />}
+                        </div>
+                    )}
+                    {(askIn || askOut) && (
+                        <p className="text-xs text-muted-foreground">
+                            {timeZone ? `Jam mengikuti zona waktu lokasi kerja karyawan (${timeZone}).` : "Zona waktu lokasi kerja karyawan pada tanggal ini sedang dimuat. Tunggu sebentar atau muat ulang halaman ini."}
+                        </p>
+                    )}
                 </>
             ) : (
                 <>

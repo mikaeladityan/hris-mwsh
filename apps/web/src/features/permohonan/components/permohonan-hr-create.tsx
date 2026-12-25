@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
@@ -14,7 +14,8 @@ import { SubmitFlowNotices } from "@/components/ui/submit-flow-notices";
 import { LeaveGuardDialog, useLeaveGuard } from "@/features/schedule/components/leave-guard";
 import { useSubmitFlow } from "@/hooks/use-submit-flow";
 import { ApiClientError } from "@/lib/api-error";
-import { onBehalfFormDefaults, onBehalfFormSchema, onBehalfReasonOnlyKinds, toOnBehalfCreateCommand, toOnBehalfPreviewBody, type OnBehalfFormValues } from "../permohonan-on-behalf.values";
+import { formOptionsTimeZone, formOptionsWorkDate } from "../permohonan-form.values";
+import { onBehalfFormDefaults, onBehalfFormSchemaFor, toOnBehalfCreateCommand, toOnBehalfPreviewBody, type OnBehalfFormValues } from "../permohonan-on-behalf.values";
 import { previewProblem } from "../permohonan-preview.problem";
 import { balanceHint } from "../permohonan.format";
 import {
@@ -41,18 +42,22 @@ export function PermohonanHrCreate() {
     const [employeeSearch, setEmployeeSearch] = useState("");
     const lookup = usePermohonanEmployeeLookup({ search: employeeSearch || undefined, take: 20 });
     const write = useFormPermohonanCreateOnBehalf(usePermohonanCreateOnBehalfSlot());
-    const form = useForm<OnBehalfFormValues>({ resolver: zodResolver(onBehalfFormSchema), defaultValues: onBehalfFormDefaults() });
+    // The zone depends on the employee and the work date, which live in the form: the resolver reads the schema of the latest zone.
+    const schemaRef = useRef(onBehalfFormSchemaFor(null));
+    const form = useForm<OnBehalfFormValues>({ resolver: (formValues, context, resolverOptions) => zodResolver(schemaRef.current)(formValues, context, resolverOptions), defaultValues: onBehalfFormDefaults() });
     const values = form.watch();
     const employeeId = values.employee_id.trim();
-    const options = usePermohonanFormOptions(employeeId ? { employee_id: employeeId } : undefined);
-    const previewBody = toOnBehalfPreviewBody(values);
+    const options = usePermohonanFormOptions(employeeId ? { employee_id: employeeId, ...formOptionsWorkDate(values.kind, values.work_date) } : undefined);
+    const timeZone = formOptionsTimeZone(options);
+    schemaRef.current = useMemo(() => onBehalfFormSchemaFor(timeZone), [timeZone]);
+    const previewBody = toOnBehalfPreviewBody(values, timeZone);
     const preview = usePermohonanPreviewOnBehalf(previewBody);
     const problem = preview.isError ? previewProblem(preview.error, values.kind) : null;
 
     const flow = useSubmitFlow({
         form,
         write,
-        toCommand: toOnBehalfCreateCommand,
+        toCommand: (checked) => toOnBehalfCreateCommand(checked, timeZone),
         onSent: (response) => {
             guard.leaving.current = true;
             return navigate({ to: "/permohonan/$id", params: { id: response.id } });
@@ -117,7 +122,8 @@ export function PermohonanHrCreate() {
                                 values={values}
                                 types={options.data.types}
                                 dayChangeAllowed={options.data.day_change_allowed}
-                                attendanceKinds={onBehalfReasonOnlyKinds(options.data.attendance_kinds)}
+                                attendanceKinds={options.data.attendance_kinds}
+                                timeZone={timeZone}
                                 setValue={(name, value) => form.setValue(name, value as never, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
                                 problem={problem}
                                 disabled={flow.readOnly}

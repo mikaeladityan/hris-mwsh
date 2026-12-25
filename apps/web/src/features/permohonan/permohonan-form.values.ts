@@ -76,18 +76,47 @@ function presentTexts(values: z.input<typeof FormShape>, timeZone: string | null
         const text = values[field].trim();
         if (text !== "") out[field] = text;
     }
-    if (values.kind === "ATTENDANCE" && timeZone !== null) {
-        for (const field of timesOf(values.attendance_kind.trim())) {
-            const time = values[field].trim();
-            const instant = time === "" ? null : localToInstant(values.work_date.trim(), time, timeZone);
-            if (instant !== null) out[field] = instant;
-        }
+    if (values.kind === "ATTENDANCE" && timeZone !== null) Object.assign(out, attendanceTimeTexts(values, timeZone));
+    return out;
+}
+
+/** The fields of an attendance fix that hold local times. The HR form on behalf shares them with the own form. */
+export interface AttendanceTimeValues {
+    work_date: string;
+    attendance_kind: string;
+    proposed_in: string;
+    proposed_out: string;
+}
+
+/** The proposed times as instants of the work zone. A time that does not convert stays out (the schema reports it). */
+export function attendanceTimeTexts(values: AttendanceTimeValues, timeZone: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const field of timesOf(values.attendance_kind.trim())) {
+        const time = values[field].trim();
+        const instant = time === "" ? null : localToInstant(values.work_date.trim(), time, timeZone);
+        if (instant !== null) out[field] = instant;
     }
     return out;
 }
 
+/** The zone that a form may use now: null while the answer for the chosen date loads (a placeholder) or when it is missing. */
+export function formOptionsTimeZone(options: { data?: { time_zone: string }; isPlaceholderData?: boolean }): string | null {
+    return options.data && !options.isPlaceholderData ? options.data.time_zone : null;
+}
+
+const WORK_DATE_PATTERN =/^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The `work_date` query of the form options. Only an attendance fix with a complete date asks for the zone of that date;
+ * the other kinds need no zone, so they read the options once (the zone of today).
+ */
+export function formOptionsWorkDate(kind: string, workDate: string): { work_date?: string } {
+    const date = workDate.trim();
+    return kind === "ATTENDANCE" && WORK_DATE_PATTERN.test(date) ? { work_date: date } : {};
+}
+
 /** The checks of the proposed times of an attendance fix: which are needed, their format, and the work zone. */
-function refineAttendanceTimes(values: z.input<typeof FormShape>, timeZone: string | null, ctx: z.RefinementCtx): void {
+export function refineAttendanceTimes(values: AttendanceTimeValues, timeZone: string | null, ctx: Pick<z.RefinementCtx, "addIssue">): void {
     const sub = values.attendance_kind.trim();
     const allowed = timesOf(sub);
     for (const field of TIME_FIELDS) {
@@ -111,6 +140,17 @@ function refineAttendanceTimes(values: z.input<typeof FormShape>, timeZone: stri
     if (sub === "DEVICE_OR_NETWORK_FAILURE" && values.proposed_in.trim() === "" && values.proposed_out.trim() === "") {
         ctx.addIssue({ code: "custom", path: ["proposed_in"], message: "Isi jam masuk atau jam pulang" });
     }
+}
+
+/** True when the proposed times of an attendance fix pass `refineAttendanceTimes`: the preview waits for it. */
+export function attendanceTimesValid(values: AttendanceTimeValues, timeZone: string | null): boolean {
+    let valid = true;
+    refineAttendanceTimes(values, timeZone, {
+        addIssue: () => {
+            valid = false;
+        },
+    });
+    return valid;
 }
 
 /** The form schema for one work zone. `null` is a zone that is not known yet: it refuses a typed time. */

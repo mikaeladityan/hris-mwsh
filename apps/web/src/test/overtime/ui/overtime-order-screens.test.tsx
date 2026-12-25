@@ -87,6 +87,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
     cancelled_at: null,
     created_at: "2027-03-05T02:00:00.000Z",
     row_version: 4,
+    can_cancel: true,
     ...over,
 });
 
@@ -227,23 +228,19 @@ describe("OvertimeOrderDetail", () => {
         expect(screen.getByText("Belum diverifikasi")).toBeTruthy();
     });
 
-    it("shows `Batalkan Perintah` for the create key while the window has not started, and never for another key (AC18)", () => {
-        const { unmount } = renderWith(<OvertimeOrderDetail id={ID} />, [PERMISSIONS.overtime.orderCreate]);
+    it("shows `Batalkan Perintah` only when the server sets `can_cancel` (AC18, S10)", () => {
+        const { unmount } = renderWith(<OvertimeOrderDetail id={ID} />, [PERMISSIONS.overtime.read]);
         expect(screen.getByRole("button", { name: "Batalkan Perintah" })).toBeTruthy();
         unmount();
-        renderWith(<OvertimeOrderDetail id={ID} />, [PERMISSIONS.overtime.read]);
+        Object.assign(mocks.detail, { data: detail({ can_cancel: false }) });
+        renderWith(<OvertimeOrderDetail id={ID} />, [PERMISSIONS.overtime.orderCreate]);
         expect(screen.queryByRole("button", { name: "Batalkan Perintah" })).toBeNull();
     });
 
-    it("hides `Batalkan Perintah` after the window start and for a closed status", () => {
+    it("does not recompute `can_cancel` on the client: a started window with `can_cancel` true still shows the button", () => {
         vi.setSystemTime(new Date("2027-03-08T12:00:00.000Z"));
-        const { unmount } = renderWith(<OvertimeOrderDetail id={ID} />, [PERMISSIONS.overtime.orderCreate]);
-        expect(screen.queryByRole("button", { name: "Batalkan Perintah" })).toBeNull();
-        unmount();
-        vi.setSystemTime(new Date("2027-03-07T03:00:00.000Z"));
-        Object.assign(mocks.detail, { data: detail({ status: "CANCELLED" }) });
         renderWith(<OvertimeOrderDetail id={ID} />, [PERMISSIONS.overtime.orderCreate]);
-        expect(screen.queryByRole("button", { name: "Batalkan Perintah" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Batalkan Perintah" })).toBeTruthy();
     });
 
     it("cancels after the confirmation and sends the loaded row_version as expected_version (AC18)", async () => {

@@ -38,9 +38,10 @@ describe("permohonan.service own rows (/me/, FQ01, FQ07)", () => {
         vi.mocked(fns.permohonanMeFormOptionsFn).mockResolvedValue(ok({ types: [] }) as never);
         vi.mocked(fns.permohonanMePreviewFn).mockResolvedValue(ok({ days: 1 }) as never);
         const body = { kind: "TIME_OFF", leave_type_id: ID, start_date: "2026-12-30" } as never;
-        await expect(permohonanService.meFormOptions()).resolves.toEqual({ types: [] });
+        await expect(permohonanService.meFormOptions({})).resolves.toEqual({ types: [] });
+        await permohonanService.meFormOptions({ work_date: "2027-01-05" });
         await permohonanService.mePreview(body);
-        expect(vi.mocked(fns.permohonanMeFormOptionsFn).mock.calls).toEqual([[{ data: {} }]]);
+        expect(vi.mocked(fns.permohonanMeFormOptionsFn).mock.calls).toEqual([[{ data: { query: {} } }], [{ data: { query: { work_date: "2027-01-05" } } }]]);
         expect(vi.mocked(fns.permohonanMePreviewFn).mock.calls).toEqual([[{ data: { body } }]]);
     });
 

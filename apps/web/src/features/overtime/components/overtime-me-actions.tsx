@@ -15,7 +15,7 @@ import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { errorAtom } from "@/shared/store";
 import { formatLongRange } from "@/features/permohonan/permohonan.format";
 import { DeclineFormSchema, declineFormDefaults, toDeclineBody, type DeclineFormValues } from "../overtime-decline.values";
-import { browserZone, canRespondToOrder, formatWindowInZone, orderConflictMessage } from "../overtime.format";
+import { canRespondToOrder, formatWindowInZone, orderConflictMessage } from "../overtime.format";
 import { useFormOvertimeAccept, useFormOvertimeDecline, useOvertimeAcceptSlot, useOvertimeDeclineSlot } from "../use.overtime";
 
 const FAILED_MESSAGE = "Jawaban belum terkirim. Coba lagi.";
@@ -70,7 +70,7 @@ export function OvertimeMeActions({ order, reload }: Props) {
     }
     if (!canRespondToOrder(order, new Date())) return null;
 
-    const window = formatWindowInZone(order.window_start, order.window_end, browserZone());
+    const window = formatWindowInZone(order.window_start, order.window_end, order.time_zone);
     return (
         <>
             <Button type="button" variant="destructive" disabled={busy || locked} onClick={() => setDeclining(true)}>

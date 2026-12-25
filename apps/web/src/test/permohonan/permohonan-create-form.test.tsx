@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
     navigate: vi.fn(),
     options: { data: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
     preview: { data: undefined as unknown, error: null as unknown, isError: false, isFetching: false },
-    timeZone: "Asia/Jakarta" as string | null,
+    optionsCalls: [] as unknown[],
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -36,9 +36,11 @@ vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/permohonan/use.permohonan", () => ({
     usePermohonanCreateSlot: () => ({}),
     useFormPermohonanCreate: () => mocks.create,
-    useMyPermohonanFormOptions: () => mocks.options,
+    useMyPermohonanFormOptions: (params: unknown) => {
+        mocks.optionsCalls.push(params);
+        return mocks.options;
+    },
     useMyPermohonanPreview: () => mocks.preview,
-    useMyWorkTimeZone: () => mocks.timeZone,
 }));
 
 import { PermohonanCreateForm } from "@/features/permohonan/components/permohonan-create-form";
@@ -68,6 +70,7 @@ const OPTIONS: ResponsePermohonanFormOptionsDTO = {
     ],
     attendance_kinds: [],
     day_change_allowed: true,
+    time_zone: "Asia/Jakarta",
 };
 const PREVIEW = (over: Partial<ResponsePermohonanPreviewDTO> = {}): ResponsePermohonanPreviewDTO => ({
     units: 6,
@@ -109,8 +112,8 @@ const pickFile = (file: File) => fireEvent.change(screen.getByLabelText("Pilih l
 beforeEach(() => {
     mocks.create.submit.mockResolvedValue({ sent: true, response: REJECTED });
     Object.assign(mocks.create, { uncertain: false, lockedByOther: false, isSaving: false });
-    mocks.timeZone = "Asia/Jakarta";
-    Object.assign(mocks.options, { data: OPTIONS, isLoading: false, isError: false });
+    mocks.optionsCalls.length = 0;
+    Object.assign(mocks.options, { data: OPTIONS, isLoading: false, isError: false, isPlaceholderData: false });
     Object.assign(mocks.preview, { data: PREVIEW(), error: null, isError: false, isFetching: false });
 });
 afterEach(() => {
@@ -201,11 +204,30 @@ describe("PermohonanCreateForm", () => {
         expect(mocks.create.submit.mock.calls[0][0]).not.toHaveProperty("proposed_out");
     });
 
-    it("blocks an attendance time while the work zone is unknown and says why", async () => {
-        mocks.timeZone = null;
+    it("asks the form options for the zone of the work date of an attendance fix, and for no date for another kind (A2)", () => {
+        renderForm(REJECTED);
+        expect(mocks.optionsCalls.at(-1)).toEqual({});
+        cleanup();
+        mocks.optionsCalls.length = 0;
         Object.assign(mocks.options, { data: { ...OPTIONS, attendance_kinds: ["FORGOT_CLOCK_IN"] } });
         renderForm(REJECTED_ATTENDANCE);
-        expect(screen.getByText(/Zona waktu lokasi kerja belum diketahui/)).toBeTruthy();
+        expect(mocks.optionsCalls.at(-1)).toEqual({ work_date: "2027-01-05" });
+    });
+
+    it("uses the zone of the form options, not the zone of the attendance page (A2)", async () => {
+        Object.assign(mocks.options, { data: { ...OPTIONS, attendance_kinds: ["FORGOT_CLOCK_IN"], time_zone: "Asia/Makassar" } });
+        renderForm(REJECTED_ATTENDANCE);
+        expect(screen.getByText("Jam mengikuti zona waktu lokasi kerja (Asia/Makassar).")).toBeTruthy();
+        expect((screen.getByLabelText(/Jam Masuk/) as HTMLInputElement).value).toBe("09:30");
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+        await waitFor(() => expect(mocks.create.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.create.submit.mock.calls[0][0]).toMatchObject({ proposed_in: "2027-01-05T01:30:00.000Z" });
+    });
+
+    it("blocks an attendance time while the zone of the chosen date still loads and says why", async () => {
+        Object.assign(mocks.options, { data: { ...OPTIONS, attendance_kinds: ["FORGOT_CLOCK_IN"] }, isPlaceholderData: true });
+        renderForm(REJECTED_ATTENDANCE);
+        expect(screen.getByText(/Zona waktu lokasi kerja pada tanggal ini sedang dimuat/)).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
         await waitFor(() => expect(mocks.create.submit).not.toHaveBeenCalled());
     });

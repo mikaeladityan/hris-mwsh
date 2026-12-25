@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
     onBehalfFormDefaults,
     onBehalfFormSchema,
-    onBehalfReasonOnlyKinds,
+    onBehalfFormSchemaFor,
     toOnBehalfCreateCommand,
     toOnBehalfPreviewBody,
     type OnBehalfFormValues,
@@ -113,13 +113,35 @@ describe("toOnBehalfCreateCommand", () => {
     });
 });
 
-describe("onBehalfReasonOnlyKinds", () => {
-    it("keeps the attendance kinds that need no local time (the work zone of the employee is not in the form options)", () => {
-        expect(onBehalfReasonOnlyKinds(["FORGOT_CLOCK_IN", "FORGOT_CLOCK_OUT", "DEVICE_OR_NETWORK_FAILURE", "LATE_REASON", "OUT_OF_ZONE_REVIEW", "EARLY_LEAVE_REASON"])).toEqual([
-            "LATE_REASON",
-            "OUT_OF_ZONE_REVIEW",
-            "EARLY_LEAVE_REASON",
-        ]);
-        expect(onBehalfReasonOnlyKinds(["FORGOT_CLOCK_IN"])).toEqual([]);
+describe("attendance fix with proposed times in the zone of the employee (A2)", () => {
+    const WIB = "Asia/Jakarta";
+    const forgotIn = (over: Partial<OnBehalfFormValues> = {}): OnBehalfFormValues => ({
+        ...onBehalfFormDefaults(),
+        employee_id: EMPLOYEE,
+        kind: "ATTENDANCE",
+        work_date: "2027-01-05",
+        attendance_kind: "FORGOT_CLOCK_IN",
+        proposed_in: "08:30",
+        on_behalf_reason: REASON,
+        ...over,
+    });
+
+    it("turns the local time into an instant of the zone in the preview body and the command", () => {
+        expect(toOnBehalfPreviewBody(forgotIn(), WIB)).toMatchObject({ employee_id: EMPLOYEE, kind: "ATTENDANCE", proposed_in: "2027-01-05T01:30:00.000Z" });
+        const parsed = onBehalfFormSchemaFor(WIB).parse(forgotIn());
+        expect(toOnBehalfCreateCommand(parsed, WIB)).toMatchObject({ kind: "ATTENDANCE", work_date: "2027-01-05", attendance_kind: "FORGOT_CLOCK_IN", proposed_in: "2027-01-05T01:30:00.000Z" });
+        expect(toOnBehalfCreateCommand(parsed, WIB)).not.toHaveProperty("proposed_out");
+    });
+
+    it("refuses a typed time while the zone is not known, and waits with the preview", () => {
+        const result = onBehalfFormSchemaFor(null).safeParse(forgotIn());
+        expect(result.success).toBe(false);
+        if (!result.success) expect(result.error.issues.some((issue) => issue.path[0] === "proposed_in" && issue.message === "Zona waktu lokasi kerja belum diketahui")).toBe(true);
+        expect(toOnBehalfPreviewBody(forgotIn(), null)).toBeNull();
+    });
+
+    it("requires the time of a forgotten clock in, and accepts a reason kind without a time", () => {
+        expect(onBehalfFormSchemaFor(WIB).safeParse(forgotIn({ proposed_in: "" })).success).toBe(false);
+        expect(onBehalfFormSchemaFor(null).safeParse(forgotIn({ attendance_kind: "LATE_REASON", proposed_in: "", reason: "Macet" })).success).toBe(true);
     });
 });
