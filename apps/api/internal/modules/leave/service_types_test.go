@@ -232,8 +232,6 @@ func TestLeaveTypeWritesNeedCompanyAll(t *testing.T) {
 	}
 }
 
-// BR12, AC15: a request keeps the copy of its type from the submit date. The reader returns a value, so a later
-// change of the type does not reach a copy taken before it, and a new read sees the new attributes.
 // waitForRowLockWaits polls until n backends wait for a row lock of a leave type. It fails after a bounded wait.
 func (e *typeEnv) waitForRowLockWaits(n int) {
 	e.t.Helper()
@@ -321,6 +319,28 @@ func TestLeaveTypeToggleSameKeyRace(t *testing.T) {
 	}
 }
 
+// s12-F2 (D03): the page, the total of an empty page, and the numbers of the types read one snapshot. The traced pool
+// shows one repeatable-read transaction for the list, and the total and the page statements run inside it.
+func TestLeaveTypeListReadsOneSnapshot(t *testing.T) {
+	e := newTypeEnv(t)
+	pool, tr := e.tracedPool()
+	admin := NewTypeAdmin(pool, e.settings, nil, func() time.Time { return e.now }, time.UTC)
+
+	page, err := admin.List(e.allCompanies(), ListTypesInput{Page: 99, Take: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 0 {
+		t.Fatalf("page 99 has %d items, want none", len(page.Items))
+	}
+	if n := tr.count("isolation level repeatable read"); n != 1 {
+		t.Fatalf("the list began %d repeatable-read transactions, want 1", n)
+	}
+	tr.requireInTx(t, "FROM reference_list_items i")
+}
+
+// BR12, AC15: a request keeps the copy of its type from the submit date. The reader returns a value, so a later
+// change of the type does not reach a copy taken before it, and a new read sees the new attributes.
 func TestLeaveTypeSnapshot_BR12(t *testing.T) {
 	e := newTypeEnv(t)
 	ctx := e.allCompanies()

@@ -157,7 +157,14 @@ func (a *TypeAdmin) List(ctx context.Context, in ListTypesInput) (TypePage, erro
 		return TypePage{}, invalidType("Halaman atau jumlah data tidak valid")
 	}
 	offset := (in.Page - 1) * in.Take // at most 100,000 * 100, which fits int32
-	rows, err := store.New(a.pool).ListLeaveTypes(ctx, store.ListLeaveTypesParams{
+	// The page, the total of an empty page, and the numbers read one snapshot, so a type made between two reads cannot give
+	// an empty page with a total that counts it (s12-F2).
+	tx, err := a.pool.BeginTx(ctx, readOnlyRepeatable)
+	if err != nil {
+		return TypePage{}, fmt.Errorf("leave: begin the type list read: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	rows, err := store.New(tx).ListLeaveTypes(ctx, store.ListLeaveTypesParams{
 		Active: boolValue(in.Active), PageSize: int32(in.Take), PageOffset: int32(offset), //nolint:gosec // the page and the take are bounded above
 	})
 	if err != nil {
@@ -166,7 +173,7 @@ func (a *TypeAdmin) List(ctx context.Context, in ListTypesInput) (TypePage, erro
 	page := TypePage{Items: make([]TypeView, 0, len(rows))}
 	if len(rows) == 0 {
 		// A page after the last one has no row to carry the total (s35-F2).
-		total, err := store.New(a.pool).CountLeaveTypes(ctx, boolValue(in.Active))
+		total, err := store.New(tx).CountLeaveTypes(ctx, boolValue(in.Active))
 		if err != nil {
 			return TypePage{}, fmt.Errorf("leave: count leave types: %w", err)
 		}
@@ -178,7 +185,7 @@ func (a *TypeAdmin) List(ctx context.Context, in ListTypesInput) (TypePage, erro
 		ids[i] = r.ID
 	}
 	// One batch reads the numbers of every type of the page (D09, s35-F1).
-	limits, err := a.settings.TypeNumbersFor(ctx, a.pool, ids, a.businessDate())
+	limits, err := a.settings.TypeNumbersFor(ctx, tx, ids, a.businessDate())
 	if err != nil {
 		return TypePage{}, fmt.Errorf("leave: read the numbers of the types: %w", err)
 	}

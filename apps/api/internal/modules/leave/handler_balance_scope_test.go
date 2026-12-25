@@ -193,9 +193,21 @@ func (tr *txTracer) requireInTx(t *testing.T, fragment string) {
 	}
 }
 
-// tracedBalances is the balance service on a second pool of the same database. The pool records the transaction state
-// of every statement.
-func (e *routeEnv) tracedBalances() (*Balances, *txTracer) {
+// count is the number of statements that hold fragment.
+func (tr *txTracer) count(fragment string) int {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	n := 0
+	for _, r := range tr.runs {
+		if strings.Contains(r.sql, fragment) {
+			n++
+		}
+	}
+	return n
+}
+
+// tracedPool is a second pool of the same database. The pool records the transaction state of every statement.
+func (e *storeEnv) tracedPool() (*pgxpool.Pool, *txTracer) {
 	e.t.Helper()
 	cfg := e.pool.Config().Copy()
 	tr := &txTracer{}
@@ -205,6 +217,13 @@ func (e *routeEnv) tracedBalances() (*Balances, *txTracer) {
 		e.t.Fatal(err)
 	}
 	e.t.Cleanup(pool.Close)
+	return pool, tr
+}
+
+// tracedBalances is the balance service on the traced pool.
+func (e *routeEnv) tracedBalances() (*Balances, *txTracer) {
+	e.t.Helper()
+	pool, tr := e.tracedPool()
 	return NewBalances(pool, e.ledger, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return e.now }, time.UTC), tr
 }
 
