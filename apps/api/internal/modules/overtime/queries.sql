@@ -500,6 +500,12 @@ ORDER BY revision_no DESC;
 SELECT * FROM overtime_commands
 WHERE actor_account_id = sqlc.arg(actor_account_id)::text AND operation = sqlc.arg(operation)::text AND idempotency_key = sqlc.arg(idempotency_key)::text;
 
+-- name: SetCommandResult :exec
+-- A queue decision stores the answer that it gave first, so a replay returns it after the order moved on (S11).
+UPDATE overtime_commands SET result_ref = sqlc.arg(result_ref)::text
+WHERE actor_account_id = sqlc.arg(actor_account_id)::text AND operation = sqlc.arg(operation)::text
+  AND idempotency_key = sqlc.arg(idempotency_key)::text AND result_ref IS NULL;
+
 -- name: InsertCommand :one
 -- target_id holds an order id or a holiday work id, by operation (no FK). The unique key maps a parallel replay to 23505.
 INSERT INTO overtime_commands (actor_account_id, operation, idempotency_key, request_hash, target_id, result_ref)

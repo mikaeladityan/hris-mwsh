@@ -3436,6 +3436,30 @@ func (q *Queries) RosterWorkEmployees(ctx context.Context, arg RosterWorkEmploye
 	return items, nil
 }
 
+const setCommandResult = `-- name: SetCommandResult :exec
+UPDATE overtime_commands SET result_ref = $1::text
+WHERE actor_account_id = $2::text AND operation = $3::text
+  AND idempotency_key = $4::text AND result_ref IS NULL
+`
+
+type SetCommandResultParams struct {
+	ResultRef      string
+	ActorAccountID string
+	Operation      string
+	IdempotencyKey string
+}
+
+// A queue decision stores the answer that it gave first, so a replay returns it after the order moved on (S11).
+func (q *Queries) SetCommandResult(ctx context.Context, arg SetCommandResultParams) error {
+	_, err := q.db.Exec(ctx, setCommandResult,
+		arg.ResultRef,
+		arg.ActorAccountID,
+		arg.Operation,
+		arg.IdempotencyKey,
+	)
+	return err
+}
+
 const setOrderCurrentStep = `-- name: SetOrderCurrentStep :execrows
 UPDATE overtime_orders
 SET current_step_order = $1::int, updated_at = $2::timestamptz

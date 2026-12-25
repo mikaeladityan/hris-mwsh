@@ -31,12 +31,15 @@ func (s *service) overtimeSource() (approvalinbox.Source, error) {
 
 // inboxCaller builds the queue caller from the request user: the account, the employee of the account, the keys of the
 // token, and the company access list. All of them are read here, never taken from the request (S05, S10).
-func (s *service) inboxCaller(ctx context.Context, user auth.User) (approvalinbox.Caller, error) {
-	employeeID, err := store.New(s.Pool).GetEmployeeIDByAccount(ctx, db.TextOrNull(user.ID))
+//
+// d is the transaction of the write for a decision, so the company access list is the one that holds when the decision
+// is written, not the one from before the transaction started (towire-r1-s12-F1, S05). The read path takes the pool.
+func (s *service) inboxCaller(ctx context.Context, d store.DBTX, user auth.User) (approvalinbox.Caller, error) {
+	employeeID, err := store.New(d).GetEmployeeIDByAccount(ctx, db.TextOrNull(user.ID))
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return approvalinbox.Caller{}, fmt.Errorf("permohonan: read caller employee: %w", err)
 	}
-	scope, err := rbac.CompanyScope(ctx, s.Pool, user)
+	scope, err := rbac.CompanyScope(ctx, d, user)
 	if err != nil {
 		return approvalinbox.Caller{}, fmt.Errorf("permohonan: company scope: %w", err)
 	}
@@ -45,17 +48,24 @@ func (s *service) inboxCaller(ctx context.Context, user auth.User) (approvalinbo
 	}, nil
 }
 
-// InboxOvertimeOrder reads one overtime order item of the queue.
+// InboxOvertimeOrder reads one overtime order item of the queue. The caller, the access check, and the whole response
+// come from one read-only snapshot, so a decision that commits during the read cannot give an order with a new status and
+// the step of the old one (towire-r1-s10-F1, D03).
 func (s *service) InboxOvertimeOrder(ctx context.Context, user auth.User, id string) (approvalinbox.Detail, error) {
 	src, err := s.overtimeSource()
 	if err != nil {
 		return approvalinbox.Detail{}, err
 	}
-	caller, err := s.inboxCaller(ctx, user)
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return approvalinbox.Detail{}, fmt.Errorf("permohonan: begin read snapshot: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	caller, err := s.inboxCaller(ctx, tx, user)
 	if err != nil {
 		return approvalinbox.Detail{}, err
 	}
-	return src.Get(ctx, s.Pool, caller, id)
+	return src.Get(ctx, tx, caller, id)
 }
 
 // DecideOvertimeOrder decides the current step of an overtime order in one transaction. The source checks the step, the
@@ -65,13 +75,12 @@ func (s *service) DecideOvertimeOrder(ctx context.Context, user auth.User, id st
 	if err != nil {
 		return approvalinbox.Detail{}, err
 	}
-	caller, err := s.inboxCaller(ctx, user)
-	if err != nil {
-		return approvalinbox.Detail{}, err
-	}
 	var detail approvalinbox.Detail
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		var err error
+		caller, err := s.inboxCaller(ctx, tx, user)
+		if err != nil {
+			return err
+		}
 		detail, err = src.Decide(ctx, tx, caller, id, in)
 		return err
 	})

@@ -2,6 +2,7 @@ package overtime
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -135,13 +136,36 @@ func orderSteps(rows []store.ListStepViewsRow) []approvalinbox.OrderStep {
 	return out
 }
 
-// Decide records one decision in the transaction of the queue handler and returns the order as the caller reads it
-// after the decision.
+// Decide records one decision in the transaction of the queue handler and returns the order as the caller read it right
+// after the decision. The first call stores that answer with its command. A replay of the same key and body returns the
+// stored answer, also after the order moved on, for example to ACTIVE when the employee accepted (S11, towire-r1-s10-F2).
 func (i *InboxSource) Decide(ctx context.Context, tx approvalinbox.DBTX, caller approvalinbox.Caller, id string, in approvalinbox.Decision) (approvalinbox.Detail, error) {
-	if err := i.svc.decide(ctx, tx, caller, id, in); err != nil {
+	var stored string
+	if err := i.svc.decide(ctx, tx, caller, id, in, &stored); err != nil {
 		return approvalinbox.Detail{}, err
 	}
-	return i.Get(ctx, tx, caller, id)
+	if stored != "" {
+		var detail approvalinbox.Detail
+		if err := json.Unmarshal([]byte(stored), &detail); err != nil {
+			return approvalinbox.Detail{}, fmt.Errorf("overtime: read the stored decision result: %w", err)
+		}
+		return detail, nil
+	}
+	detail, err := i.Get(ctx, tx, caller, id)
+	if err != nil {
+		return approvalinbox.Detail{}, err
+	}
+	raw, err := json.Marshal(detail)
+	if err != nil {
+		return approvalinbox.Detail{}, fmt.Errorf("overtime: encode the decision result: %w", err)
+	}
+	err = store.New(tx).SetCommandResult(ctx, store.SetCommandResultParams{
+		ActorAccountID: caller.AccountID, Operation: OperationDecision, IdempotencyKey: in.IdempotencyKey, ResultRef: string(raw),
+	})
+	if err != nil {
+		return approvalinbox.Detail{}, fmt.Errorf("overtime: store the decision result: %w", err)
+	}
+	return detail, nil
 }
 
 func titleOf(reference string) string { return "Perintah lembur " + reference }

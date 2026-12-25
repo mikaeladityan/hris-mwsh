@@ -213,15 +213,21 @@ func (s *Service) runTransition(ctx context.Context, actor Actor, in CommandInpu
 // replayCommand reads the stored command of the key. found is true for the same body: the caller answers the current
 // state and writes nothing again. Another body or another target gives 409 (S11).
 func (s *Service) replayCommand(ctx context.Context, q *store.Queries, accountID, operation, key string, hash []byte) (bool, error) {
+	found, _, err := s.replayStored(ctx, q, accountID, operation, key, hash)
+	return found, err
+}
+
+// replayStored is replayCommand that also returns the stored result of the first answer ("" when the command stored none).
+func (s *Service) replayStored(ctx context.Context, q *store.Queries, accountID, operation, key string, hash []byte) (bool, string, error) {
 	cmd, err := q.GetCommand(ctx, store.GetCommandParams{ActorAccountID: accountID, Operation: operation, IdempotencyKey: key})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return false, "", nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("overtime: read command: %w", err)
+		return false, "", fmt.Errorf("overtime: read command: %w", err)
 	}
 	if string(cmd.RequestHash) != string(hash) {
-		return false, errIdempotencyConflict()
+		return false, "", errIdempotencyConflict()
 	}
-	return true, nil
+	return true, cmd.ResultRef.String, nil
 }

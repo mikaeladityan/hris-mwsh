@@ -45,7 +45,10 @@ const (
 
 // decide applies one decision to the current step. The order row lock gives one winner when two approvers decide at once
 // (AB9, D12): the second call reads the locked row and answers 409.
-func (s *Service) decide(ctx context.Context, tx dbstore.DBTX, caller approvalinbox.Caller, id string, in approvalinbox.Decision) error {
+//
+// A replay of the same key and body writes nothing and sets *stored to the answer that the first call stored ("" when
+// none). The first call leaves *stored empty: the caller reads the answer and stores it (S11).
+func (s *Service) decide(ctx context.Context, tx dbstore.DBTX, caller approvalinbox.Caller, id string, in approvalinbox.Decision, stored *string) error {
 	if in.IdempotencyKey == "" {
 		return fieldIssue("idempotency_key", "Kunci permintaan wajib diisi")
 	}
@@ -69,8 +72,9 @@ func (s *Service) decide(ctx context.Context, tx dbstore.DBTX, caller approvalin
 	}
 
 	hash := commandHash(OperationDecision, id, strconv.FormatBool(in.Approve), note, strconv.Itoa(in.StepOrder))
-	replayed, err := s.replayCommand(ctx, q, caller.AccountID, OperationDecision, in.IdempotencyKey, hash)
+	replayed, firstAnswer, err := s.replayStored(ctx, q, caller.AccountID, OperationDecision, in.IdempotencyKey, hash)
 	if err != nil || replayed {
+		*stored = firstAnswer
 		return err // a replay answers the first result and adds no row and no notice
 	}
 
