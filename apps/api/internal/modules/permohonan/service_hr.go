@@ -242,7 +242,7 @@ func (s *service) HRDetail(ctx context.Context, user auth.User, requestID string
 
 // viewFor builds the detail of a request for a reader who is not the requester. The answer of an HR write uses it too.
 func (s *service) viewFor(ctx context.Context, user auth.User, header store.PermohonanRequest) (contract.ResponsePermohonanRequest, error) {
-	out, err := s.requestView(ctx, s.Pool, header, false)
+	out, err := s.requestView(ctx, s.Pool, header, viewerOther)
 	if err != nil {
 		return contract.ResponsePermohonanRequest{}, err
 	}

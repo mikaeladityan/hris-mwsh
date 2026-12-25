@@ -5,12 +5,14 @@ package permohonan
 // rules: no unknown field, a GUID key, and the limits of the files (BR13, AB8, skill file-upload).
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -40,82 +42,115 @@ func checkKey(key string) error {
 // field). A body that is not JSON is 400, as the request validator answers.
 func decodeStrict(src io.Reader, dst any) error {
 	dec := json.NewDecoder(src)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(dst); err != nil {
-		var syntax *json.SyntaxError
-		switch {
-		case errors.As(err, &syntax), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-			return httpx.HTTPException(http.StatusBadRequest, "Malformed JSON in request body")
-		case strings.HasPrefix(err.Error(), "json: unknown field"):
-			return errValidation("UNKNOWN_FIELD", "Isian tidak dikenal: "+strings.TrimPrefix(err.Error(), "json: unknown field "), "")
-		default:
-			return errValidation("BODY", "Isi permintaan tidak valid")
+	var raw json.RawMessage
+	if err := dec.Decode(&raw); err != nil {
+		return malformedOr(err)
+	}
+	// A second value, or a stray `}` or `]` after the first one, is not one JSON value: only io.EOF is accepted.
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return httpx.HTTPException(http.StatusBadRequest, "Malformed JSON in request body")
+	}
+	inner := json.NewDecoder(bytes.NewReader(raw))
+	inner.DisallowUnknownFields()
+	if err := inner.Decode(dst); err != nil {
+		return malformedOr(err)
+	}
+	return refuseOtherCaseNames(raw, dst)
+}
+
+// malformedOr maps a decode error: broken JSON is 400, an unknown field is 422, a wrong type is 422.
+func malformedOr(err error) error {
+	var syntax *json.SyntaxError
+	switch {
+	case errors.As(err, &syntax), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return httpx.HTTPException(http.StatusBadRequest, "Malformed JSON in request body")
+	case strings.HasPrefix(err.Error(), "json: unknown field"):
+		return errValidation("UNKNOWN_FIELD", "Isian tidak dikenal: "+strings.TrimPrefix(err.Error(), "json: unknown field "), "")
+	default:
+		return errValidation("BODY", "Isi permintaan tidak valid")
+	}
+}
+
+// refuseOtherCaseNames refuses a property name that matches a field only after case folding. encoding/json matches
+// names without case, so `KIND` would pass DisallowUnknownFields. The contract names are exact (api.md → Every body
+// refuses an unknown field). The allowed names come from the json tags of the generated request type.
+func refuseOtherCaseNames(raw []byte, dst any) error {
+	t := reflect.TypeOf(dst)
+	if t == nil || t.Kind() != reflect.Pointer || t.Elem().Kind() != reflect.Struct {
+		return nil
+	}
+	allowed := map[string]bool{}
+	for f := range t.Elem().Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name != "" && name != "-" {
+			allowed[name] = true
 		}
 	}
-	if dec.More() {
-		return httpx.HTTPException(http.StatusBadRequest, "Malformed JSON in request body")
+	var props map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &props); err != nil {
+		return nil
+	}
+	for name := range props {
+		if !allowed[name] {
+			return errValidation("UNKNOWN_FIELD", "Isian tidak dikenal: "+name, name)
+		}
 	}
 	return nil
 }
 
-// cancelBody is the body of `POST /me/requests/{id}/cancel`: the key only (RequestPermohonanCancel).
-type cancelBody struct {
-	IdempotencyKey string `json:"idempotency_key"`
+// formFields are the fields that the form bodies share (preview and create, own and on behalf). It is the generated
+// preview body of the contract. The server reads none of status, units, approver, or step: the type has no such field,
+// so decodeStrict refuses them (AB7).
+type formFields = contract.RequestPermohonanPreview
+
+// previewForm maps the own preview body. The employee comes from the token (S05).
+func previewForm(b contract.RequestPermohonanPreview, employeeID string) formInput {
+	return formOf(b, employeeID)
 }
 
-// cancellationBody is the body of `POST /me/requests/{id}/cancellations` (RequestPermohonanCancellation).
-type cancellationBody struct {
-	IdempotencyKey string                               `json:"idempotency_key"`
-	Days           []contract.PermohonanCancellationDay `json:"days"`
-	Reason         *string                              `json:"reason"`
-}
-
-// formFields are the fields that the four form bodies share (preview and create, own and on behalf). The server reads
-// none of status, units, approver, or step: the struct has no such field, so DisallowUnknownFields refuses them (AB7).
-type formFields struct {
-	Kind           contract.PermohonanFormKind       `json:"kind"`
-	LeaveTypeID    *string                           `json:"leave_type_id"`
-	StartDate      *contract.PermohonanDate          `json:"start_date"`
-	EndDate        *contract.PermohonanDate          `json:"end_date"`
-	DayPart        *contract.PermohonanDayPart       `json:"day_part"`
-	WorkDate       *contract.PermohonanDate          `json:"work_date"`
-	ChangeKind     *contract.PermohonanDayChangeKind `json:"change_kind"`
-	CustomStart    *string                           `json:"custom_start"`
-	CustomEnd      *string                           `json:"custom_end"`
-	AttendanceKind *contract.AttendanceRequestKind   `json:"attendance_kind"`
-	ProposedIn     *contract.PermohonanInstant       `json:"proposed_in"`
-	ProposedOut    *contract.PermohonanInstant       `json:"proposed_out"`
-	Reason         *string                           `json:"reason"`
-}
-
-// previewBody is the body of `POST /me/requests/preview`: the form with no key and no files.
-type previewBody struct {
-	formFields
-}
-
-// createBody is the body of `POST /me/requests`, as plain JSON or as the part `payload` of the multipart form.
-type createBody struct {
-	formFields
-	IdempotencyKey    string  `json:"idempotency_key"`
-	PreviousRequestID *string `json:"previous_request_id"`
-}
-
-func (b previewBody) form(employeeID string) formInput { return b.formFields.form(employeeID) }
-
-func (b createBody) form(employeeID string) formInput {
-	f := b.formFields.form(employeeID)
-	if b.PreviousRequestID != nil {
-		f.PreviousRequestID = *b.PreviousRequestID
+// createForm maps the own create body.
+func createForm(b contract.RequestPermohonanCreate, employeeID string) formInput {
+	f := formOf(formFields{
+		Kind: b.Kind, LeaveTypeId: b.LeaveTypeId, StartDate: b.StartDate, EndDate: b.EndDate, DayPart: b.DayPart, WorkDate: b.WorkDate,
+		ChangeKind: b.ChangeKind, CustomStart: b.CustomStart, CustomEnd: b.CustomEnd, AttendanceKind: b.AttendanceKind,
+		ProposedIn: b.ProposedIn, ProposedOut: b.ProposedOut, Reason: b.Reason,
+	}, employeeID)
+	if b.PreviousRequestId != nil {
+		f.PreviousRequestID = *b.PreviousRequestId
 	}
 	return f
 }
 
-// form copies the fields into the input of the service. A missing key stays the zero value, which the service reads as
+// onBehalfPreviewForm maps the HR preview body. The employee comes from the body: the service checks it against the
+// company access list (S05).
+func onBehalfPreviewForm(b contract.RequestPermohonanPreviewOnBehalf) formInput {
+	return formOf(formFields{
+		Kind: b.Kind, LeaveTypeId: b.LeaveTypeId, StartDate: b.StartDate, EndDate: b.EndDate, DayPart: b.DayPart, WorkDate: b.WorkDate,
+		ChangeKind: b.ChangeKind, CustomStart: b.CustomStart, CustomEnd: b.CustomEnd, AttendanceKind: b.AttendanceKind,
+		ProposedIn: b.ProposedIn, ProposedOut: b.ProposedOut, Reason: b.Reason,
+	}, b.EmployeeId)
+}
+
+// onBehalfCreateForm maps the HR create body.
+func onBehalfCreateForm(b contract.RequestPermohonanCreateOnBehalf) formInput {
+	f := formOf(formFields{
+		Kind: b.Kind, LeaveTypeId: b.LeaveTypeId, StartDate: b.StartDate, EndDate: b.EndDate, DayPart: b.DayPart, WorkDate: b.WorkDate,
+		ChangeKind: b.ChangeKind, CustomStart: b.CustomStart, CustomEnd: b.CustomEnd, AttendanceKind: b.AttendanceKind,
+		ProposedIn: b.ProposedIn, ProposedOut: b.ProposedOut, Reason: b.Reason,
+	}, b.EmployeeId)
+	f.OnBehalfReason = b.OnBehalfReason
+	if b.PreviousRequestId != nil {
+		f.PreviousRequestID = *b.PreviousRequestId
+	}
+	return f
+}
+
+// formOf copies the fields into the input of the service. A missing key stays the zero value, which the service reads as
 // "not sent". The employee comes from the token, never from the body (S05).
-func (b formFields) form(employeeID string) formInput {
+func formOf(b formFields, employeeID string) formInput {
 	f := formInput{EmployeeID: employeeID, Kind: store.PermohonanKind(b.Kind)}
-	if b.LeaveTypeID != nil {
-		f.LeaveTypeID = *b.LeaveTypeID
+	if b.LeaveTypeId != nil {
+		f.LeaveTypeID = *b.LeaveTypeId
 	}
 	f.StartDate, f.EndDate, f.WorkDate = dateValue(b.StartDate), dateValue(b.EndDate), dateValue(b.WorkDate)
 	if b.DayPart != nil {
@@ -156,8 +191,9 @@ func instantValueOf(t *contract.PermohonanInstant) *time.Time {
 }
 
 // readCreateMultipart reads the parts of the create form: one `payload` (JSON) and up to 3 `files`. Another part name,
-// a missing payload, a fourth file, and a file above 5 MiB are refused before any byte reaches storage. The handler
-// reads at most one file of 5 MiB at a time into memory (AB8).
+// a missing payload, a fourth file, and a file above 5 MiB are refused before any byte reaches storage. The service
+// needs every file of the request together (it checks them all before the first write). The memory is bounded: 3 files
+// of 5 MiB, inside the body limit of the route (AB8).
 func readCreateMultipart(r *http.Request) ([]byte, []attachmentInput, error) {
 	if err := r.ParseMultipartForm(multipartMemory); err != nil { //nolint:gosec // the BodyLimit middleware of the route caps the body first
 		var app *httpx.AppError

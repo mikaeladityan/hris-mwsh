@@ -15,35 +15,6 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
-// onBehalfFields are the fields that the on-behalf bodies add to the form.
-type onBehalfFields struct {
-	EmployeeID string `json:"employee_id"`
-}
-
-// previewOnBehalfBody is the body of `POST /requests/preview`.
-type previewOnBehalfBody struct {
-	formFields
-	onBehalfFields
-}
-
-// createOnBehalfBody is the body of `POST /requests`, as plain JSON or as the part `payload` of the multipart form.
-type createOnBehalfBody struct {
-	formFields
-	onBehalfFields
-	IdempotencyKey    string  `json:"idempotency_key"`
-	OnBehalfReason    string  `json:"on_behalf_reason"`
-	PreviousRequestID *string `json:"previous_request_id"`
-}
-
-func (b createOnBehalfBody) form() formInput {
-	f := b.formFields.form(b.EmployeeID)
-	f.OnBehalfReason = b.OnBehalfReason
-	if b.PreviousRequestID != nil {
-		f.PreviousRequestID = *b.PreviousRequestID
-	}
-	return f
-}
-
 func (h handler) hrFormOptions(w http.ResponseWriter, r *http.Request) error {
 	user, err := requestUser(r.Context())
 	if err != nil {
@@ -70,14 +41,14 @@ func (h handler) hrPreview(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var body previewOnBehalfBody
+	var body contract.RequestPermohonanPreviewOnBehalf
 	if err := decodeStrict(r.Body, &body); err != nil {
 		return err
 	}
-	if err := checkGUID(body.EmployeeID, "employee_id"); err != nil {
+	if err := checkGUID(body.EmployeeId, "employee_id"); err != nil {
 		return err
 	}
-	out, err := h.svc.HRPreview(r.Context(), user, body.form(body.EmployeeID))
+	out, err := h.svc.HRPreview(r.Context(), user, onBehalfPreviewForm(body))
 	if err != nil {
 		return err
 	}
@@ -91,7 +62,7 @@ func (h handler) hrCreate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var body createOnBehalfBody
+	var body contract.RequestPermohonanCreateOnBehalf
 	files, err := readCreateRequest(r, &body)
 	if err != nil {
 		return err
@@ -99,10 +70,10 @@ func (h handler) hrCreate(w http.ResponseWriter, r *http.Request) error {
 	if err := checkKey(body.IdempotencyKey); err != nil {
 		return err
 	}
-	if err := checkGUID(body.EmployeeID, "employee_id"); err != nil {
+	if err := checkGUID(body.EmployeeId, "employee_id"); err != nil {
 		return err
 	}
-	form := body.form()
+	form := onBehalfCreateForm(body)
 	form.Attachments = files
 	created, err := h.svc.CreateOnBehalf(r.Context(), user, createInput{Form: form, IdempotencyKey: strings.ToLower(body.IdempotencyKey)})
 	if err != nil {

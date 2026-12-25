@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 )
@@ -19,9 +20,19 @@ const goodKey = "0f8fad5b-d9cb-469f-a165-70867728950e"
 // AC29, api.md: every body refuses an unknown field with 422. The check is in the handler too, so a body that the
 // request validator did not see (multipart) is held to the same rule.
 func TestDecodeStrictRefusesUnknownField(t *testing.T) {
-	var body cancelBody
+	var body contract.RequestPermohonanCancel
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"idempotency_key":"`+goodKey+`","note":"x"}`))
 	wantApp(t, decodeStrict(req.Body, &body), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+
+	// s3-F2: a name that differs only in case is not the contract name.
+	req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"IDEMPOTENCY_KEY":"`+goodKey+`"}`))
+	wantApp(t, decodeStrict(req.Body, &body), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+
+	// s3-F1: a stray closing brace, a stray bracket, or a second value after the first value is 400.
+	for _, tail := range []string{`}`, `]`, ` {}`} {
+		req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"idempotency_key":"`+goodKey+`"}`+tail))
+		wantApp(t, decodeStrict(req.Body, &body), http.StatusBadRequest, "")
+	}
 
 	req = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"idempotency_key":"`+goodKey+`"}`))
 	if err := decodeStrict(req.Body, &body); err != nil || body.IdempotencyKey != goodKey {
@@ -41,13 +52,13 @@ func TestKeyMustBeGUID(t *testing.T) {
 }
 
 func TestFormBodyMapsFields(t *testing.T) {
-	var body createBody
+	var body contract.RequestPermohonanCreate
 	raw := `{"kind":"TIME_OFF","leave_type_id":"t1","start_date":"2027-02-01","end_date":"2027-02-03","day_part":"FULL",
 		"reason":"keluarga","idempotency_key":"` + goodKey + `","previous_request_id":"p1"}`
 	if err := decodeStrict(strings.NewReader(raw), &body); err != nil {
 		t.Fatal(err)
 	}
-	f := body.form("emp-1")
+	f := createForm(body, "emp-1")
 	if f.EmployeeID != "emp-1" || f.Kind != store.PermohonanKindTIMEOFF || f.LeaveTypeID != "t1" || f.Reason != "keluarga" || f.PreviousRequestID != "p1" {
 		t.Fatalf("form = %+v", f)
 	}
@@ -58,12 +69,12 @@ func TestFormBodyMapsFields(t *testing.T) {
 		t.Fatalf("form = %+v", f)
 	}
 
-	var att createBody
+	var att contract.RequestPermohonanCreate
 	raw = `{"kind":"ATTENDANCE","work_date":"2027-02-01","attendance_kind":"FORGOT_CLOCK_IN","proposed_in":"2027-02-01T01:00:00.000Z","idempotency_key":"` + goodKey + `"}`
 	if err := decodeStrict(strings.NewReader(raw), &att); err != nil {
 		t.Fatal(err)
 	}
-	g := att.form("emp-1")
+	g := createForm(att, "emp-1")
 	if g.AttendanceKind != attendanceports.RequestForgotClockIn || g.ProposedIn == nil || g.ProposedOut != nil {
 		t.Fatalf("form = %+v", g)
 	}
@@ -106,7 +117,7 @@ var pngBytes = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
 func TestReadMultipartCreate(t *testing.T) {
 	req := multipartRequest(t, func(w *multipart.Writer) {
 		payloadPart(t, w, `{"kind":"TIME_OFF","idempotency_key":"`+goodKey+`"}`)
-		filePart(t, w, "../../surat.png", "image/png", pngBytes)
+		filePart(t, w, "surat.png", "image/png", pngBytes)
 	})
 	payload, files, err := readCreateMultipart(req)
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approvalinbox"
 )
@@ -66,13 +67,13 @@ func TestCheckGUID(t *testing.T) {
 
 // BR11, AB7: the on-behalf body maps the employee, the reason, and the parent; it refuses a field that the server owns.
 func TestCreateOnBehalfBodyForm(t *testing.T) {
-	var body createOnBehalfBody
+	var body contract.RequestPermohonanCreateOnBehalf
 	raw := `{"kind":"TIME_OFF","leave_type_id":"t1","start_date":"2027-02-01","employee_id":"` + goodKey + `",
 		"on_behalf_reason":"Karyawan sakit mendadak","idempotency_key":"` + goodKey + `","previous_request_id":"p1"}`
 	if err := decodeStrict(strings.NewReader(raw), &body); err != nil {
 		t.Fatal(err)
 	}
-	f := body.form()
+	f := onBehalfCreateForm(body)
 	if f.EmployeeID != goodKey || f.OnBehalfReason != "Karyawan sakit mendadak" || f.PreviousRequestID != "p1" || f.Kind != store.PermohonanKindTIMEOFF {
 		t.Fatalf("form = %+v", f)
 	}
@@ -80,19 +81,28 @@ func TestCreateOnBehalfBodyForm(t *testing.T) {
 		t.Fatal("the handler must not set OnBehalf: the service sets it (CreateOnBehalf)")
 	}
 	for _, field := range []string{`"status":"APPROVED"`, `"units":4`, `"created_on_behalf_by":"x"`} {
-		var other createOnBehalfBody
+		var other contract.RequestPermohonanCreateOnBehalf
 		wantApp(t, decodeStrict(strings.NewReader(`{"kind":"TIME_OFF",`+field+`}`), &other), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+	}
+
+	var preview contract.RequestPermohonanPreviewOnBehalf
+	raw = `{"kind":"DAY_CHANGE","work_date":"2027-02-01","employee_id":"` + goodKey + `"}`
+	if err := decodeStrict(strings.NewReader(raw), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if p := onBehalfPreviewForm(preview); p.EmployeeID != goodKey || p.Kind != store.PermohonanKindDAYCHANGE {
+		t.Fatalf("preview form = %+v", p)
 	}
 }
 
 func TestDecisionBodyRefusesUnknownField(t *testing.T) {
-	var body decisionBody
+	var body contract.RequestPermohonanDecision
 	raw := `{"decision":"APPROVE","step_order":2,"idempotency_key":"` + goodKey + `","note":"ok"}`
 	if err := decodeStrict(strings.NewReader(raw), &body); err != nil || body.StepOrder != 2 || body.Decision != "APPROVE" || body.Note == nil {
 		t.Fatalf("decode = %v, %+v", err, body)
 	}
 	for _, field := range []string{`"approver":"x"`, `"status":"APPROVED"`, `"employee_id":"x"`} {
-		var other decisionBody
+		var other contract.RequestPermohonanDecision
 		wantApp(t, decodeStrict(strings.NewReader(`{"decision":"APPROVE",`+field+`}`), &other), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
 	}
 }
@@ -166,7 +176,8 @@ func TestHRRoutesNameKeys(t *testing.T) {
 		`"GET "+basePath+"/lookups/employees", h.hrLookupEmployees, onBehalf`,
 	}
 	for _, route := range routes {
-		if !strings.Contains(src, "route("+route) {
+		// The argument must end at `,` or `)`: `read` must not match `readKeys` (tobp2-r1-r1-s1-F1).
+		if !regexp.MustCompile(regexp.QuoteMeta("route("+route) + `[,)]`).MatchString(src) {
 			t.Errorf("routes.go has no route(%s...)", route)
 		}
 	}

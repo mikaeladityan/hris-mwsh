@@ -14,14 +14,6 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
-// decisionBody is the body of `POST /requests/{id}/decisions` (RequestPermohonanDecision).
-type decisionBody struct {
-	IdempotencyKey string  `json:"idempotency_key"`
-	Decision       string  `json:"decision"`
-	StepOrder      int     `json:"step_order"`
-	Note           *string `json:"note"`
-}
-
 func (h handler) inboxList(w http.ResponseWriter, r *http.Request) error {
 	user, err := requestUser(r.Context())
 	if err != nil {
@@ -120,7 +112,7 @@ func (h handler) decide(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var body decisionBody
+	var body contract.RequestPermohonanDecision
 	if err := decodeStrict(r.Body, &body); err != nil {
 		return err
 	}

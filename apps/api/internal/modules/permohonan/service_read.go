@@ -258,7 +258,7 @@ func (s *service) OwnDetail(ctx context.Context, d dbtx, accountID, requestID st
 	if err != nil {
 		return contract.ResponsePermohonanRequest{}, err
 	}
-	return s.requestView(ctx, d, header, true)
+	return s.requestView(ctx, d, header, viewerRequester)
 }
 
 // AttachmentURL signs a 60 second URL of an attachment of an own request. A foreign request, a missing request, and an
@@ -288,10 +288,25 @@ func (s *service) signAttachment(ctx context.Context, q *store.Queries, requestI
 	return contract.ResponsePermohonanAttachmentUrl{Url: url, ExpiresAt: jsontime.Time(s.Now().Add(attachmentURLTTL))}, nil
 }
 
-// requestView builds the detail of a request. own is true for the own `/me/` read and for the answer of an own write:
-// only then the flags can_cancel and can_resubmit and the list cancellable_days are set (S10). can_decide stays false
+// viewer says who reads a request detail. A named type keeps the call site readable (G09).
+type viewer int
+
+const (
+	// viewerRequester is the own `/me/` read and the answer of an own write.
+	viewerRequester viewer = iota
+	// viewerOther is an approver or HR read.
+	viewerOther
+)
+
+// OwnEmployeeID is the employee of an account. An account with no employee gets 403.
+func (s *service) OwnEmployeeID(ctx context.Context, accountID string) (string, error) {
+	return ownEmployeeID(ctx, store.New(s.Pool), accountID)
+}
+
+// requestView builds the detail of a request. For viewerRequester (the own `/me/` read and the answer of an own write)
+// the flags can_cancel and can_resubmit and the list cancellable_days are set (S10). can_decide stays false
 // here: the requester never decides the own request (BR5).
-func (s *service) requestView(ctx context.Context, d dbtx, header store.PermohonanRequest, own bool) (contract.ResponsePermohonanRequest, error) {
+func (s *service) requestView(ctx context.Context, d dbtx, header store.PermohonanRequest, who viewer) (contract.ResponsePermohonanRequest, error) {
 	q := store.New(d)
 	card, err := q.GetEmployeeCard(ctx, header.EmployeeID)
 	if err != nil {
@@ -337,7 +352,7 @@ func (s *service) requestView(ctx context.Context, d dbtx, header store.Permohon
 	if err := s.fillDetail(ctx, d, q, header, today, &out); err != nil {
 		return contract.ResponsePermohonanRequest{}, err
 	}
-	if own {
+	if who == viewerRequester {
 		if err := s.fillOwnFlags(ctx, q, header, today, &out); err != nil {
 			return contract.ResponsePermohonanRequest{}, err
 		}

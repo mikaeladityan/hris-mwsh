@@ -32,7 +32,7 @@ func requestUser(ctx context.Context) (auth.User, error) {
 
 // ownEmployee is the employee of the token. An account with no employee gets 403 and reads nothing.
 func (h handler) ownEmployee(ctx context.Context, user auth.User) (string, error) {
-	return ownEmployeeID(ctx, store.New(h.svc.Pool), user.ID)
+	return h.svc.OwnEmployeeID(ctx, user.ID)
 }
 
 func (h handler) meFormOptions(w http.ResponseWriter, r *http.Request) error {
@@ -61,7 +61,7 @@ func (h handler) mePreview(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var body previewBody
+	var body contract.RequestPermohonanPreview
 	if err := decodeStrict(r.Body, &body); err != nil {
 		return err
 	}
@@ -69,7 +69,7 @@ func (h handler) mePreview(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out, err := h.svc.Preview(r.Context(), h.svc.Pool, body.form(employeeID))
+	out, err := h.svc.Preview(r.Context(), h.svc.Pool, previewForm(body, employeeID))
 	if err != nil {
 		return err
 	}
@@ -84,7 +84,7 @@ func (h handler) meCreate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var body createBody
+	var body contract.RequestPermohonanCreate
 	files, err := readCreateRequest(r, &body)
 	if err != nil {
 		return err
@@ -96,13 +96,13 @@ func (h handler) meCreate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	form := body.form(employeeID)
+	form := createForm(body, employeeID)
 	form.Attachments = files
 	created, err := h.svc.Create(r.Context(), createInput{Form: form, CreatorAccountID: user.ID, IdempotencyKey: strings.ToLower(body.IdempotencyKey)})
 	if err != nil {
 		return err
 	}
-	out, err := h.svc.requestView(r.Context(), h.svc.Pool, created.Request, true)
+	out, err := h.svc.requestView(r.Context(), h.svc.Pool, created.Request, viewerRequester)
 	if err != nil {
 		return err
 	}
@@ -154,7 +154,7 @@ func (h handler) meCancel(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var body cancelBody
+	var body contract.RequestPermohonanCancel
 	if err := decodeStrict(r.Body, &body); err != nil {
 		return err
 	}
@@ -165,7 +165,7 @@ func (h handler) meCancel(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out, err := h.svc.requestView(r.Context(), h.svc.Pool, done.Request, true)
+	out, err := h.svc.requestView(r.Context(), h.svc.Pool, done.Request, viewerRequester)
 	if err != nil {
 		return err
 	}
@@ -179,7 +179,7 @@ func (h handler) meCancellation(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var body cancellationBody
+	var body contract.RequestPermohonanCancellation
 	if err := decodeStrict(r.Body, &body); err != nil {
 		return err
 	}
@@ -197,7 +197,7 @@ func (h handler) meCancellation(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out, err := h.svc.requestView(r.Context(), h.svc.Pool, done.Request, true)
+	out, err := h.svc.requestView(r.Context(), h.svc.Pool, done.Request, viewerRequester)
 	if err != nil {
 		return err
 	}
