@@ -76,9 +76,11 @@ type fakeReads struct {
 	employee employeeFacts
 	zone     *time.Location
 	deadline int
-	claims   []liveClaim
-	open     map[openKey]bool
-	approved []time.Time
+	// expireDays is permohonan.expire_after_days (plan T49).
+	expireDays int
+	claims     []liveClaim
+	open       map[openKey]bool
+	approved   []time.Time
 }
 
 type openKey struct {
@@ -92,6 +94,9 @@ func (f fakeReads) WorkZone(context.Context, string, time.Time) (*time.Location,
 }
 func (f fakeReads) DeadlineDays(context.Context, string, time.Time) (int, error) {
 	return f.deadline, nil
+}
+func (f fakeReads) ExpireAfterDays(context.Context, string, time.Time) (int, error) {
+	return f.expireDays, nil
 }
 func (f fakeReads) LiveClaims(_ context.Context, _ string, from, to time.Time) ([]liveClaim, error) {
 	var out []liveClaim
@@ -148,7 +153,7 @@ func newEnv(t *testing.T) *env {
 	}}
 	reads := &fakeReads{
 		employee: employeeFacts{ID: "emp", CompanyID: "co", Active: true, Gender: "FEMALE"},
-		zone:     time.UTC, deadline: 7, open: map[openKey]bool{},
+		zone:     time.UTC, deadline: 7, expireDays: 7, open: map[openKey]bool{},
 	}
 	svc := &service{
 		Types: types, Work: fakeWork{kind: plannedwork.KindFixed}, Ledger: fakeLedger{},

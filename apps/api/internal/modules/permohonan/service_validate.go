@@ -68,6 +68,9 @@ type validationReads interface {
 	WorkZone(ctx context.Context, employeeID string, on time.Time) (*time.Location, error)
 	// DeadlineDays is the Settings number attendance.request.deadline_days for the employee on the date (BR10).
 	DeadlineDays(ctx context.Context, employeeID string, on time.Time) (int, error)
+	// ExpireAfterDays is the Settings number permohonan.expire_after_days: the review window after the submit date of a
+	// back-dated request (BR18). Only the expire job reads it (plan T49).
+	ExpireAfterDays(ctx context.Context, employeeID string, on time.Time) (int, error)
 	LiveClaims(ctx context.Context, employeeID string, from, to time.Time) ([]liveClaim, error)
 	OpenAttendance(ctx context.Context, employeeID string, workDate time.Time, kind attendanceports.RequestKind) (bool, error)
 	ApprovedDates(ctx context.Context, employeeID, leaveTypeID string, from, to time.Time) ([]time.Time, error)

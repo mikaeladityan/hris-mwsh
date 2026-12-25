@@ -86,6 +86,16 @@ func (r *sqlReads) DeadlineDays(ctx context.Context, employeeID string, on time.
 	return days, nil
 }
 
+// errExpireWindowNotWired means that no Settings key backs the review window yet. The catalog entry of
+// permohonan.expire_after_days belongs to the be-deltas track (plan T23), and the archtest settings-key-declared refuses a
+// settings.NewKey literal that no catalog declares. Plan task T66 declares the key here and reads it like DeadlineDays.
+// Until then a back-dated request fails the expire job closed: it stays PENDING, the run fails, and River retries (BR23).
+var errExpireWindowNotWired = errors.New("permohonan.expire_after_days is not wired to the Settings catalog yet")
+
+func (r *sqlReads) ExpireAfterDays(context.Context, string, time.Time) (int, error) {
+	return 0, errExpireWindowNotWired
+}
+
 func (r *sqlReads) LiveClaims(ctx context.Context, employeeID string, from, to time.Time) ([]liveClaim, error) {
 	rows, err := r.q.ListLiveClaimSlots(ctx, store.ListLiveClaimSlotsParams{EmployeeID: employeeID, FromDate: pgDate(from), ToDate: pgDate(to)})
 	if err != nil {

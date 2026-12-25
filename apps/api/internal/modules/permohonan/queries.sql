@@ -373,3 +373,65 @@ WHERE r.employee_id = ANY (@employee_ids::text[])
 -- name: ListEmployeeNames :many
 -- The names of the employees of the rows that other sources returned (one statement for the page).
 SELECT id, full_name FROM employees WHERE id = ANY (@ids::text[]);
+
+-- The reads and writes of the two River jobs (plan T49; flow.md → Jobs). The job lists candidates without a lock. Each
+-- item then takes the header lock of LockPendingRequestSkipLocked in its own transaction, as decide and cancel do (BR24).
+-- A row lock on a batch of steps or headers would invert the lock order of a decision (header, then step).
+
+-- name: ListExpirable :many
+-- BR18: the PENDING TIME_OFF and DAY_CHANGE requests whose first date is before "before_date", the latest local date on
+-- Earth. ATTENDANCE and CANCELLATION never match. The service decides each request with the zone of its work location
+-- and its own window. Keyset order by id: one run reads each page once.
+SELECT r.id, r.employee_id, r.submit_date, COALESCE(t.start_date, dc.work_date)::date AS first_date
+FROM permohonan_requests r
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+WHERE r.status = 'PENDING'
+  AND r.kind IN ('TIME_OFF', 'DAY_CHANGE')
+  AND COALESCE(t.start_date, dc.work_date) < @before_date::date
+  AND r.id > @after_id::text
+ORDER BY r.id
+LIMIT @row_limit;
+
+-- name: ListEscalatable :many
+-- BR21: the current WAITING step of a PENDING request whose due_at has passed and that has not escalated. Only the
+-- current step has a due_at, so a closed or a later step never matches. Keyset order by step id.
+SELECT s.id, s.request_id, s.step_order
+FROM permohonan_steps s
+JOIN permohonan_requests r ON r.id = s.request_id
+WHERE s.status = 'WAITING'
+  AND s.escalated_at IS NULL
+  AND s.due_at <= @now::timestamptz
+  AND r.status = 'PENDING'
+  AND r.current_step_order = s.step_order
+  AND s.id > @after_id::text
+ORDER BY s.id
+LIMIT @row_limit;
+
+-- name: LockPendingRequestSkipLocked :one
+-- The header lock of a job item. A header that a decision, a cancel, or another job run holds is skipped: the next run
+-- reads it again. No row also means that the request is no longer PENDING.
+SELECT * FROM permohonan_requests
+WHERE id = @id AND status = 'PENDING'
+FOR UPDATE SKIP LOCKED;
+
+-- name: MarkStepEscalated :one
+-- BR21: one conditional UPDATE sets escalated_at once. It matches only the WAITING current step that is due and has not
+-- escalated, so a second run and a retry get no row and send no notice (D12). The caller holds the header lock.
+UPDATE permohonan_steps s
+SET escalated_at = @now::timestamptz, updated_at = now()
+WHERE s.id = @id
+  AND s.status = 'WAITING'
+  AND s.escalated_at IS NULL
+  AND s.due_at <= @now::timestamptz
+  AND s.step_order = (SELECT r.current_step_order FROM permohonan_requests r WHERE r.id = s.request_id)
+RETURNING *;
+
+-- name: GetStepEscalationPermission :one
+-- The escalation key of a step in the pinned workflow version. The HR fallback step is not in the version: it takes
+-- the key of the last step, as it takes the limit of the last step (stepLimitHours).
+SELECT escalation_permission
+FROM workflow_steps
+WHERE version_id = @version_id AND step_order <= @step_order
+ORDER BY step_order DESC
+LIMIT 1;
