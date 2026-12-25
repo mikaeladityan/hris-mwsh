@@ -51,15 +51,14 @@ func (s *service) notifyFirstApprover(ctx context.Context, tx dbtx, header store
 			return fmt.Errorf("permohonan: read Atasan account: %w", err)
 		}
 		if row.AccountID.Valid {
-			// The notice names the requester, the kind, and the reference. An Atasan outside the company access list
-			// cannot read the request (404), so the notice stays unsent (BR20, tobp2-r1-r1-s28-F1).
-			covers, err := store.New(tx).AccountCoversCompany(ctx, store.AccountCoversCompanyParams{
-				AccountID: row.AccountID.String, AllKey: rbac.CompanyAccessAll, CompanyID: header.CompanyID,
-			})
+			// The notice names the requester, the kind, and the reference. The Atasan must hold permohonan:approve
+			// and cover the company, as the key holders do: another Atasan cannot read the request (404) or has no
+			// right to its detail, so the notice stays unsent (BR20, S05, tobp2-r1-r1-s28-F1, tobp2-r2-r2-s10-F1).
+			holders, err := approval.Holders(ctx, tx, rbac.PermohonanApprove, []string{header.CompanyID}, "")
 			if err != nil {
-				return fmt.Errorf("permohonan: read Atasan company access: %w", err)
+				return err
 			}
-			if covers {
+			if slices.Contains(holders, row.AccountID.String) {
 				recipients = []string{row.AccountID.String}
 			}
 		}

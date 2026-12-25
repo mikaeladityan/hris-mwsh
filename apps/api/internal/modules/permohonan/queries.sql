@@ -275,20 +275,6 @@ SELECT step_order, time_limit_hours FROM workflow_steps WHERE version_id = @vers
 -- The account and the name of an employee. account_id is null only for a CANCELLED employee.
 SELECT account_id, full_name FROM employees WHERE id = @id;
 
--- name: AccountCoversCompany :one
--- The same company rule as the key holders of the platform (`company:access:all`, a system position, or a row of
--- account_companies), for one active account. A notice to a named Atasan needs it (BR20, tobp2-r1-r1-s28-F1).
-SELECT EXISTS (
-    SELECT 1
-    FROM accounts a
-    JOIN roles r ON r.id = a.role_id
-    JOIN positions p ON p.id = r.position_id
-    WHERE a.id = @account_id::text
-      AND a.status = 'ACTIVE'
-      AND (p.is_system OR @all_key::text = ANY(r.permissions)
-           OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = @company_id::text))
-) AS covers;
-
 -- name: GetEmployeeIDByAccount :one
 -- The employee of an account, for the creator of a request. An account with no employee (an admin) has no row.
 SELECT id FROM employees WHERE account_id = @account_id;

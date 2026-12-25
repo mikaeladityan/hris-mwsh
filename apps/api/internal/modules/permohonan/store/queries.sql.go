@@ -11,34 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const accountCoversCompany = `-- name: AccountCoversCompany :one
-SELECT EXISTS (
-    SELECT 1
-    FROM accounts a
-    JOIN roles r ON r.id = a.role_id
-    JOIN positions p ON p.id = r.position_id
-    WHERE a.id = $1::text
-      AND a.status = 'ACTIVE'
-      AND (p.is_system OR $2::text = ANY(r.permissions)
-           OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = $3::text))
-) AS covers
-`
-
-type AccountCoversCompanyParams struct {
-	AccountID string
-	AllKey    string
-	CompanyID string
-}
-
-// The same company rule as the key holders of the platform (`company:access:all`, a system position, or a row of
-// account_companies), for one active account. A notice to a named Atasan needs it (BR20, tobp2-r1-r1-s28-F1).
-func (q *Queries) AccountCoversCompany(ctx context.Context, arg AccountCoversCompanyParams) (bool, error) {
-	row := q.db.QueryRow(ctx, accountCoversCompany, arg.AccountID, arg.AllKey, arg.CompanyID)
-	var covers bool
-	err := row.Scan(&covers)
-	return covers, err
-}
-
 const activateStep = `-- name: ActivateStep :one
 UPDATE permohonan_steps
 SET activated_at = $1::timestamptz,

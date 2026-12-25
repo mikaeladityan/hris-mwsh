@@ -31,15 +31,10 @@ const (
 	stepLimitHr = 72
 )
 
-// lockProbe asks a second connection for the employee lock of permohonan (7_312_003) of an employee. It reports true when
-// the lock was free.
-type lockProbe interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
-
-// holdLedger is a ledger whose Hold reads the available units and writes them back. When probe is set, Hold also asks a
-// second connection for the employee lock of the submit and counts each time it was free. A submit that does not hold
-// the lock around the hold shows up there, with no wait and no timing (AC16).
+// holdLedger is a ledger whose Hold reads the available units and writes them back. When probe is set, Hold also asks
+// pg_locks, on the connection of the submit, whether this backend holds the employee lock of permohonan (7_312_003) and
+// counts each time it did. A submit that does not hold the lock around the hold shows up there, with no wait and no
+// timing (AC16).
 type holdLedger struct {
 	timeoffports.UnwiredLedger
 	available atomic.Int64
@@ -47,23 +42,28 @@ type holdLedger struct {
 	mu        sync.Mutex
 	holds     []timeoffports.HoldInput
 	releases  []string
-	probe    lockProbe
-	lockFree  atomic.Int64 // Hold calls that found the employee lock free
+	probe     bool
+	lockHeld  atomic.Int64 // Hold calls that found the employee lock held by their own transaction
 	probed    atomic.Int64 // Hold calls that probed
 }
 
-func (l *holdLedger) Hold(ctx context.Context, _ timeoffports.DBTX, in timeoffports.HoldInput) ([]timeoffports.LedgerEntry, error) {
+func (l *holdLedger) Hold(ctx context.Context, tx timeoffports.DBTX, in timeoffports.HoldInput) ([]timeoffports.LedgerEntry, error) {
 	if l.err != nil {
 		return nil, l.err
 	}
-	if l.probe != nil {
-		var free bool
-		if err := l.probe.QueryRow(context.WithoutCancel(ctx), `SELECT pg_try_advisory_xact_lock(7312003::int, hashtext($1::text))`, in.EmployeeID).Scan(&free); err != nil {
+	if l.probe {
+		// The probe runs on the connection of the submit, so it needs no second connection from the pool and cannot
+		// wait on the other submit (tobp2-r2-r2-s10-F2). It asks pg_locks for a granted lock of this backend.
+		var held bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (
+				SELECT 1 FROM pg_locks
+				WHERE locktype = 'advisory' AND classid = 7312003::oid AND objid = hashtext($1::text)::oid AND objsubid = 2
+				  AND granted AND pid = pg_backend_pid())`, in.EmployeeID).Scan(&held); err != nil {
 			return nil, err
 		}
 		l.probed.Add(1)
-		if free {
-			l.lockFree.Add(1)
+		if held {
+			l.lockHeld.Add(1)
 		}
 	}
 	have := l.available.Load()
@@ -193,7 +193,8 @@ func newCreateEnv(t *testing.T) *createEnv {
 	base.reads.employee = employeeFacts{ID: f.emp1, CompanyID: f.company, Active: true, Gender: "FEMALE"}
 
 	// The HR holders and the Atasan (an employee with an account).
-	seedRoleOf(t, f.pool, "role-hr", []string{hrStepKey, "company:access:all"})
+	// acc-mgr is the Atasan of emp1 and holds the HR key too. The notice to an Atasan needs permohonan:approve (S05).
+	seedRoleOf(t, f.pool, "role-hr", []string{hrStepKey, "permohonan:approve", "company:access:all"})
 	dbtest.SeedAccount(t, f.pool, "acc-hr", "ACTIVE", "role-hr")
 	dbtest.SeedAccount(t, f.pool, "acc-mgr", "ACTIVE", "role-hr")
 	execSQL(t, f.pool, `INSERT INTO employees (id, employee_number, company_id, account_id, status, full_name, join_date, updated_at)
@@ -315,7 +316,7 @@ func TestCreateTimeOff_AC1(t *testing.T) {
 func TestCreateOverdrawParallel_AC16(t *testing.T) {
 	e := newCreateEnv(t)
 	e.ledger.available.Store(2)
-	e.ledger.probe = e.pool
+	e.ledger.probe = true
 	forms := []formInput{
 		e.fixedForm(timeOff(typeAnnual, day(2027, time.January, 18), time.Time{}, store.PermohonanDayPartFULL)),
 		e.fixedForm(timeOff(typeAnnual, day(2027, time.January, 19), time.Time{}, store.PermohonanDayPartFULL)),
@@ -349,8 +350,8 @@ func TestCreateOverdrawParallel_AC16(t *testing.T) {
 		t.Fatalf("available %d, want 0, never negative", e.ledger.available.Load())
 	}
 	// The employee lock was held every time a hold ran (tobp2-r1-r1-s27-F3). No pause makes the two calls overlap.
-	if e.ledger.probed.Load() != 2 || e.ledger.lockFree.Load() != 0 {
-		t.Fatalf("%d holds probed, %d found the employee lock free, want 2 and 0", e.ledger.probed.Load(), e.ledger.lockFree.Load())
+	if e.ledger.probed.Load() != 2 || e.ledger.lockHeld.Load() != 2 {
+		t.Fatalf("%d holds probed, %d held the employee lock in their own transaction, want 2 and 2", e.ledger.probed.Load(), e.ledger.lockHeld.Load())
 	}
 }
 
@@ -605,6 +606,25 @@ func TestCreateNotifiesAtasanOnlyWithCompanyAccess_BR20(t *testing.T) {
 	}
 	if ids := e.noticeAccounts(t); len(ids) != 1 || ids[0] != "acc-listed" {
 		t.Fatalf("notices to %v, want only acc-listed, the Atasan with a company row", ids)
+	}
+
+	// tobp2-r2-r2-s10-F1: an Atasan with company access and no permohonan:approve cannot read the detail, so the notice
+	// stays unsent and the step stays WAITING.
+	seedRoleOf(t, e.pool, "role-nokey", []string{"permohonan:read"})
+	dbtest.SeedAccount(t, e.pool, "acc-nokey", "ACTIVE", "role-nokey")
+	execSQL(t, e.pool, `INSERT INTO employees (id, employee_number, company_id, account_id, status, full_name, join_date, updated_at)
+		VALUES ('mgr-nokey', 'PMH202601011006', 'co1', 'acc-nokey', 'ACTIVE', 'Atasan Tanpa Izin', '2026-01-01', now())`)
+	execSQL(t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ('acc-nokey', $1)`, e.company)
+	e.atasan[e.emp1] = "mgr-nokey"
+	third, err := e.svc.Create(e.ctx, e.in("key-nokey", e.fixedForm(timeOff(typeAnnual, day(2027, time.February, 1), time.Time{}, store.PermohonanDayPartFULL))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := e.noticeAccounts(t); len(ids) != 1 || ids[0] != "acc-listed" {
+		t.Fatalf("notices to %v, want no new notice for the Atasan without permohonan:approve", ids)
+	}
+	if steps := e.steps(t, third.Request.ID); steps[0].Status != store.PermohonanStepStatusWAITING || steps[0].ResolvedApproverEmployeeID.String != "mgr-nokey" {
+		t.Fatalf("step 1 %+v, want WAITING for mgr-nokey", steps[0])
 	}
 }
 
