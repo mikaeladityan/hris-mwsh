@@ -77,8 +77,11 @@ func newJobEnv(t *testing.T) *jobEnv {
 	t.Cleanup(e.cleanupJobs)
 	e.hr = []string{e.sintaAcc, e.sinta2}
 	hrRole := e.prefix + "hrrole"
+	// A role is unique for a division and a position (roles_division_id_position_id_key), so the HR role has its own position.
+	hrPosition := e.prefix + "hrpos"
+	e.exec(`INSERT INTO positions (id, name, slug, updated_at) VALUES ($1::text, $1::text, $1::text, now())`, hrPosition)
 	e.exec(`INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at)
-		VALUES ($1, $1, $2, $3, ARRAY['overtime:verify', 'company:access:all'], now())`, hrRole, e.prefix+"div", e.position)
+		VALUES ($1::text, $1::text, $2, $3, ARRAY['overtime:verify', 'company:access:all'], now())`, hrRole, e.prefix+"div", hrPosition)
 	e.exec(`UPDATE accounts SET role_id = $1 WHERE id = ANY($2)`, hrRole, e.hr)
 	e.delayMinutes("120")
 	return e

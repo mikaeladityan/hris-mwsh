@@ -18,24 +18,24 @@ import (
 // TestOvertimeStore* prove the queries of queries.sql on the real migrated tables (plan T54, probe C6). Each test runs
 // in one rolled-back transaction (store_fixture_test.go). No test mocks the database (T04).
 
-// AC9, BR7: an order 19:30 to 21:00 over a live 18:00 to 20:00 order is refused by the exclusion constraint, and the
-// service answers it as 422 OVERLAP. An order 20:00 to 21:00 touches the first one and is accepted.
+// AC9, BR7: an order 19:30 to 21:00 over a live 18:00 to 20:00 order (Jakarta clock) is refused by the exclusion constraint,
+// and the service answers it as 422 OVERLAP. An order 20:00 to 21:00 touches the first one and is accepted.
 func TestOvertimeStoreOverlap_AC9(t *testing.T) {
 	e := newStoreEnv(t)
-	first := e.mustOrder(orderIn{start: "2027-03-02T18:00:00Z", end: "2027-03-02T20:00:00Z"})
+	first := e.mustOrder(orderIn{start: "2027-03-02T11:00:00Z", end: "2027-03-02T13:00:00Z"})
 	e.setStatus(first.ID, "ACTIVE")
 
-	_, err := e.insertOrder(orderIn{start: "2027-03-02T19:30:00Z", end: "2027-03-02T21:00:00Z"})
+	_, err := e.insertOrder(orderIn{start: "2027-03-02T12:30:00Z", end: "2027-03-02T14:00:00Z"})
 	mapped := mapOrderWriteError(err)
 
 	var app *httpx.AppError
 	if !errors.As(mapped, &app) || app.Status != http.StatusUnprocessableEntity || app.Code != CodeOverlap {
 		t.Fatalf("overlap error = %v, want 422 %s", mapped, CodeOverlap)
 	}
-	if _, err := e.insertOrder(orderIn{start: "2027-03-02T20:00:00Z", end: "2027-03-02T21:00:00Z"}); err != nil {
+	if _, err := e.insertOrder(orderIn{start: "2027-03-02T13:00:00Z", end: "2027-03-02T14:00:00Z"}); err != nil {
 		t.Fatalf("an order that touches the first one: %v", err)
 	}
-	if _, err := e.insertOrder(orderIn{employee: e.empB, start: "2027-03-02T19:30:00Z", end: "2027-03-02T21:00:00Z"}); err != nil {
+	if _, err := e.insertOrder(orderIn{employee: e.empB, start: "2027-03-02T12:30:00Z", end: "2027-03-02T14:00:00Z"}); err != nil {
 		t.Fatalf("the same window for another employee: %v", err)
 	}
 }
@@ -59,8 +59,8 @@ func TestOvertimeStoreCreateUniqueViolations(t *testing.T) {
 	first := e.mustOrder(orderIn{key: "k-1"})
 	base := store.InsertOrderParams{
 		Reference: first.Reference, EmployeeID: e.empB, CompanyID: e.companyA, CreatedByEmployeeID: e.lead,
-		CreatedByAccountID: e.acc1, WorkDate: day("2027-03-02"), WindowStart: ts("2027-03-02T18:00:00Z"),
-		WindowEnd: ts("2027-03-02T20:00:00Z"), DayType: "WORKDAY", Compensation: "PAY", Reason: "Pekerjaan mendesak akhir bulan",
+		CreatedByAccountID: e.acc1, WorkDate: day("2027-03-02"), WindowStart: ts("2027-03-02T11:00:00Z"),
+		WindowEnd: ts("2027-03-02T13:00:00Z"), DayType: "WORKDAY", Compensation: "PAY", Reason: "Pekerjaan mendesak akhir bulan",
 		CurrentStepOrder: 1, WorkflowVersionID: e.workflowVersion, IdempotencyKey: "k-other", RequestHash: "hash",
 		Now: ts("2027-01-01T00:00:00Z"),
 	}
@@ -92,14 +92,14 @@ func TestOvertimeStoreCreateUniqueViolations(t *testing.T) {
 func TestOvertimeStoreDayWeekMinutes(t *testing.T) {
 	e := newStoreEnv(t)
 	tuesday := e.mustOrder(orderIn{date: "2027-03-02"})                                                                             // 120
-	e.mustOrder(orderIn{date: "2027-03-03", start: "2027-03-03T18:00:00Z", end: "2027-03-03T19:00:00Z"})                            // 60
-	e.mustOrder(orderIn{date: "2027-03-04", start: "2027-03-04T21:00:00Z", end: "2027-03-04T22:00:00Z", dayType: "PUBLIC_HOLIDAY"}) // not counted
-	e.mustOrder(orderIn{date: "2027-03-09", start: "2027-03-09T18:00:00Z", end: "2027-03-09T19:00:00Z"})                            // next week
-	cancelled := e.mustOrder(orderIn{date: "2027-03-05", start: "2027-03-05T18:00:00Z", end: "2027-03-05T19:00:00Z"})               // cancelled below
+	e.mustOrder(orderIn{date: "2027-03-03", start: "2027-03-03T11:00:00Z", end: "2027-03-03T12:00:00Z"})                            // 60
+	e.mustOrder(orderIn{date: "2027-03-04", start: "2027-03-04T14:00:00Z", end: "2027-03-04T15:00:00Z", dayType: "PUBLIC_HOLIDAY"}) // not counted
+	e.mustOrder(orderIn{date: "2027-03-09", start: "2027-03-09T11:00:00Z", end: "2027-03-09T12:00:00Z"})                            // next week
+	cancelled := e.mustOrder(orderIn{date: "2027-03-05", start: "2027-03-05T11:00:00Z", end: "2027-03-05T12:00:00Z"})               // cancelled below
 	e.mustOrder(orderIn{employee: e.empB, date: "2027-03-02"})                                                                      // another employee
 	// tobo-r1-s33-F2: APPROVED and ACTIVE orders count too, not only PENDING ones (BR5, BR6).
-	approved := e.mustOrder(orderIn{date: "2027-03-02", start: "2027-03-02T21:00:00Z", end: "2027-03-02T21:30:00Z"}) // 30
-	active := e.mustOrder(orderIn{date: "2027-03-02", start: "2027-03-02T22:00:00Z", end: "2027-03-02T23:15:00Z"})   // 75
+	approved := e.mustOrder(orderIn{date: "2027-03-02", start: "2027-03-02T14:00:00Z", end: "2027-03-02T14:30:00Z"}) // 30
+	active := e.mustOrder(orderIn{date: "2027-03-02", start: "2027-03-02T15:00:00Z", end: "2027-03-02T16:15:00Z"})   // 75
 	e.setStatus(approved.ID, "APPROVED")
 	e.setStatus(active.ID, "ACTIVE")
 	if n, err := e.q.CancelOrder(e.ctx, store.CancelOrderParams{ID: cancelled.ID, ExpectedVersion: 1, Now: ts("2027-03-01T00:00:00Z")}); err != nil || n != 1 {
@@ -128,9 +128,9 @@ func TestOvertimeStoreDayWeekMinutes(t *testing.T) {
 // BR10: only ACTIVE orders of the employee on the date, ordered by start.
 func TestOvertimeStoreActiveOrderWindows(t *testing.T) {
 	e := newStoreEnv(t)
-	late := e.mustOrder(orderIn{date: "2027-03-06", start: "2027-03-06T13:00:00Z", end: "2027-03-06T15:00:00Z", dayType: "WEEKLY_REST"})
-	early := e.mustOrder(orderIn{date: "2027-03-06", start: "2027-03-06T08:00:00Z", end: "2027-03-06T12:00:00Z", dayType: "WEEKLY_REST"})
-	pending := e.mustOrder(orderIn{date: "2027-03-06", start: "2027-03-06T18:00:00Z", end: "2027-03-06T19:00:00Z", dayType: "WEEKLY_REST"})
+	late := e.mustOrder(orderIn{date: "2027-03-06", start: "2027-03-06T06:00:00Z", end: "2027-03-06T08:00:00Z", dayType: "WEEKLY_REST"})
+	early := e.mustOrder(orderIn{date: "2027-03-06", start: "2027-03-06T01:00:00Z", end: "2027-03-06T05:00:00Z", dayType: "WEEKLY_REST"})
+	pending := e.mustOrder(orderIn{date: "2027-03-06", start: "2027-03-06T11:00:00Z", end: "2027-03-06T12:00:00Z", dayType: "WEEKLY_REST"})
 	other := e.mustOrder(orderIn{employee: e.empB, date: "2027-03-06", dayType: "WEEKLY_REST"})
 	e.setStatus(late.ID, "ACTIVE")
 	e.setStatus(early.ID, "ACTIVE")
@@ -153,7 +153,7 @@ func TestOvertimeStoreActiveOrderWindows(t *testing.T) {
 // (tobo-r1-s20-F1).
 func TestOvertimeStoreListOwnOrdersDoneChip_AC6(t *testing.T) {
 	e := newStoreEnv(t)
-	pending := e.mustOrder(orderIn{}) // window 2027-03-02 18:00 to 20:00 UTC
+	pending := e.mustOrder(orderIn{}) // window 2027-03-02 18:00 to 20:00 Jakarta (11:00 to 13:00 UTC)
 	list := func(chip, now string) []string {
 		t.Helper()
 		rows, err := e.q.ListOwnOrders(e.ctx, store.ListOwnOrdersParams{EmployeeID: e.empA, Chip: chip, Now: ts(now), PageLimit: 50})
@@ -167,14 +167,14 @@ func TestOvertimeStoreListOwnOrdersDoneChip_AC6(t *testing.T) {
 		return out
 	}
 
-	before := "2027-03-02T17:59:59Z"
+	before := "2027-03-02T10:59:59Z"
 	if got := list("all", before); !slices.Equal(got, []string{pending.ID}) {
 		t.Fatalf("all before the start = %v, want the order", got)
 	}
 	if got := list("done", before); len(got) != 0 {
 		t.Fatalf("done before the start = %v, want none: a PENDING order with a future start shows only under all", got)
 	}
-	start := "2027-03-02T18:00:00Z"
+	start := "2027-03-02T11:00:00Z"
 	if got := list("all", start); !slices.Equal(got, []string{pending.ID}) {
 		t.Fatalf("all at the start = %v, want the order", got)
 	}
@@ -348,7 +348,7 @@ func TestOvertimeStoreListOrdersFiltersSortAndPaging(t *testing.T) {
 func TestOvertimeStoreOrderTransitionGuards(t *testing.T) {
 	e := newStoreEnv(t)
 	order := e.mustOrder(orderIn{})
-	before, after := ts("2027-03-01T00:00:00Z"), ts("2027-03-02T18:00:01Z")
+	before, after := ts("2027-03-01T00:00:00Z"), ts("2027-03-02T11:00:01Z")
 
 	if n, err := e.q.AcceptOrder(e.ctx, store.AcceptOrderParams{ID: order.ID, AccountID: e.acc2, ExpectedVersion: 1, Now: before}); err != nil || n != 0 {
 		t.Fatalf("accept a PENDING order = %d, %v; want 0 rows", n, err)
@@ -426,10 +426,10 @@ func TestOvertimeStoreDueExpiry(t *testing.T) {
 	due := e.mustOrder(orderIn{employee: e.empA, date: "2027-03-02"})
 	approved := e.mustOrder(orderIn{employee: e.empB, date: "2027-03-02"})
 	active := e.mustOrder(orderIn{employee: e.empC, date: "2027-03-02"})
-	future := e.mustOrder(orderIn{employee: e.empA, date: "2027-03-05", start: "2027-03-05T18:00:00Z", end: "2027-03-05T20:00:00Z"})
+	future := e.mustOrder(orderIn{employee: e.empA, date: "2027-03-05", start: "2027-03-05T11:00:00Z", end: "2027-03-05T13:00:00Z"})
 	e.setStatus(approved.ID, "APPROVED")
 	e.setStatus(active.ID, "ACTIVE")
-	now := ts("2027-03-02T18:00:01Z")
+	now := ts("2027-03-02T11:00:01Z")
 
 	rows, err := e.q.DueExpiry(e.ctx, store.DueExpiryParams{Now: now, BatchSize: 10})
 	if err != nil {
@@ -535,25 +535,25 @@ func TestOvertimeStoreDueEscalation(t *testing.T) {
 		t.Fatalf("a step before its due time was selected: %v, %v", early, err)
 	}
 	// tobo-r1-s19-F1: at the window start the approval queue hides the order and the expiry job closes it, so the escalation
-	// must not select the step (the order window starts 2027-03-02T18:00:00Z).
-	if started, err := e.q.DueEscalation(e.ctx, store.DueEscalationParams{Now: ts("2027-03-02T18:00:00Z"), BatchSize: 10}); err != nil || len(started) != 0 {
+	// must not select the step (the order window starts 2027-03-02T11:00:00Z).
+	if started, err := e.q.DueEscalation(e.ctx, store.DueEscalationParams{Now: ts("2027-03-02T11:00:00Z"), BatchSize: 10}); err != nil || len(started) != 0 {
 		t.Fatalf("a step of an order that started was selected at the window start: %v, %v", started, err)
 	}
-	if justBefore, err := e.q.DueEscalation(e.ctx, store.DueEscalationParams{Now: ts("2027-03-02T17:59:59Z"), BatchSize: 10}); err != nil || len(justBefore) != 1 {
+	if justBefore, err := e.q.DueEscalation(e.ctx, store.DueEscalationParams{Now: ts("2027-03-02T10:59:59Z"), BatchSize: 10}); err != nil || len(justBefore) != 1 {
 		t.Fatalf("DueEscalation one second before the window start = %v, %v; want the step", justBefore, err)
 	}
 	if n, err := e.q.MarkStepEscalated(e.ctx, store.MarkStepEscalatedParams{ID: late.ID, Now: now}); err != nil || n != 1 {
 		t.Fatalf("mark = %d, %v; want 1 row", n, err)
 	}
-	if n, _ := e.q.MarkStepEscalated(e.ctx, store.MarkStepEscalatedParams{ID: late.ID, Now: now}); n != 0 {
-		t.Fatalf("a second mark changed %d rows, want 0", n)
+	if n, err := e.q.MarkStepEscalated(e.ctx, store.MarkStepEscalatedParams{ID: late.ID, Now: now}); err != nil || n != 0 {
+		t.Fatalf("a second mark = %d rows, err %v; want 0 rows and no error", n, err)
 	}
 	if again, err := e.q.DueEscalation(e.ctx, store.DueEscalationParams{Now: now, BatchSize: 10}); err != nil || len(again) != 0 {
 		t.Fatalf("a marked step was selected again: %v, %v", again, err)
 	}
 }
 
-const intervals90 = `[{"in":"2027-03-02T18:00:00Z","out":"2027-03-02T19:30:00Z"}]`
+const intervals90 = `[{"in":"2027-03-02T11:00:00Z","out":"2027-03-02T12:30:00Z"}]`
 
 // BR8: DueRealization waits for the window end plus the delay, skips an order that has a realization, and the unique
 // order_id makes a second insert a no-op (flow.md section 10).
@@ -562,12 +562,12 @@ func TestOvertimeStoreRealization(t *testing.T) {
 	order := e.mustOrder(orderIn{})
 	pending := e.mustOrder(orderIn{employee: e.empB})
 	e.setStatus(order.ID, "ACTIVE")
-	due := store.DueRealizationParams{DelayMinutes: 120, BatchSize: 10, Now: ts("2027-03-02T21:59:00Z")}
+	due := store.DueRealizationParams{DelayMinutes: 120, BatchSize: 10, Now: ts("2027-03-02T14:59:00Z")}
 
 	if rows, err := e.q.DueRealization(e.ctx, due); err != nil || len(rows) != 0 {
 		t.Fatalf("before window end + delay: %d rows, err %v, want 0 (pending order %s is not ACTIVE)", len(rows), err, pending.ID)
 	}
-	due.Now = ts("2027-03-02T22:00:00Z")
+	due.Now = ts("2027-03-02T15:00:00Z")
 	rows, err := e.q.DueRealization(e.ctx, due)
 	if err != nil || len(rows) != 1 || rows[0].ID != order.ID {
 		t.Fatalf("DueRealization = %v, %v; want order %s", rows, err, order.ID)
@@ -597,7 +597,7 @@ func TestOvertimeStoreVerifications(t *testing.T) {
 	e := newStoreEnv(t)
 	order := e.mustOrder(orderIn{})
 	e.setStatus(order.ID, "ACTIVE")
-	r, err := e.q.InsertRealization(e.ctx, store.InsertRealizationParams{OrderID: order.ID, ProposedMinutes: 90, WorkedIntervals: []byte(intervals90), Now: ts("2027-03-02T22:00:00Z")})
+	r, err := e.q.InsertRealization(e.ctx, store.InsertRealizationParams{OrderID: order.ID, ProposedMinutes: 90, WorkedIntervals: []byte(intervals90), Now: ts("2027-03-02T15:00:00Z")})
 	if err != nil {
 		t.Fatalf("InsertRealization: %v", err)
 	}
@@ -722,8 +722,8 @@ type holidayFixture struct {
 func (e *storeEnv) holidayOrders() holidayFixture {
 	e.t.Helper()
 	f := holidayFixture{
-		order1: e.mustOrder(orderIn{date: "2027-03-06", start: "2027-03-06T08:00:00Z", end: "2027-03-06T12:00:00Z", dayType: "WEEKLY_REST", compensation: "COMP_LEAVE"}),
-		order2: e.mustOrder(orderIn{date: "2027-03-06", start: "2027-03-06T13:00:00Z", end: "2027-03-06T15:00:00Z", dayType: "WEEKLY_REST", compensation: "COMP_LEAVE"}),
+		order1: e.mustOrder(orderIn{date: "2027-03-06", start: "2027-03-06T01:00:00Z", end: "2027-03-06T05:00:00Z", dayType: "WEEKLY_REST", compensation: "COMP_LEAVE"}),
+		order2: e.mustOrder(orderIn{date: "2027-03-06", start: "2027-03-06T06:00:00Z", end: "2027-03-06T08:00:00Z", dayType: "WEEKLY_REST", compensation: "COMP_LEAVE"}),
 	}
 	e.setStatus(f.order1.ID, "ACTIVE")
 	e.setStatus(f.order2.ID, "ACTIVE")
@@ -748,11 +748,36 @@ func (e *storeEnv) ready(recordID string) bool {
 
 func (e *storeEnv) candidates() []store.OrderHolidayCandidatesRow {
 	e.t.Helper()
-	rows, err := e.q.OrderHolidayCandidates(e.ctx, 50)
+	rows, err := e.q.OrderHolidayCandidates(e.ctx, store.OrderHolidayCandidatesParams{
+		AfterDate: day("0001-01-01"), AfterEmployeeID: "", BatchSize: 50,
+	})
 	if err != nil {
 		e.t.Fatalf("OrderHolidayCandidates: %v", err)
 	}
 	return rows
+}
+
+// A page that starts after the cursor skips the groups before it (tobo-r2-r2-s10-F1): the job walks the pages with it.
+func TestOvertimeStoreHolidayCandidatesCursor(t *testing.T) {
+	e := newStoreEnv(t)
+	f := e.holidayOrders()
+	e.realize(f.order1.ID, 240)
+	all := e.candidates()
+	if len(all) == 0 {
+		t.Fatal("the fixture has no candidate")
+	}
+	last := all[len(all)-1]
+
+	rest, err := e.q.OrderHolidayCandidates(e.ctx, store.OrderHolidayCandidatesParams{
+		AfterDate: last.WorkDate, AfterEmployeeID: last.EmployeeID, BatchSize: 50,
+	})
+
+	if err != nil {
+		t.Fatalf("OrderHolidayCandidates after the cursor: %v", err)
+	}
+	if len(rest) != 0 {
+		t.Fatalf("groups after the last group = %d, want 0", len(rest))
+	}
 }
 
 // AC30, BR11, BR12: two COMP_LEAVE orders of one date. ready starts from the orders, so a second order with no

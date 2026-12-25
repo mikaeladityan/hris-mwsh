@@ -171,11 +171,16 @@ func TestOrderTwoOrdersSameDate_AC21(t *testing.T) {
 	if err != nil {
 		t.Fatalf("begin: %v", err)
 	}
-	defer func() { _ = holder.Rollback(ctx) }()
+	// The cleanup runs before the fixture cleanup, also after a t.Fatalf: it frees the lock first, then waits for the creates,
+	// so no goroutine still uses the database when the fixture rows go (tobo-r2-r2-s7-F1).
+	var wg sync.WaitGroup
+	t.Cleanup(func() {
+		_ = holder.Rollback(ctx)
+		wg.Wait()
+	})
 	if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock($1, hashtext($2::text))`, LockNamespaceEmployeeOrders, e.emp); err != nil {
 		t.Fatalf("take lock: %v", err)
 	}
-	var wg sync.WaitGroup
 	results := make([]error, 2)
 	for i, win := range [][2]string{{"18:00", "21:00"}, {"21:00", "00:00"}} {
 		wg.Add(1)

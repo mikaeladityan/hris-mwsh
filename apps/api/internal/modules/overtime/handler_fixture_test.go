@@ -212,7 +212,7 @@ func (e *routeEnv) realization(date, from, to string, minutes int32) store.Overt
 func (e *routeEnv) holidayRecord() string {
 	e.t.Helper()
 	return e.str(`INSERT INTO overtime_holiday_work (employee_id, work_date, source, reference_minutes, worked_minutes, proposed_units, updated_at)
-		VALUES ($1, '2027-03-07', 'ROSTER', 0, 480, 2, now()) RETURNING id`, e.emp)
+		VALUES ($1, '2027-03-07', 'ROSTER', 480, 480, 2, now()) RETURNING id`, e.emp)
 }
 
 // verificationCount counts the verification revisions of a realization.

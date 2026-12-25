@@ -29,6 +29,9 @@ func (e *lifeEnv) noticeLinks(account, title string) []string {
 		}
 		out = append(out, link)
 	}
+	if err := rows.Err(); err != nil {
+		e.t.Fatalf("read notice links: %v", err)
+	}
 	return out
 }
 

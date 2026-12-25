@@ -1,7 +1,9 @@
 package overtime
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
@@ -133,7 +135,7 @@ func TestOvertimeRoutes(t *testing.T) {
 	wantStatus(t, e.do("GET", "/me/orders", none, nil), http.StatusOK, "")
 
 	// 200 for the list, 404 for a missing detail.
-	creator := e.tokenOf(e.leadAcc, rbac.OvertimeOrderCreate)
+	creator := e.tokenOf(e.leadAcc, rbac.OvertimeOrderCreate, rbac.CompanyAccessAll)
 	rec := e.do("GET", "/orders", creator, nil)
 	wantStatus(t, rec, http.StatusOK, "")
 	var list contract.ResponseOvertimeOrderList
@@ -146,7 +148,7 @@ func TestOvertimeRoutes(t *testing.T) {
 
 	// GET /holiday-work returns proposal_revision and ready on every row (api.md, to4-s0-F8).
 	e.exec(`INSERT INTO overtime_holiday_work (employee_id, work_date, source, reference_minutes, worked_minutes, proposed_units, updated_at)
-		VALUES ($1, '2027-03-07', 'ROSTER', 0, 480, 2, now())`, e.emp)
+		VALUES ($1, '2027-03-07', 'ROSTER', 480, 480, 2, now())`, e.emp)
 	t.Cleanup(func() { e.exec(`DELETE FROM overtime_holiday_work WHERE employee_id = $1`, e.emp) })
 	rec = e.do("GET", "/holiday-work", e.tokenOf(e.leadAcc, rbac.OvertimeHolidayWorkValidate, rbac.CompanyAccessAll), nil)
 	wantStatus(t, rec, http.StatusOK, "")
@@ -241,20 +243,20 @@ func TestOvertimeTreeRead_AC19(t *testing.T) {
 	created := e.mustCreate(e.request("2027-03-09", "18:00", "20:00", ""))
 
 	var list contract.ResponseOvertimeOrderList
-	rec := e.do("GET", "/orders", e.tokenOf(e.bossAcc, rbac.OvertimeOrderCreate), nil)
+	rec := e.do("GET", "/orders", e.tokenOf(e.bossAcc, rbac.OvertimeOrderCreate, rbac.CompanyAccessAll), nil)
 	wantStatus(t, rec, http.StatusOK, "")
 	data(t, rec, &list)
 	if list.Total != 1 || list.Items[0].Id != created.Order.ID {
 		t.Fatalf("Dimas sees %+v, want the order of Reffy two levels down", list.Items)
 	}
 
-	rec = e.do("GET", "/orders", e.tokenOf(e.empAcc, rbac.OvertimeOrderCreate), nil)
+	rec = e.do("GET", "/orders", e.tokenOf(e.empAcc, rbac.OvertimeOrderCreate, rbac.CompanyAccessAll), nil)
 	wantStatus(t, rec, http.StatusOK, "")
 	data(t, rec, &list)
 	if list.Total != 0 || len(list.Items) != 0 {
 		t.Fatalf("Reffy sees %+v, want none", list.Items)
 	}
-	wantStatus(t, e.do("GET", "/orders/"+created.Order.ID, e.tokenOf(e.empAcc, rbac.OvertimeOrderCreate), nil), http.StatusNotFound, "")
+	wantStatus(t, e.do("GET", "/orders/"+created.Order.ID, e.tokenOf(e.empAcc, rbac.OvertimeOrderCreate, rbac.CompanyAccessAll), nil), http.StatusNotFound, "")
 }
 
 // AC28, BR15: the union of the rights. The read key reads the company, the approve key reads the orders with a step for
@@ -296,6 +298,21 @@ func TestOvertimeSplitAccess_AC28(t *testing.T) {
 	}
 }
 
+// withoutRequestID is the body of an error answer without its request id, which differs for every request.
+func withoutRequestID(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode the error body: %v\n%s", err, rec.Body.String())
+	}
+	delete(body, "requestId")
+	out, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
 // AB7: an order outside the company access list gives the same 404 as a missing order, and the list hides it.
 func TestOvertimeCrossScope404_AB7(t *testing.T) {
 	e := newRouteEnv(t)
@@ -307,7 +324,7 @@ func TestOvertimeCrossScope404_AB7(t *testing.T) {
 	hidden := e.do("GET", "/orders/"+created.Order.ID, token, nil)
 	wantStatus(t, missing, http.StatusNotFound, "")
 	wantStatus(t, hidden, http.StatusNotFound, "")
-	if missing.Body.String() != hidden.Body.String() {
+	if withoutRequestID(t, missing) != withoutRequestID(t, hidden) {
 		t.Fatalf("404 bodies differ:\n%s\n%s", missing.Body.String(), hidden.Body.String())
 	}
 	var list contract.ResponseOvertimeOrderList
@@ -322,7 +339,7 @@ func TestOvertimeCrossScope404_AB7(t *testing.T) {
 // S02: a mutation writes one activity line.
 func TestOvertimeActivityLog(t *testing.T) {
 	e := newRouteEnv(t)
-	creator := e.tokenOf(e.leadAcc, rbac.OvertimeOrderCreate)
+	creator := e.tokenOf(e.leadAcc, rbac.OvertimeOrderCreate, rbac.CompanyAccessAll)
 
 	rec := e.do("POST", "/orders", creator, e.createBody("2027-03-09", "18:00", "20:00"))
 	wantStatus(t, rec, http.StatusCreated, "")
@@ -342,7 +359,7 @@ func TestOvertimeActivityLog(t *testing.T) {
 func TestOvertimeCanCancelKeyRevoked(t *testing.T) {
 	e := newRouteEnv(t)
 	created := e.mustCreate(e.request("2027-03-09", "18:00", "20:00", ""))
-	holds := e.tokenOf(e.leadAcc, rbac.OvertimeOrderCreate)
+	holds := e.tokenOf(e.leadAcc, rbac.OvertimeOrderCreate, rbac.CompanyAccessAll)
 	revoked := e.tokenOf(e.leadAcc, rbac.OvertimeRead, rbac.CompanyAccessAll)
 
 	var detail contract.ResponseOvertimeOrder
@@ -426,7 +443,7 @@ func TestOvertimeOverlappingAccessCountsOnce_AC28(t *testing.T) {
 	missing := e.do("GET", "/orders/"+unknownID, token, nil)
 	hiddenDetail := e.do("GET", "/orders/"+hidden.ID, token, nil)
 	wantStatus(t, hiddenDetail, http.StatusNotFound, "")
-	if missing.Body.String() != hiddenDetail.Body.String() {
+	if withoutRequestID(t, missing) != withoutRequestID(t, hiddenDetail) {
 		t.Fatalf("404 bodies differ:\n%s\n%s", missing.Body.String(), hiddenDetail.Body.String())
 	}
 

@@ -104,27 +104,27 @@ func newOrderEnv(t *testing.T) *orderEnv {
 	e := &orderEnv{t: t, pool: pool, plan: &fakePlanner{calendarOff: map[string]bool{}}, note: &fakeNotifier{}, prefix: fmt.Sprintf("ot55x%d-", n)}
 	t.Cleanup(e.cleanup)
 
-	e.company = e.str(`INSERT INTO companies (code, legal_name, updated_at) VALUES ($1, $1, now()) RETURNING id`, fmt.Sprintf("OT5A%d", n))
-	e.company2 = e.str(`INSERT INTO companies (code, legal_name, updated_at) VALUES ($1, $1, now()) RETURNING id`, fmt.Sprintf("OT5B%d", n))
+	e.company = e.str(`INSERT INTO companies (code, legal_name, updated_at) VALUES ($1::text, $1::text, now()) RETURNING id`, fmt.Sprintf("OT5A%d", n))
+	e.company2 = e.str(`INSERT INTO companies (code, legal_name, updated_at) VALUES ($1::text, $1::text, now()) RETURNING id`, fmt.Sprintf("OT5B%d", n))
 	division, role := e.prefix+"div", e.prefix+"role"
 	e.position = e.prefix + "pos"
-	e.exec(`INSERT INTO divisions (id, name, slug, updated_at) VALUES ($1, $1, $1, now())`, division)
-	e.exec(`INSERT INTO positions (id, name, slug, updated_at) VALUES ($1, $1, $1, now())`, e.position)
-	e.exec(`INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at) VALUES ($1, $1, $2, $3, '{}', now())`, role, division, e.position)
+	e.exec(`INSERT INTO divisions (id, name, slug, updated_at) VALUES ($1::text, $1::text, $1::text, now())`, division)
+	e.exec(`INSERT INTO positions (id, name, slug, updated_at) VALUES ($1::text, $1::text, $1::text, now())`, e.position)
+	e.exec(`INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at) VALUES ($1::text, $1::text, $2, $3, '{}', now())`, role, division, e.position)
 	e.bossAcc, e.leadAcc = e.prefix+"accb", e.prefix+"accl"
 	e.leadEmail = e.leadAcc + "@example.test"
 	for _, id := range []string{e.bossAcc, e.leadAcc} {
-		e.exec(`INSERT INTO accounts (id, email, password, role_id, updated_at) VALUES ($1, $1 || '@example.test', 'x', $2, now())`, id, role)
+		e.exec(`INSERT INTO accounts (id, email, password, role_id, status, updated_at) VALUES ($1::text, $1::text || '@example.test', 'x', $2, 'ACTIVE', now())`, id, role)
 	}
 
 	e.exec(`INSERT INTO reference_list_kinds (kind) VALUES ('employee_type'), ('location_type') ON CONFLICT DO NOTHING`)
-	locationType := e.str(`INSERT INTO reference_list_items (kind, code, name, active, updated_at) VALUES ('location_type', $1, $1, true, now()) RETURNING id`, e.prefix+"lt")
-	employeeType := e.str(`INSERT INTO reference_list_items (kind, code, name, active, updated_at) VALUES ('employee_type', $1, $1, true, now()) RETURNING id`, e.prefix+"et")
+	locationType := e.str(`INSERT INTO reference_list_items (kind, code, name, active, updated_at) VALUES ('location_type', upper($1::text), $1::text, true, now()) RETURNING id`, e.prefix+"lt") // the code is upper case (code_format_check)
+	employeeType := e.str(`INSERT INTO reference_list_items (kind, code, name, active, updated_at) VALUES ('employee_type', upper($1::text), $1::text, true, now()) RETURNING id`, e.prefix+"et")
 	assignmentType := e.str(`SELECT id FROM reference_list_items WHERE kind = 'assignment_type' AND code = 'PRIMARY'`)
 	workArrangement := e.str(`SELECT id FROM reference_list_items WHERE kind = 'work_arrangement' AND code = 'FULL_WFO'`)
 	location := func(company, code string) string {
 		return e.str(`INSERT INTO locations (company_id, code, name, location_type_id, time_zone, updated_at)
-			VALUES ($1, $2, $2, $3, 'Asia/Jakarta', now()) RETURNING id`, company, code, locationType)
+			VALUES ($1, upper($2::text), $2::text, $3, 'Asia/Jakarta', now()) RETURNING id`, company, code, locationType)
 	}
 	locA := location(e.company, e.prefix+"la")
 
@@ -272,7 +272,7 @@ type wfStep struct {
 // workflow writes a version of a process for the company, effective from 2020.
 func (e *orderEnv) workflow(process string, steps []wfStep) {
 	e.t.Helper()
-	e.exec(`INSERT INTO workflow_processes (key, name, approver_permissions, allows_atasan, updated_at) VALUES ($1, $1, '{}', true, now())
+	e.exec(`INSERT INTO workflow_processes (key, name, approver_permissions, allows_atasan, updated_at) VALUES ($1::text, $1::text, '{}', true, now())
 		ON CONFLICT (key) DO NOTHING`, process)
 	version := e.str(`INSERT INTO workflow_versions (process_key, company_id, effective_from, updated_at) VALUES ($1, $2, '2020-01-01', now()) RETURNING id`, process, e.company)
 	for _, s := range steps {
@@ -318,7 +318,7 @@ func (e *orderEnv) cleanup() {
 		{`DELETE FROM roles WHERE id LIKE $1`, []any{like}},
 		{`DELETE FROM positions WHERE id LIKE $1`, []any{like}},
 		{`DELETE FROM divisions WHERE id LIKE $1`, []any{like}},
-		{`DELETE FROM reference_list_items WHERE code LIKE $1`, []any{like}},
+		{`DELETE FROM reference_list_items WHERE code LIKE upper($1::text)`, []any{like}},
 		{`DELETE FROM companies WHERE id = ANY($1)`, []any{companies}},
 	}
 	for _, s := range statements {

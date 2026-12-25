@@ -113,12 +113,18 @@ func (e *decideEnv) commands(id string) int {
 // not (tobo-r1-s23-F2, s36-F2).
 func waitForLockWait(t *testing.T, pool *pgxpool.Pool, pattern string) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
+	// One 10 second limit holds for the whole poll, also when the pool has no free connection (tobo-r2-r2-s8-F2).
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for ctx.Err() == nil {
 		var n int
-		if err := pool.QueryRow(context.Background(),
+		err := pool.QueryRow(ctx,
 			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE $1`,
-			pattern).Scan(&n); err != nil {
+			pattern).Scan(&n)
+		if ctx.Err() != nil {
+			break
+		}
+		if err != nil {
 			t.Fatalf("read pg_stat_activity: %v", err)
 		}
 		if n > 0 {

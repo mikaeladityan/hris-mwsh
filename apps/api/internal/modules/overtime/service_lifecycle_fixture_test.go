@@ -40,7 +40,7 @@ func newLifeEnv(t *testing.T) *lifeEnv {
 	e.empAcc, e.sintaAcc, e.sinta2 = e.prefix+"acce", e.prefix+"accs", e.prefix+"accs2"
 	e.accounts = []string{e.bossAcc, e.leadAcc, e.empAcc, e.sintaAcc, e.sinta2}
 	for _, id := range []string{e.empAcc, e.sintaAcc, e.sinta2} {
-		e.exec(`INSERT INTO accounts (id, email, password, role_id, updated_at) VALUES ($1, $1 || '@example.test', 'x', $2, now())`, id, role)
+		e.exec(`INSERT INTO accounts (id, email, password, role_id, status, updated_at) VALUES ($1::text, $1::text || '@example.test', 'x', $2, 'ACTIVE', now())`, id, role)
 	}
 	e.exec(`UPDATE employees SET account_id = $1 WHERE id = $2`, e.empAcc, e.emp)
 	// Registered after the order cleanup, so it runs first: the rows below hold foreign keys to the accounts (L081, L494).

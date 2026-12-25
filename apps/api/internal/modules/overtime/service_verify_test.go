@@ -40,6 +40,10 @@ func TestVerifyNegativeMinutes(t *testing.T) {
 	_, err := e.verify(e.sinta(), r, -1, reasonRestNotCounted, 0, newKey())
 
 	appError(t, err, http.StatusUnprocessableEntity, "")
+	// The reason is valid, so the issue must name the minutes, not the reason (tobo-r2-r2-s14-F1).
+	if got := validationFields(t, err); len(got) != 1 || got[0] != "verified_minutes" {
+		t.Fatalf("fields = %v, want [verified_minutes]", got)
+	}
 	if n := len(e.verifications(r.ID)); n != 0 {
 		t.Fatalf("verification rows = %d, want 0", n)
 	}

@@ -49,16 +49,16 @@ func newStoreEnv(t *testing.T) *storeEnv {
 	e := &storeEnv{t: t, ctx: ctx, tx: tx, q: store.New(tx)}
 	n := nextSeq()
 
-	e.companyA = e.str(`INSERT INTO companies (code, legal_name, updated_at) VALUES ($1, $1, now()) RETURNING id`, fmt.Sprintf("OSA%d", n))
-	e.companyB = e.str(`INSERT INTO companies (code, legal_name, updated_at) VALUES ($1, $1, now()) RETURNING id`, fmt.Sprintf("OSB%d", n))
+	e.companyA = e.str(`INSERT INTO companies (code, legal_name, updated_at) VALUES ($1::text, $1::text, now()) RETURNING id`, fmt.Sprintf("OSA%d", n))
+	e.companyB = e.str(`INSERT INTO companies (code, legal_name, updated_at) VALUES ($1::text, $1::text, now()) RETURNING id`, fmt.Sprintf("OSB%d", n))
 
 	division, position, role := fmt.Sprintf("osdiv%d", n), fmt.Sprintf("ospos%d", n), fmt.Sprintf("osrole%d", n)
-	e.exec(`INSERT INTO divisions (id, name, slug, updated_at) VALUES ($1, $1, $1, now())`, division)
-	e.exec(`INSERT INTO positions (id, name, slug, updated_at) VALUES ($1, $1, $1, now())`, position)
-	e.exec(`INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at) VALUES ($1, $1, $2, $3, '{}', now())`, role, division, position)
+	e.exec(`INSERT INTO divisions (id, name, slug, updated_at) VALUES ($1::text, $1::text, $1::text, now())`, division)
+	e.exec(`INSERT INTO positions (id, name, slug, updated_at) VALUES ($1::text, $1::text, $1::text, now())`, position)
+	e.exec(`INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at) VALUES ($1::text, $1::text, $2, $3, '{}', now())`, role, division, position)
 	e.acc1, e.acc2 = fmt.Sprintf("osacc%da", n), fmt.Sprintf("osacc%db", n)
 	for _, id := range []string{e.acc1, e.acc2} {
-		e.exec(`INSERT INTO accounts (id, email, password, role_id, updated_at) VALUES ($1, $1 || '@example.test', 'x', $2, now())`, id, role)
+		e.exec(`INSERT INTO accounts (id, email, password, role_id, status, updated_at) VALUES ($1::text, $1::text || '@example.test', 'x', $2, 'ACTIVE', now())`, id, role)
 	}
 
 	process := fmt.Sprintf("overtime.t54_probe_%d", n)
@@ -165,7 +165,8 @@ func txt(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
 
 // ---- row builders ----
 
-// orderIn describes one order. Zero fields take the default of a PENDING workday order of empA on 2027-03-02 (Tuesday), 18:00 to 20:00 UTC.
+// orderIn describes one order. Zero fields take the default of a PENDING workday order of empA on 2027-03-02 (Tuesday), 18:00 to 20:00 in Jakarta (11:00 to 13:00 UTC). A window is written in UTC, and its local date in the zone
+// of the work location is the work date, as the service derives it (BR1, tobo-r1-s37-F2).
 type orderIn struct {
 	employee, date, start, end, dayType, compensation, key string
 	creatorAccount                                         string
@@ -180,7 +181,7 @@ func (e *storeEnv) insertOrder(in orderIn) (store.OvertimeOrder, error) {
 		in.date = "2027-03-02"
 	}
 	if in.start == "" {
-		in.start, in.end = in.date+"T18:00:00Z", in.date+"T20:00:00Z"
+		in.start, in.end = in.date+"T11:00:00Z", in.date+"T13:00:00Z"
 	}
 	if in.dayType == "" {
 		in.dayType = "WORKDAY"
