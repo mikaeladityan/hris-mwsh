@@ -4767,6 +4767,354 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/permohonan/me/form-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own form options
+         * @description The types that the employee may use with their limits (`max_days_per_request`, `backdate_limit_work_days`, `allows_half_day`, `document_rule`), the attendance kinds, and whether `DAY_CHANGE` is allowed (a FIXED or FLEXIBLE employee). It reads `leave` through a port. Consumer: `/me/permohonan/baru`.
+         */
+        get: operations["permohonanMeFormOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/me/requests/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an own request
+         * @description Counts the days, runs the hold check, and tells the form whether a file is required (`attachment_required`) or accepted (`attachment_allowed`, to3-s2-F10). It writes nothing. A broken rule answers 422 with its code (`BACKDATE_LIMIT`, `OVERLAP`, `NO_WORK_DAY`, `TYPE_NOT_ALLOWED`, `PATTERN_NOT_ALLOWED`, `DATE_PAST`, `DUPLICATE_REQUEST`, `DEADLINE_PASSED`, `EMPLOYEE_INACTIVE`). Consumer: the balance hint.
+         */
+        post: operations["permohonanMePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/me/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List own requests
+         * @description Own requests only, with `status`, `page`, and `take`. Consumer: `/me/permohonan`.
+         */
+        get: operations["permohonanMeList"];
+        put?: never;
+        /**
+         * Create an own request
+         * @description Creates a `TIME_OFF`, `DAY_CHANGE`, or `ATTENDANCE` request for the employee of the token. The body is `multipart/form-data` (the part `payload` and up to 3 parts `files`) or plain JSON when there is no file. For `previous_request_id` the server first looks the parent up inside the own rows: a parent of another employee and an unknown id give the same 422 `RESUBMIT_INVALID`. Only for an own parent the chain is checked: a parent that already has a parent gives 422 `RESUBMIT_LIMIT`; an own parent that is not `REJECTED` or not of the same kind and type gives 422 `RESUBMIT_INVALID` (to3-s2-F8). A `TIME_OFF` that deducts `ANNUAL` or `COMPENSATORY` holds the balance (422 `INSUFFICIENT_BALANCE`). A file above 5 MiB gives 413 `FILE_TOO_LARGE`. The replay of the same key and hash returns the first result with 200. Consumer: the create form.
+         */
+        post: operations["permohonanMeCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/me/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an own request
+         * @description The own request with its steps. A request of another owner and a missing request give the same 404 body. Consumer: `/me/permohonan/$id`.
+         */
+        get: operations["permohonanMeGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/me/requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an own pending request
+         * @description Cancels an own `PENDING` request under the header lock and releases the hold (BR17, BR24). A request that is not `PENDING` gives 409 `CONFLICT`. The replay of the same key and target returns the stored result with 200; the same key with another body or target gives 409 `IDEMPOTENCY_CONFLICT`. Consumer: the cancel dialog.
+         */
+        post: operations["permohonanMeCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/me/requests/{id}/cancellations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a cancellation request
+         * @description Opens a `CANCELLATION` request for future days of an own `APPROVED` `TIME_OFF` or `DAY_CHANGE`. The body names the chosen claims. A chosen day that is already past at submit gives 422 `DAY_PASSED` (AC17). A chosen day that is already released gives 409 at submit. A day that was valid at submit and becomes released or past before the approval gives 409 at the approval and nothing changes (AC28). The answer is the new cancellation request. Consumer: the cancel sheet.
+         */
+        post: operations["permohonanMeCancellation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/me/requests/{id}/attachments/{aid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own attachment URL
+         * @description A short presigned URL (60 seconds) of an own attachment. An attachment of another owner gives 404. The own read writes no activity line (BR22). Consumer: the detail.
+         */
+        get: operations["permohonanMeAttachmentUrl"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The approval queue
+         * @description The worklist. `tab=waiting`: the steps that name the caller as the resolved approver or as a key holder of the current step, plus the items of the other sources of `platform/approvalinbox` (`kind = OVERTIME_ORDER`). `tab=team`: the requests of the whole subordinate tree; it needs `permohonan:approve` on the server and gives 403 `FORBIDDEN` with no row to another caller. The rows of `permohonan` show for a holder of `permohonan:approve` or `permohonan:hr-step:approve`; the overtime rows show for a holder of `overtime:order:approve` or `overtime:hr-step:approve`; each source cuts the rows by its own keys. The merged page is ordered by `submitted_at` descending, then source name, then id. For page `p` and take `n` each source returns its first `p × n` items and the queue returns the positions `(p−1)×n` to `p×n`. `page × take` must not exceed 1,000 (the merge window); a larger value gives 422 `PAGE_TOO_DEEP` before any source is called. Past the window, send `cursor` (the `next_cursor` of the last response) instead of `page`: each source then returns its first `take` items strictly after that position, so the queue reaches any depth (to4-s1-F6). `cursor` and `page` together give 422. A complete response may hold `next_cursor`. When a source that the caller may read fails, the response has `partial = true`, the failed sources, and no `next_cursor`, and the client repeats the same request (to5-s0-F3). `waiting_count` is null whenever `partial` is true; `team_count` is null for a caller without `permohonan:approve`. Consumer: `/permohonan/persetujuan`.
+         */
+        get: operations["permohonanInboxList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/inbox/overtime-orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overtime order item of the queue
+         * @description The detail of one overtime order item through the port `approvalinbox.Source.Get`. The scope rules are those of `GET /requests/{id}`. Consumer: `/permohonan/persetujuan/lembur/$id`.
+         */
+        get: operations["permohonanInboxOvertimeOrderGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/inbox/overtime-orders/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide an overtime order step
+         * @description Decides the current step of an overtime order through `approvalinbox.Source.Decide`. The body is that of `POST /requests/{id}/decisions`. The module `overtime` checks the step key (`overtime:order:approve` for an `ATASAN` step, `overtime:hr-step:approve` for an HR step). A caller who is not the approver, and an act-as token, get 403. A `step_order` that is not the current step gives 409 `STALE_STEP`. Consumer: the decision dialog.
+         */
+        post: operations["permohonanInboxOvertimeOrderDecide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the requests of the company access list
+         * @description The HR list inside the company access list. Sort keys have the tie-break `id` (D05). `from` must not be after `to`, and the range is at most 366 days. Consumer: `/permohonan`.
+         */
+        get: operations["permohonanList"];
+        put?: never;
+        /**
+         * Create a request for an employee
+         * @description HR creates a request for an employee with `employee_id` and `on_behalf_reason` (BR11). The body is multipart as `POST /me/requests`. An employee outside the company access list gives 404. HR cannot create a request for the own account (403). Consumer: `/permohonan/buat`.
+         */
+        post: operations["permohonanCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/requests/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a request for an employee
+         * @description The preview of HR for the employee in `employee_id`. The result is that of `POST /me/requests/preview`. It writes nothing. An employee outside the company access list gives 404. Consumer: `/permohonan/buat`.
+         */
+        post: operations["permohonanPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a request
+         * @description The detail with the steps, the per-kind change details, and the balance snapshot. It is readable inside the read scope: a holder of `permohonan:read`; a holder of `permohonan:approve` for a request of the subordinate tree or a request whose step names the caller; or a holder of `permohonan:hr-step:approve` for a request whose current HR step waits for the caller inside the company access list (to3-s2-F3, to3-s3-F1). An indirect report gives 200 read only. A request out of scope and a missing request give the same 404 body. Consumer: `/permohonan/persetujuan/$id` and `/permohonan/$id`.
+         */
+        get: operations["permohonanGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/requests/{id}/attachments/{aid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Attachment URL for a reader
+         * @description A presigned URL (60 seconds) for a reader inside the scope of `GET /requests/{id}`, including the HR-step holder of the active step. It writes one activity line for every URL issued to a reader who is not the owner (BR22).
+         */
+        get: operations["permohonanAttachmentUrl"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/requests/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide the current step
+         * @description Decides the current step with `APPROVE` or `REJECT`. The route checks access and looks up the stored command first: a replay (same key, target, and hash) returns the stored result with 200, also after the request is no longer `PENDING`. A new command takes the header lock of a `PENDING` request, then requires `step_order` to equal the current step (409 `STALE_STEP` otherwise, nothing changes). It re-checks the attachment rule (BR13) and runs the applier in the same transaction on the last approval. A key holder who decides a step that is not theirs, the requester, the creator on behalf, and an act-as token get 403. The key `permohonan:approve` decides an `ATASAN` step; `permohonan:hr-step:approve` decides an HR step; the service checks which one the step needs. A failed applier rolls the approval back (500 `INTERNAL_ERROR`, BR8). Consumer: the decision dialog.
+         */
+        post: operations["permohonanDecide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/form-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Form options for one employee
+         * @description The types, limits, and attendance kinds of the employee in `employee_id`. The data is that of `GET /me/form-options`. An employee outside the company access list gives 404. Consumer: `/permohonan/buat`.
+         */
+        get: operations["permohonanFormOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/permohonan/lookups/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Employee picker inside the scope
+         * @description `id`, `employee_number`, and `name` only, inside the company access list of the reader. It is not a global lookup. Consumer: `/permohonan/buat`.
+         */
+        get: operations["permohonanLookupEmployees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8641,6 +8989,385 @@ export interface components {
         ResponseAttendanceCorrectionReport: components["schemas"]["PagedMeta"] & {
             items: components["schemas"]["AttendanceCorrectionReportRow"][];
             query: components["schemas"]["QueryEcho"];
+        };
+        /**
+         * @description Which balance a leave type deducts (leave BR11). `NONE` makes no hold and reads no balance. The `leave` spec reuses this schema.
+         * @enum {string}
+         */
+        PermohonanTypeDeducts: "NONE" | "ANNUAL" | "COMPENSATORY";
+        /**
+         * @description When a leave type needs an attachment (leave BR11, permohonan BR13). The `leave` spec reuses this schema.
+         * @enum {string}
+         */
+        PermohonanDocumentRule: "NEVER" | "FROM_NTH_DAY" | "ALWAYS";
+        /** @description A leave type that the employee may use, with the limits of the employee in force today. The values come from the `leave` type and Settings (BR23); the client never decides a limit. */
+        PermohonanTypeOption: {
+            id: components["schemas"]["Guid"];
+            code: string;
+            name: string;
+            deducts: components["schemas"]["PermohonanTypeDeducts"];
+            paid: boolean;
+            document_rule: components["schemas"]["PermohonanDocumentRule"];
+            allows_half_day: boolean;
+            backdate_limit_work_days: number;
+            max_days_per_request: number;
+            /** @description The consecutive day from which an attachment is needed. Null unless `document_rule` is `FROM_NTH_DAY`. */
+            attachment_from_day: number | null;
+        };
+        ResponsePermohonanFormOptions: {
+            types: components["schemas"]["PermohonanTypeOption"][];
+            attendance_kinds: components["schemas"]["AttendanceRequestKind"][];
+            /** @description True for a FIXED or FLEXIBLE employee. A SHIFT employee changes the roster instead (BR19). */
+            day_change_allowed: boolean;
+        };
+        /** @enum {string} */
+        PermohonanKind: "TIME_OFF" | "DAY_CHANGE" | "ATTENDANCE" | "CANCELLATION";
+        /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        PermohonanDate: string;
+        /** @enum {string} */
+        PermohonanDayPart: "FULL" | "MORNING" | "AFTERNOON";
+        /**
+         * @description The database keeps them in a CHECK list of `permohonan_day_change.change_kind`.
+         * @enum {string}
+         */
+        PermohonanDayChangeKind: "DAY_OFF" | "CUSTOM_HOURS";
+        /** Format: date-time */
+        PermohonanInstant: string;
+        /** @description The free text of the form, 1 to 1,000 characters. An empty reason is a missing key. */
+        PermohonanReason: string;
+        /** @description The form of the employee, without a key and without files. It writes nothing. `TIME_OFF` needs `leave_type_id`, `start_date`, and optional `end_date` and `day_part`. `DAY_CHANGE` needs `work_date` and `change_kind` (with both times for `CUSTOM_HOURS`). `ATTENDANCE` needs `work_date`, `attendance_kind`, and the proposed times. `end_date` is a missing key for a one-day request. */
+        RequestPermohonanPreview: {
+            kind: components["schemas"]["PermohonanKind"];
+            leave_type_id?: components["schemas"]["Guid"];
+            start_date?: components["schemas"]["PermohonanDate"];
+            end_date?: components["schemas"]["PermohonanDate"];
+            day_part?: components["schemas"]["PermohonanDayPart"];
+            work_date?: components["schemas"]["PermohonanDate"];
+            change_kind?: components["schemas"]["PermohonanDayChangeKind"];
+            custom_start?: components["schemas"]["ScheduleTime"];
+            custom_end?: components["schemas"]["ScheduleTime"];
+            attendance_kind?: components["schemas"]["AttendanceRequestKind"];
+            proposed_in?: components["schemas"]["PermohonanInstant"];
+            proposed_out?: components["schemas"]["PermohonanInstant"];
+            reason?: components["schemas"]["PermohonanReason"];
+        };
+        /** @description The server count and checks of a form, with no write. `units` is the count of half days of a `TIME_OFF` request and 0 for another kind. `available_units` is null for a request that holds no balance (a type that deducts `NONE`, or another kind). `hold_ok` is false when the hold would exceed the available balance (BR16). A broken rule (backdate, overlap, no work day) answers 422 with its code, not a 200. */
+        ResponsePermohonanPreview: {
+            units: number;
+            available_units: number | null;
+            hold_ok: boolean;
+            /** @description The form must ask for a file and block the submit without one (BR13). */
+            attachment_required: boolean;
+            /** @description The type has a document rule, so an optional file is accepted before the threshold is met (to3-s2-F10). */
+            attachment_allowed: boolean;
+        };
+        /** @enum {string} */
+        PermohonanStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED";
+        /**
+         * @description `ATASAN`: the Atasan of the employee on the submit date, stored on the step. `KEY`: a holder of a permission key (the HR step uses `permohonan:hr-step:approve`). The key itself is not on the wire.
+         * @enum {string}
+         */
+        PermohonanApproverKind: "ATASAN" | "KEY";
+        /** @description The step that decides now. The list shows it in the column "Langkah Saat Ini". */
+        PermohonanCurrentStep: {
+            step_order: number;
+            approver_kind: components["schemas"]["PermohonanApproverKind"];
+            approver_name: string | null;
+        };
+        /** @description A row of an own list or of the HR list. `type_name`, `start_date`, `end_date`, and `units` are null for a kind that has no such field (a `TIME_OFF` has them; a `DAY_CHANGE`, an `ATTENDANCE`, and a `CANCELLATION` use `start_date` as the work date and have no `type_name` and no `units`). */
+        PermohonanRequestRow: {
+            id: components["schemas"]["Guid"];
+            reference: string;
+            kind: components["schemas"]["PermohonanKind"];
+            status: components["schemas"]["PermohonanStatus"];
+            employee_id: components["schemas"]["Guid"];
+            employee_name: string;
+            type_name: string | null;
+            start_date: components["schemas"]["PermohonanDate"] | null;
+            end_date: components["schemas"]["PermohonanDate"] | null;
+            units: number | null;
+            submitted_at: components["schemas"]["PermohonanInstant"];
+            current_step: components["schemas"]["PermohonanCurrentStep"] | null;
+        };
+        ResponsePermohonanRequestList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["PermohonanRequestRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description The create body of the employee, as plain JSON or as the part `payload` of the multipart form. The server reads the employee from the token. It never reads `status`, `units`, `approver`, or the attributes of a step (AB7). `previous_request_id` is a missing key for a first request; for a resubmit it names an own `REJECTED` request of the same kind, type, and sub-kind (BR9). */
+        RequestPermohonanCreate: {
+            idempotency_key: components["schemas"]["Guid"];
+            /**
+             * @description A kind that an employee may create. A `CANCELLATION` has its own route.
+             * @enum {string}
+             */
+            kind: "TIME_OFF" | "DAY_CHANGE" | "ATTENDANCE";
+            previous_request_id?: components["schemas"]["Guid"];
+            leave_type_id?: components["schemas"]["Guid"];
+            start_date?: components["schemas"]["PermohonanDate"];
+            end_date?: components["schemas"]["PermohonanDate"];
+            day_part?: components["schemas"]["PermohonanDayPart"];
+            work_date?: components["schemas"]["PermohonanDate"];
+            change_kind?: components["schemas"]["PermohonanDayChangeKind"];
+            custom_start?: components["schemas"]["ScheduleTime"];
+            custom_end?: components["schemas"]["ScheduleTime"];
+            attendance_kind?: components["schemas"]["AttendanceRequestKind"];
+            proposed_in?: components["schemas"]["PermohonanInstant"];
+            proposed_out?: components["schemas"]["PermohonanInstant"];
+            reason?: components["schemas"]["PermohonanReason"];
+        };
+        /** @description `multipart/form-data` of the employee create route: the part `payload` (JSON, `RequestPermohonanCreate`) and up to 3 parts `files`. The server checks the size (5 MiB), the MIME type (JPEG, PNG, PDF), and the magic bytes (skill `file-upload`). A request with no file may send plain JSON. */
+        RequestPermohonanCreateMultipart: {
+            payload: components["schemas"]["RequestPermohonanCreate"];
+            files?: string[];
+        };
+        /** @enum {string} */
+        PermohonanStepStatus: "WAITING" | "APPROVED" | "REJECTED" | "SKIPPED" | "EXPIRED" | "CANCELLED";
+        /** @description One step of the decision trail (BR22). `approver_name` is the stored Atasan of an `ATASAN` step, or the account that decided a `KEY` step; it is null for a `KEY` step that waits. `due_at` is set only for the current step. */
+        PermohonanStep: {
+            step_order: number;
+            approver_kind: components["schemas"]["PermohonanApproverKind"];
+            approver_name: string | null;
+            status: components["schemas"]["PermohonanStepStatus"];
+            decided_at: components["schemas"]["PermohonanInstant"] | null;
+            note: string | null;
+            due_at: components["schemas"]["PermohonanInstant"] | null;
+        };
+        PermohonanAttachment: {
+            id: components["schemas"]["Guid"];
+            name: string;
+            /** @enum {string} */
+            mime: "image/jpeg" | "image/png" | "application/pdf";
+            size_bytes: number;
+        };
+        /** @description The `TIME_OFF` details. `type_name` and `deducts` come from the type snapshot of the submit (BR12). */
+        PermohonanTimeOffDetail: {
+            leave_type_id: components["schemas"]["Guid"];
+            type_name: string;
+            deducts: components["schemas"]["PermohonanTypeDeducts"];
+            start_date: components["schemas"]["PermohonanDate"];
+            end_date: components["schemas"]["PermohonanDate"];
+            day_part: components["schemas"]["PermohonanDayPart"];
+            units: number;
+        };
+        PermohonanDayChangeDetail: {
+            work_date: components["schemas"]["PermohonanDate"];
+            change_kind: components["schemas"]["PermohonanDayChangeKind"];
+            custom_start: components["schemas"]["ScheduleTime"] | null;
+            custom_end: components["schemas"]["ScheduleTime"] | null;
+        };
+        PermohonanAttendanceDetail: {
+            work_date: components["schemas"]["PermohonanDate"];
+            occurrence_no: number;
+            attendance_kind: components["schemas"]["AttendanceRequestKind"];
+            proposed_in: components["schemas"]["PermohonanInstant"] | null;
+            proposed_out: components["schemas"]["PermohonanInstant"] | null;
+        };
+        /** @description A claim that a cancellation names. `active` is false when the claim is already released or past (the approval then answers 409, AC28). */
+        PermohonanCancellationClaim: {
+            work_date: components["schemas"]["PermohonanDate"];
+            day_part: components["schemas"]["PermohonanDayPart"];
+            active: boolean;
+        };
+        PermohonanCancellationDetail: {
+            target_request_id: components["schemas"]["Guid"];
+            target_reference: string;
+            days: components["schemas"]["PermohonanCancellationClaim"][];
+        };
+        /** @description The balance that the approver decides on, read from `leave`. Null on the request for a type that deducts nothing. */
+        PermohonanBalanceSnapshot: {
+            balance_units: number;
+            available_units: number;
+        };
+        /** @description One request with its steps. Exactly one of `time_off`, `day_change`, `attendance`, and `cancellation` is set, the one of `kind`; the others are null. `can_decide`, `can_cancel`, `can_resubmit`, and `cancellable_days` are computed by the server for the caller (S10): `can_decide` is true when the caller may decide the current step now (BR3, BR5, BR20); `can_cancel` is true for the requester of a `PENDING` request; `can_resubmit` is true for the requester of a `REJECTED` request that has no resubmit yet (BR9); `cancellable_days` lists the future active claims of an `APPROVED` `TIME_OFF` or `DAY_CHANGE` of the requester (BR17). Each flag is false and the list is empty on a read that is not the own `/me/` read or the approver read. */
+        ResponsePermohonanRequest: {
+            id: components["schemas"]["Guid"];
+            /** @description `PMH-` plus 8 hex digits. */
+            reference: string;
+            kind: components["schemas"]["PermohonanKind"];
+            status: components["schemas"]["PermohonanStatus"];
+            employee_id: components["schemas"]["Guid"];
+            employee_name: string;
+            employee_number: string;
+            submitted_at: components["schemas"]["PermohonanInstant"];
+            reason: string | null;
+            previous_request_id: string | null;
+            cancels_request_id: string | null;
+            on_behalf_reason: string | null;
+            created_on_behalf_by_name: string | null;
+            current_step_order: number | null;
+            decided_at: components["schemas"]["PermohonanInstant"] | null;
+            cancelled_at: components["schemas"]["PermohonanInstant"] | null;
+            expired_at: components["schemas"]["PermohonanInstant"] | null;
+            steps: components["schemas"]["PermohonanStep"][];
+            attachments: components["schemas"]["PermohonanAttachment"][];
+            time_off: components["schemas"]["PermohonanTimeOffDetail"] | null;
+            day_change: components["schemas"]["PermohonanDayChangeDetail"] | null;
+            attendance: components["schemas"]["PermohonanAttendanceDetail"] | null;
+            cancellation: components["schemas"]["PermohonanCancellationDetail"] | null;
+            balance: components["schemas"]["PermohonanBalanceSnapshot"] | null;
+            can_decide: boolean;
+            can_cancel: boolean;
+            can_resubmit: boolean;
+            cancellable_days: components["schemas"]["PermohonanCancellationClaim"][];
+        };
+        /** @description Cancel an own `PENDING` request. A replay of the same key and target returns the stored result with 200. */
+        RequestPermohonanCancel: {
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @description One claim that a cancellation names, as a work date and its slot. A date that holds a morning and an afternoon claim needs two entries. */
+        PermohonanCancellationDay: {
+            work_date: components["schemas"]["PermohonanDate"];
+            day_part: components["schemas"]["PermohonanDayPart"];
+        };
+        /** @description Open a cancellation request for future days of an own `APPROVED` `TIME_OFF` or `DAY_CHANGE`. A day already past at submit gives 422 `DAY_PASSED` (AC17). A day that is already released gives 409 at submit. The server stores the chosen claims at submit, so the approval releases exactly what the approver saw (BR17). */
+        RequestPermohonanCancellation: {
+            idempotency_key: components["schemas"]["Guid"];
+            days: components["schemas"]["PermohonanCancellationDay"][];
+            reason?: components["schemas"]["PermohonanReason"];
+        };
+        /** @description A presigned URL that lives 60 seconds. Another owner and a missing attachment give the same 404 (or the read scope rule on the reader route). */
+        ResponsePermohonanAttachmentUrl: {
+            /** Format: uri */
+            url: string;
+            expires_at: components["schemas"]["PermohonanInstant"];
+        };
+        /**
+         * @description `waiting`: the steps that wait for the caller, and the items of the other sources. `team`: the requests of the whole subordinate tree; it needs `permohonan:approve` on the server (403 `FORBIDDEN` otherwise, BR20).
+         * @enum {string}
+         */
+        PermohonanInboxTab: "waiting" | "team";
+        /** @description An opaque position in the queue order (`submitted_at`, source name, id of the last row). Send the `next_cursor` of the previous response, unchanged. `cursor` and `page` together give 422. */
+        PermohonanCursor: string;
+        /**
+         * @description The kind of a queue row. The first four are the kinds of a request. `OVERTIME_ORDER` is an item of the source `overtime` (`platform/approvalinbox`).
+         * @enum {string}
+         */
+        PermohonanInboxItemKind: "TIME_OFF" | "DAY_CHANGE" | "ATTENDANCE" | "CANCELLATION" | "OVERTIME_ORDER";
+        /**
+         * @description On the tab `team`, a direct or an indirect report of the caller.
+         * @enum {string}
+         */
+        PermohonanInboxLevel: "DIRECT" | "INDIRECT";
+        /** @description A row of the queue. `source` is the name of the source that owns the row (`permohonan` or `overtime`); it is the second key of the total order. `status` and `level` are set for a row of the tab `team` and null for an item of another source. `due_at` is the time limit of the current step. */
+        PermohonanInboxItem: {
+            source: string;
+            id: components["schemas"]["Guid"];
+            kind: components["schemas"]["PermohonanInboxItemKind"];
+            reference: string;
+            employee_id: components["schemas"]["Guid"];
+            employee_name: string;
+            type_name: string | null;
+            start_date: components["schemas"]["PermohonanDate"] | null;
+            end_date: components["schemas"]["PermohonanDate"] | null;
+            submitted_at: components["schemas"]["PermohonanInstant"];
+            due_at: components["schemas"]["PermohonanInstant"] | null;
+            status: components["schemas"]["PermohonanStatus"] | null;
+            level: components["schemas"]["PermohonanInboxLevel"] | null;
+        };
+        /** @description One page of the queue, ordered by `submitted_at` descending, then source name, then id (a total order). `waiting_count` is null whenever `partial` is true, whichever operation of any source failed, and never a sum of the sources that answered; with `partial` false it is always a number (to6-s0-F2, to7-s0-F1). `team_count` is null (the key stays) for a caller without `permohonan:approve` (to3-s2-F4). Both counts include only the sources that the caller may see, and both come from this one call. `next_cursor` is set only when `partial` is false and more rows follow; a partial response has none and `failed_sources` names the sources that failed. `total` is the sum of the source counts of the requested tab and is null when `partial` is true. `page` is null on a request with a `cursor`. */
+        ResponsePermohonanInbox: {
+            items: components["schemas"]["PermohonanInboxItem"][];
+            tab: components["schemas"]["PermohonanInboxTab"];
+            page: number | null;
+            take: number;
+            total: number | null;
+            waiting_count: number | null;
+            team_count: number | null;
+            partial: boolean;
+            failed_sources: string[];
+            next_cursor: components["schemas"]["PermohonanCursor"] | null;
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description The detail of one overtime order item, from `approvalinbox.Source.Get` of the module `overtime`. The enums are owned by `overtime`, so they are strings here. `can_decide` is true when the caller may decide the current step now. */
+        ResponsePermohonanInboxOvertimeOrder: {
+            id: components["schemas"]["Guid"];
+            reference: string;
+            employee_id: components["schemas"]["Guid"];
+            employee_name: string;
+            created_by_name: string;
+            status: string;
+            day_type: string;
+            compensation: string;
+            window_start: components["schemas"]["PermohonanInstant"];
+            window_end: components["schemas"]["PermohonanInstant"];
+            reason: string;
+            current_step_order: number | null;
+            steps: components["schemas"]["PermohonanStep"][];
+            can_decide: boolean;
+        };
+        /** @enum {string} */
+        PermohonanDecision: "APPROVE" | "REJECT";
+        /** @description The optional note of a decision, 1 to 500 characters. An empty note is a missing key; `""` gives 422. */
+        PermohonanNote: string;
+        /** @description Decide the current step. `step_order` is a precondition, the step that the approver saw: a difference from the current step gives 409 `STALE_STEP` and nothing changes. It never chooses the step or the approver (to3-s2-F7). The same body is used for an overtime order item, where `step_order` is the step of the order. */
+        RequestPermohonanDecision: {
+            idempotency_key: components["schemas"]["Guid"];
+            decision: components["schemas"]["PermohonanDecision"];
+            step_order: number;
+            note?: components["schemas"]["PermohonanNote"];
+        };
+        /**
+         * @description Sort keys of a list. The tie-break is `id` (D05).
+         * @enum {string}
+         */
+        PermohonanRequestSort: "submitted_at" | "start_date";
+        /** @enum {string} */
+        PermohonanSortOrder: "asc" | "desc";
+        /** @description The reason of HR for a request on behalf of an employee, 10 to 1,000 characters (BR11). */
+        PermohonanOnBehalfReason: string;
+        /** @description The create body of HR for an employee (BR11). The fields are those of `RequestPermohonanCreate` plus `employee_id` and `on_behalf_reason`. An employee outside the company access list gives 404. */
+        RequestPermohonanCreateOnBehalf: {
+            idempotency_key: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            on_behalf_reason: components["schemas"]["PermohonanOnBehalfReason"];
+            /** @enum {string} */
+            kind: "TIME_OFF" | "DAY_CHANGE" | "ATTENDANCE";
+            previous_request_id?: components["schemas"]["Guid"];
+            leave_type_id?: components["schemas"]["Guid"];
+            start_date?: components["schemas"]["PermohonanDate"];
+            end_date?: components["schemas"]["PermohonanDate"];
+            day_part?: components["schemas"]["PermohonanDayPart"];
+            work_date?: components["schemas"]["PermohonanDate"];
+            change_kind?: components["schemas"]["PermohonanDayChangeKind"];
+            custom_start?: components["schemas"]["ScheduleTime"];
+            custom_end?: components["schemas"]["ScheduleTime"];
+            attendance_kind?: components["schemas"]["AttendanceRequestKind"];
+            proposed_in?: components["schemas"]["PermohonanInstant"];
+            proposed_out?: components["schemas"]["PermohonanInstant"];
+            reason?: components["schemas"]["PermohonanReason"];
+        };
+        /** @description The multipart form of the HR create route. Same parts as `RequestPermohonanCreateMultipart`. */
+        RequestPermohonanCreateOnBehalfMultipart: {
+            payload: components["schemas"]["RequestPermohonanCreateOnBehalf"];
+            files?: string[];
+        };
+        /** @description The preview of HR for one employee (BR11). The fields are those of `RequestPermohonanPreview` plus `employee_id`. */
+        RequestPermohonanPreviewOnBehalf: {
+            employee_id: components["schemas"]["Guid"];
+            kind: components["schemas"]["PermohonanKind"];
+            leave_type_id?: components["schemas"]["Guid"];
+            start_date?: components["schemas"]["PermohonanDate"];
+            end_date?: components["schemas"]["PermohonanDate"];
+            day_part?: components["schemas"]["PermohonanDayPart"];
+            work_date?: components["schemas"]["PermohonanDate"];
+            change_kind?: components["schemas"]["PermohonanDayChangeKind"];
+            custom_start?: components["schemas"]["ScheduleTime"];
+            custom_end?: components["schemas"]["ScheduleTime"];
+            attendance_kind?: components["schemas"]["AttendanceRequestKind"];
+            proposed_in?: components["schemas"]["PermohonanInstant"];
+            proposed_out?: components["schemas"]["PermohonanInstant"];
+            reason?: components["schemas"]["PermohonanReason"];
+        };
+        /** @description `id`, `employee_number`, and `name` only, inside the company access list of the reader. */
+        ResponsePermohonanEmployeeLookup: {
+            items: {
+                id: components["schemas"]["Guid"];
+                employee_number: string;
+                name: string;
+            }[];
         };
         /** @description One change request that the job made. */
         EntryImportRequest: {
@@ -18862,6 +19589,701 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data: components["schemas"]["ResponseAttendanceCorrectionReport"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanMeFormOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The options. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanFormOptions"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanMePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPermohonanPreview"];
+            };
+        };
+        responses: {
+            /** @description The count and the checks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanMeList: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["PermohonanStatus"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequestList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanMeCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestPermohonanCreateMultipart"];
+                "application/json": components["schemas"]["RequestPermohonanCreate"];
+            };
+        };
+        responses: {
+            /** @description The replay of the same key; the first stored result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequest"];
+                    };
+                };
+            };
+            /** @description The stored request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanMeGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanMeCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPermohonanCancel"];
+            };
+        };
+        responses: {
+            /** @description The cancelled request. Also the replay of the same key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanMeCancellation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPermohonanCancellation"];
+            };
+        };
+        responses: {
+            /** @description The replay of the same key; the first stored result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequest"];
+                    };
+                };
+            };
+            /** @description The stored cancellation request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanMeAttachmentUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+                aid: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The URL. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanAttachmentUrl"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanInboxList: {
+        parameters: {
+            query?: {
+                tab?: components["schemas"]["PermohonanInboxTab"];
+                status?: components["schemas"]["PermohonanStatus"];
+                kind?: components["schemas"]["PermohonanKind"];
+                employee_id?: components["schemas"]["Guid"];
+                from?: components["schemas"]["PermohonanDate"];
+                to?: components["schemas"]["PermohonanDate"];
+                page?: number;
+                take?: number;
+                cursor?: components["schemas"]["PermohonanCursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the queue, complete or partial. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanInbox"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanInboxOvertimeOrderGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanInboxOvertimeOrder"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanInboxOvertimeOrderDecide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPermohonanDecision"];
+            };
+        };
+        responses: {
+            /** @description The order item after the decision. Also the replay of the same key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanInboxOvertimeOrder"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanList: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["PermohonanStatus"];
+                kind?: components["schemas"]["PermohonanKind"];
+                employee_id?: components["schemas"]["Guid"];
+                from?: components["schemas"]["PermohonanDate"];
+                to?: components["schemas"]["PermohonanDate"];
+                sortBy?: components["schemas"]["PermohonanRequestSort"];
+                sortOrder?: components["schemas"]["PermohonanSortOrder"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequestList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestPermohonanCreateOnBehalfMultipart"];
+                "application/json": components["schemas"]["RequestPermohonanCreateOnBehalf"];
+            };
+        };
+        responses: {
+            /** @description The replay of the same key; the first stored result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequest"];
+                    };
+                };
+            };
+            /** @description The stored request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPermohonanPreviewOnBehalf"];
+            };
+        };
+        responses: {
+            /** @description The count and the checks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanAttachmentUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+                aid: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The URL. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanAttachmentUrl"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanDecide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPermohonanDecision"];
+            };
+        };
+        responses: {
+            /** @description The request after the decision. Also the replay of the same key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanRequest"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanFormOptions: {
+        parameters: {
+            query: {
+                employee_id: components["schemas"]["Guid"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The options. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanFormOptions"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    permohonanLookupEmployees: {
+        parameters: {
+            query?: {
+                search?: string;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The employees. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePermohonanEmployeeLookup"];
                     };
                 };
             };

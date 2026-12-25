@@ -1,0 +1,764 @@
+# Paths of the Permohonan module (docs/modules/permohonan/api.md). Company access scope: ADR 0035.
+# The eight routes under `/me/` carry `x-permission: "-"`: each handler reads the employee from the token and never from
+# the request. The rule S01 names them one by one (plan task T14, N12). Every other route needs its key.
+# Every body refuses an unknown field with 422. A mutation takes an `idempotency_key` (S11). Every writing route carries
+# `x-guards: [forbid-act-as]` (AB13): an act-as token gets 403 `ACT_AS_BLOCKED` and nothing is written.
+# A decision checks in this order (to4-s1-F2): identity, key, and company access list; the stored command by
+# (account, scope, idempotency key), where a replay returns the stored result with 200 even after the request left
+# `PENDING`; and only for a new command the header lock, `step_order`, the step approver, and BR5.
+# Error codes (module codes inside `ErrorBody.code`): CONFLICT, IDEMPOTENCY_CONFLICT, STALE_STEP, FILE_TOO_LARGE,
+# VALIDATION_ERROR, INSUFFICIENT_BALANCE, BACKDATE_LIMIT, ATTACHMENT_REQUIRED, ATTACHMENT_INVALID, OVERLAP,
+# RESUBMIT_INVALID, RESUBMIT_LIMIT, NO_WORK_DAY, TYPE_NOT_ALLOWED, PATTERN_NOT_ALLOWED, DATE_PAST, DUPLICATE_REQUEST,
+# DEADLINE_PASSED, DAY_PASSED, PAGE_TOO_DEEP, EMPLOYEE_INACTIVE, ACT_AS_BLOCKED, RATE_LIMITED.
+# The web server calls these paths with the BFF credential. The browser never calls them (ADR 0033).
+
+/api/app/permohonan/me/form-options:
+  get:
+    operationId: permohonanMeFormOptions
+    tags: [permohonan]
+    summary: Own form options
+    description: >-
+      The types that the employee may use with their limits (`max_days_per_request`, `backdate_limit_work_days`,
+      `allows_half_day`, `document_rule`), the attendance kinds, and whether `DAY_CHANGE` is allowed (a FIXED or
+      FLEXIBLE employee). It reads `leave` through a port. Consumer: `/me/permohonan/baru`.
+    x-permission: "-"
+    responses:
+      "200":
+        description: The options.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanFormOptions" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/me/requests/preview:
+  post:
+    operationId: permohonanMePreview
+    tags: [permohonan]
+    summary: Preview an own request
+    description: >-
+      Counts the days, runs the hold check, and tells the form whether a file is required (`attachment_required`) or
+      accepted (`attachment_allowed`, to3-s2-F10). It writes nothing. A broken rule answers 422 with its code
+      (`BACKDATE_LIMIT`, `OVERLAP`, `NO_WORK_DAY`, `TYPE_NOT_ALLOWED`, `PATTERN_NOT_ALLOWED`, `DATE_PAST`,
+      `DUPLICATE_REQUEST`, `DEADLINE_PASSED`, `EMPLOYEE_INACTIVE`). Consumer: the balance hint.
+    x-permission: "-"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/permohonan.yaml#/RequestPermohonanPreview" }
+    responses:
+      "200":
+        description: The count and the checks.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanPreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/me/requests:
+  post:
+    operationId: permohonanMeCreate
+    x-guards: [forbid-act-as]
+    tags: [permohonan]
+    summary: Create an own request
+    description: >-
+      Creates a `TIME_OFF`, `DAY_CHANGE`, or `ATTENDANCE` request for the employee of the token. The body is
+      `multipart/form-data` (the part `payload` and up to 3 parts `files`) or plain JSON when there is no file. For
+      `previous_request_id` the server first looks the parent up inside the own rows: a parent of another employee and
+      an unknown id give the same 422 `RESUBMIT_INVALID`. Only for an own parent the chain is checked: a parent that
+      already has a parent gives 422 `RESUBMIT_LIMIT`; an own parent that is not `REJECTED` or not of the same kind
+      and type gives 422 `RESUBMIT_INVALID` (to3-s2-F8). A `TIME_OFF` that deducts `ANNUAL` or `COMPENSATORY` holds the
+      balance (422 `INSUFFICIENT_BALANCE`). A file above 5 MiB gives 413 `FILE_TOO_LARGE`. The replay of the same key and
+      hash returns the first result with 200. Consumer: the create form.
+    x-permission: "-"
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/permohonan.yaml#/RequestPermohonanCreateMultipart" }
+          encoding:
+            payload:
+              contentType: application/json
+        application/json:
+          schema: { $ref: "../components/permohonan.yaml#/RequestPermohonanCreate" }
+    responses:
+      "201":
+        description: The stored request.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequest" }
+      "200":
+        description: The replay of the same key; the first stored result.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequest" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  get:
+    operationId: permohonanMeList
+    tags: [permohonan]
+    summary: List own requests
+    description: >-
+      Own requests only, with `status`, `page`, and `take`. Consumer: `/me/permohonan`.
+    x-permission: "-"
+    parameters:
+      - { name: status, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanStatus" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: The requests.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequestList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/me/requests/{id}:
+  get:
+    operationId: permohonanMeGet
+    tags: [permohonan]
+    summary: Get an own request
+    description: >-
+      The own request with its steps. A request of another owner and a missing request give the same 404 body.
+      Consumer: `/me/permohonan/$id`.
+    x-permission: "-"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The request.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequest" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/me/requests/{id}/cancel:
+  post:
+    operationId: permohonanMeCancel
+    x-guards: [forbid-act-as]
+    tags: [permohonan]
+    summary: Cancel an own pending request
+    description: >-
+      Cancels an own `PENDING` request under the header lock and releases the hold (BR17, BR24). A request that is not
+      `PENDING` gives 409 `CONFLICT`. The replay of the same key and target returns the stored result with 200; the same
+      key with another body or target gives 409 `IDEMPOTENCY_CONFLICT`. Consumer: the cancel dialog.
+    x-permission: "-"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/permohonan.yaml#/RequestPermohonanCancel" }
+    responses:
+      "200":
+        description: The cancelled request. Also the replay of the same key.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequest" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/me/requests/{id}/cancellations:
+  post:
+    operationId: permohonanMeCancellation
+    x-guards: [forbid-act-as]
+    tags: [permohonan]
+    summary: Open a cancellation request
+    description: >-
+      Opens a `CANCELLATION` request for future days of an own `APPROVED` `TIME_OFF` or `DAY_CHANGE`. The body names the
+      chosen claims. A chosen day that is already past at submit gives 422 `DAY_PASSED` (AC17). A chosen day that is
+      already released gives 409 at submit. A day that was valid at submit and becomes released or past before the
+      approval gives 409 at the approval and nothing changes (AC28). The answer is the new cancellation request.
+      Consumer: the cancel sheet.
+    x-permission: "-"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/permohonan.yaml#/RequestPermohonanCancellation" }
+    responses:
+      "201":
+        description: The stored cancellation request.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequest" }
+      "200":
+        description: The replay of the same key; the first stored result.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequest" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/me/requests/{id}/attachments/{aid}:
+  get:
+    operationId: permohonanMeAttachmentUrl
+    tags: [permohonan]
+    summary: Own attachment URL
+    description: >-
+      A short presigned URL (60 seconds) of an own attachment. An attachment of another owner gives 404. The own read
+      writes no activity line (BR22). Consumer: the detail.
+    x-permission: "-"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - { name: aid, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The URL.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanAttachmentUrl" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/inbox:
+  get:
+    operationId: permohonanInboxList
+    tags: [permohonan]
+    summary: The approval queue
+    description: >-
+      The worklist. `tab=waiting`: the steps that name the caller as the resolved approver or as a key holder of the
+      current step, plus the items of the other sources of `platform/approvalinbox` (`kind = OVERTIME_ORDER`).
+      `tab=team`: the requests of the whole subordinate tree; it needs `permohonan:approve` on the server and gives 403
+      `FORBIDDEN` with no row to another caller. The rows of `permohonan` show for a holder of `permohonan:approve` or
+      `permohonan:hr-step:approve`; the overtime rows show for a holder of `overtime:order:approve` or
+      `overtime:hr-step:approve`; each source cuts the rows by its own keys. The merged page is ordered by
+      `submitted_at` descending, then source name, then id. For page `p` and take `n` each source returns its first
+      `p × n` items and the queue returns the positions `(p−1)×n` to `p×n`. `page × take` must not exceed 1,000 (the
+      merge window); a larger value gives 422 `PAGE_TOO_DEEP` before any source is called. Past the window, send
+      `cursor` (the `next_cursor` of the last response) instead of `page`: each source then returns its first `take`
+      items strictly after that position, so the queue reaches any depth (to4-s1-F6). `cursor` and `page` together
+      give 422. A complete response may hold `next_cursor`. When a source that the caller may read fails, the response
+      has `partial = true`, the failed sources, and no `next_cursor`, and the client repeats the same request
+      (to5-s0-F3). `waiting_count` is null whenever `partial` is true; `team_count` is null for a caller without
+      `permohonan:approve`. Consumer: `/permohonan/persetujuan`.
+    x-permission: [permohonan:approve, permohonan:hr-step:approve, overtime:order:approve, overtime:hr-step:approve]
+    parameters:
+      - { name: tab, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanInboxTab", default: waiting } }
+      - { name: status, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanStatus" } }
+      - { name: kind, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanKind" } }
+      - { name: employee_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: from, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanDate" } }
+      - { name: to, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanDate" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      - { name: cursor, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanCursor" } }
+    responses:
+      "200":
+        description: One page of the queue, complete or partial.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanInbox" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/inbox/overtime-orders/{id}:
+  get:
+    operationId: permohonanInboxOvertimeOrderGet
+    tags: [permohonan]
+    summary: Overtime order item of the queue
+    description: >-
+      The detail of one overtime order item through the port `approvalinbox.Source.Get`. The scope rules are those of
+      `GET /requests/{id}`. Consumer: `/permohonan/persetujuan/lembur/$id`.
+    x-permission: [overtime:order:approve, overtime:hr-step:approve]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The order item.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanInboxOvertimeOrder" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/inbox/overtime-orders/{id}/decisions:
+  post:
+    operationId: permohonanInboxOvertimeOrderDecide
+    x-guards: [forbid-act-as]
+    tags: [permohonan]
+    summary: Decide an overtime order step
+    description: >-
+      Decides the current step of an overtime order through `approvalinbox.Source.Decide`. The body is that of
+      `POST /requests/{id}/decisions`. The module `overtime` checks the step key (`overtime:order:approve` for an
+      `ATASAN` step, `overtime:hr-step:approve` for an HR step). A caller who is not the approver, and an act-as token,
+      get 403. A `step_order` that is not the current step gives 409 `STALE_STEP`. Consumer: the decision dialog.
+    x-permission: [overtime:order:approve, overtime:hr-step:approve]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/permohonan.yaml#/RequestPermohonanDecision" }
+    responses:
+      "200":
+        description: The order item after the decision. Also the replay of the same key.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanInboxOvertimeOrder" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/requests:
+  get:
+    operationId: permohonanList
+    tags: [permohonan]
+    summary: List the requests of the company access list
+    description: >-
+      The HR list inside the company access list. Sort keys have the tie-break `id` (D05). `from` must not be after `to`,
+      and the range is at most 366 days. Consumer: `/permohonan`.
+    x-permission: "permohonan:read"
+    parameters:
+      - { name: status, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanStatus" } }
+      - { name: kind, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanKind" } }
+      - { name: employee_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: from, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanDate" } }
+      - { name: to, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanDate" } }
+      - { name: sortBy, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanRequestSort", default: submitted_at } }
+      - { name: sortOrder, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanSortOrder", default: desc } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: The requests.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequestList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: permohonanCreate
+    x-guards: [forbid-act-as]
+    tags: [permohonan]
+    summary: Create a request for an employee
+    description: >-
+      HR creates a request for an employee with `employee_id` and `on_behalf_reason` (BR11). The body is multipart as
+      `POST /me/requests`. An employee outside the company access list gives 404. HR cannot create a request for the own
+      account (403). Consumer: `/permohonan/buat`.
+    x-permission: "permohonan:create:onbehalf"
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/permohonan.yaml#/RequestPermohonanCreateOnBehalfMultipart" }
+          encoding:
+            payload:
+              contentType: application/json
+        application/json:
+          schema: { $ref: "../components/permohonan.yaml#/RequestPermohonanCreateOnBehalf" }
+    responses:
+      "201":
+        description: The stored request.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequest" }
+      "200":
+        description: The replay of the same key; the first stored result.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequest" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/requests/preview:
+  post:
+    operationId: permohonanPreview
+    tags: [permohonan]
+    summary: Preview a request for an employee
+    description: >-
+      The preview of HR for the employee in `employee_id`. The result is that of `POST /me/requests/preview`. It writes
+      nothing. An employee outside the company access list gives 404. Consumer: `/permohonan/buat`.
+    x-permission: "permohonan:create:onbehalf"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/permohonan.yaml#/RequestPermohonanPreviewOnBehalf" }
+    responses:
+      "200":
+        description: The count and the checks.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanPreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/requests/{id}:
+  get:
+    operationId: permohonanGet
+    tags: [permohonan]
+    summary: Get a request
+    description: >-
+      The detail with the steps, the per-kind change details, and the balance snapshot. It is readable inside the read
+      scope: a holder of `permohonan:read`; a holder of `permohonan:approve` for a request of the subordinate tree or a
+      request whose step names the caller; or a holder of `permohonan:hr-step:approve` for a request whose current HR
+      step waits for the caller inside the company access list (to3-s2-F3, to3-s3-F1). An indirect report gives 200 read
+      only. A request out of scope and a missing request give the same 404 body. Consumer: `/permohonan/persetujuan/$id`
+      and `/permohonan/$id`.
+    x-permission: [permohonan:read, permohonan:approve, permohonan:hr-step:approve]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The request.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequest" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/requests/{id}/attachments/{aid}:
+  get:
+    operationId: permohonanAttachmentUrl
+    tags: [permohonan]
+    summary: Attachment URL for a reader
+    description: >-
+      A presigned URL (60 seconds) for a reader inside the scope of `GET /requests/{id}`, including the HR-step holder of
+      the active step. It writes one activity line for every URL issued to a reader who is not the owner (BR22).
+    x-permission: [permohonan:read, permohonan:approve, permohonan:hr-step:approve]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - { name: aid, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The URL.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanAttachmentUrl" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/requests/{id}/decisions:
+  post:
+    operationId: permohonanDecide
+    x-guards: [forbid-act-as]
+    tags: [permohonan]
+    summary: Decide the current step
+    description: >-
+      Decides the current step with `APPROVE` or `REJECT`. The route checks access and looks up the stored command first:
+      a replay (same key, target, and hash) returns the stored result with 200, also after the request is no longer
+      `PENDING`. A new command takes the header lock of a `PENDING` request, then requires `step_order` to equal the
+      current step (409 `STALE_STEP` otherwise, nothing changes). It re-checks the attachment rule (BR13) and runs the
+      applier in the same transaction on the last approval. A key holder who decides a step that is not theirs, the
+      requester, the creator on behalf, and an act-as token get 403. The key `permohonan:approve` decides an `ATASAN`
+      step; `permohonan:hr-step:approve` decides an HR step; the service checks which one the step needs. A failed
+      applier rolls the approval back (500 `INTERNAL_ERROR`, BR8). Consumer: the decision dialog.
+    x-permission: [permohonan:approve, permohonan:hr-step:approve]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/permohonan.yaml#/RequestPermohonanDecision" }
+    responses:
+      "200":
+        description: The request after the decision. Also the replay of the same key.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanRequest" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/form-options:
+  get:
+    operationId: permohonanFormOptions
+    tags: [permohonan]
+    summary: Form options for one employee
+    description: >-
+      The types, limits, and attendance kinds of the employee in `employee_id`. The data is that of `GET /me/form-options`.
+      An employee outside the company access list gives 404. Consumer: `/permohonan/buat`.
+    x-permission: "permohonan:create:onbehalf"
+    parameters:
+      - { name: employee_id, in: query, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The options.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanFormOptions" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/permohonan/lookups/employees:
+  get:
+    operationId: permohonanLookupEmployees
+    tags: [permohonan]
+    summary: Employee picker inside the scope
+    description: >-
+      `id`, `employee_number`, and `name` only, inside the company access list of the reader. It is not a global lookup.
+      Consumer: `/permohonan/buat`.
+    x-permission: "permohonan:create:onbehalf"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+    responses:
+      "200":
+        description: The employees.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/permohonan.yaml#/ResponsePermohonanEmployeeLookup" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }

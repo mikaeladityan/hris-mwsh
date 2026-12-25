@@ -54,6 +54,8 @@ tags:
     description: Work patterns, pattern assignments, store rosters, and the planned-work answer.
   - name: attendance
     description: Clock In and Clock Out with evidence, breaks, records, anomalies, corrections, geofences, and the data pull.
+  - name: permohonan
+    description: Time off, day change, and attendance requests, their approval queue, and the cancellation of an approved request.
 security:
   - bearerAuth: []
 paths:
@@ -523,6 +525,40 @@ paths:
     $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1export~1print"
   "/api/app/attendance/reports/corrections":
     $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1reports~1corrections"
+  "/api/app/permohonan/me/form-options":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1form-options"
+  "/api/app/permohonan/me/requests/preview":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests~1preview"
+  "/api/app/permohonan/me/requests":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests"
+  "/api/app/permohonan/me/requests/{id}":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests~1{id}"
+  "/api/app/permohonan/me/requests/{id}/cancel":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests~1{id}~1cancel"
+  "/api/app/permohonan/me/requests/{id}/cancellations":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests~1{id}~1cancellations"
+  "/api/app/permohonan/me/requests/{id}/attachments/{aid}":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests~1{id}~1attachments~1{aid}"
+  "/api/app/permohonan/inbox":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1inbox"
+  "/api/app/permohonan/inbox/overtime-orders/{id}":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1inbox~1overtime-orders~1{id}"
+  "/api/app/permohonan/inbox/overtime-orders/{id}/decisions":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1inbox~1overtime-orders~1{id}~1decisions"
+  "/api/app/permohonan/requests":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1requests"
+  "/api/app/permohonan/requests/preview":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1requests~1preview"
+  "/api/app/permohonan/requests/{id}":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1requests~1{id}"
+  "/api/app/permohonan/requests/{id}/attachments/{aid}":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1requests~1{id}~1attachments~1{aid}"
+  "/api/app/permohonan/requests/{id}/decisions":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1requests~1{id}~1decisions"
+  "/api/app/permohonan/form-options":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1form-options"
+  "/api/app/permohonan/lookups/employees":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1lookups~1employees"
 components:
   schemas:
     ImportIssueSeverity:
