@@ -4822,7 +4822,7 @@ export interface paths {
         put?: never;
         /**
          * Create an own request
-         * @description Creates a `TIME_OFF`, `DAY_CHANGE`, or `ATTENDANCE` request for the employee of the token. The body is `multipart/form-data` (the part `payload` and up to 3 parts `files`) or plain JSON when there is no file. For `previous_request_id` the server first looks the parent up inside the own rows: a parent of another employee and an unknown id give the same 422 `RESUBMIT_INVALID`. Only for an own parent the chain is checked: a parent that already has a parent gives 422 `RESUBMIT_LIMIT`; an own parent that is not `REJECTED` or not of the same kind and type gives 422 `RESUBMIT_INVALID` (to3-s2-F8). A `TIME_OFF` that deducts `ANNUAL` or `COMPENSATORY` holds the balance (422 `INSUFFICIENT_BALANCE`). A file above 5 MiB gives 413 `FILE_TOO_LARGE`. The replay of the same key and hash returns the first result with 200. Consumer: the create form.
+         * @description Creates a `TIME_OFF`, `DAY_CHANGE`, or `ATTENDANCE` request for the employee of the token. The body is `multipart/form-data` (the part `payload` and up to 3 parts `files`) or plain JSON when there is no file. For `previous_request_id` the server first looks the parent up inside the own rows: a parent of another employee and an unknown id give the same 422 `RESUBMIT_INVALID`. Only for an own parent the chain is checked: a parent that already has a parent gives 422 `RESUBMIT_LIMIT`; an own parent that is not `REJECTED` or not of the same kind, type, and sub-kind gives 422 `RESUBMIT_INVALID` (to3-s2-F8, BR9). A `TIME_OFF` that deducts `ANNUAL` or `COMPENSATORY` holds the balance (422 `INSUFFICIENT_BALANCE`). A file above 5 MiB gives 413 `FILE_TOO_LARGE`. The replay of the same key and hash returns the first result with 200. Consumer: the create form.
          */
         post: operations["permohonanMeCreate"];
         delete?: never;
@@ -4920,7 +4920,7 @@ export interface paths {
         };
         /**
          * The approval queue
-         * @description The worklist. `tab=waiting`: the steps that name the caller as the resolved approver or as a key holder of the current step, plus the items of the other sources of `platform/approvalinbox` (`kind = OVERTIME_ORDER`). `tab=team`: the requests of the whole subordinate tree; it needs `permohonan:approve` on the server and gives 403 `FORBIDDEN` with no row to another caller. The rows of `permohonan` show for a holder of `permohonan:approve` or `permohonan:hr-step:approve`; the overtime rows show for a holder of `overtime:order:approve` or `overtime:hr-step:approve`; each source cuts the rows by its own keys. The merged page is ordered by `submitted_at` descending, then source name, then id. For page `p` and take `n` each source returns its first `p × n` items and the queue returns the positions `(p−1)×n` to `p×n`. `page × take` must not exceed 1,000 (the merge window); a larger value gives 422 `PAGE_TOO_DEEP` before any source is called. Past the window, send `cursor` (the `next_cursor` of the last response) instead of `page`: each source then returns its first `take` items strictly after that position, so the queue reaches any depth (to4-s1-F6). `cursor` and `page` together give 422. A complete response may hold `next_cursor`. When a source that the caller may read fails, the response has `partial = true`, the failed sources, and no `next_cursor`, and the client repeats the same request (to5-s0-F3). `waiting_count` is null whenever `partial` is true; `team_count` is null for a caller without `permohonan:approve`. Consumer: `/permohonan/persetujuan`.
+         * @description The worklist. `tab=waiting`: the steps that name the caller as the resolved approver or as a key holder of the current step, plus the items of the other sources of `platform/approvalinbox` (`kind = OVERTIME_ORDER`). `tab=team`: the requests of the whole subordinate tree; it needs `permohonan:approve` on the server and gives 403 `FORBIDDEN` with no row to another caller. The rows of `permohonan` show for a holder of `permohonan:approve` or `permohonan:hr-step:approve`; the overtime rows show for a holder of `overtime:order:approve` or `overtime:hr-step:approve`; each source cuts the rows by its own keys. The merged page is ordered by `submitted_at` descending, then source name, then id. For page `p` and take `n` each source returns its first `p × n` items and the queue returns the positions `(p−1)×n` to `p×n`. `page × take` must not exceed 1,000 (the merge window); a larger value gives 422 `PAGE_TOO_DEEP` before any source is called. Past the window, send `cursor` (the `next_cursor` of the last response) instead of `page`: each source then returns its first `take` items strictly after that position, so the queue reaches any depth (to4-s1-F6). `cursor` and `page` together give 422. `from` after `to`, or a range of more than 366 days, gives 422. A complete response holds `next_cursor` whenever a row remains after the page, so the client reaches every row; the last page has none. When a source that the caller may read fails, the response has `partial = true`, the failed sources, and no `next_cursor`, and the client repeats the same request (to5-s0-F3). `waiting_count` is null whenever `partial` is true; `team_count` is null for a caller without `permohonan:approve`. Consumer: `/permohonan/persetujuan`.
          */
         get: operations["permohonanInboxList"];
         put?: never;
@@ -5538,7 +5538,7 @@ export interface paths {
         put?: never;
         /**
          * Create an order
-         * @description Create an order for a direct report of the caller on the date of the window start. It starts the workflow and notifies the approver. An employee who is not a direct report gives 403 `NOT_DIRECT_REPORT`; an act-as token gives 403 `ACT_AS_BLOCKED`. The rule refusals are 422 (`WORK_DATE_MISMATCH`, `PAST_DATE`, `NOT_ELIGIBLE`, `INSIDE_SCHEDULE`, `OVERTIME_DAILY_LIMIT`, `OVERTIME_WEEKLY_LIMIT`, `OVERLAP`). A race on the same window gives 409. The same key and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. An employee outside the scope and a missing employee give the same 404 body. Consumer: the create panel.
+         * @description Create an order for a direct report of the caller on the date of the window start. It starts the workflow and notifies the approver. An employee who is not a direct report gives 403 `NOT_DIRECT_REPORT`; an act-as token gives 403 `ACT_AS_BLOCKED`. The rule refusals are 422 (`WORK_DATE_MISMATCH`, `PAST_DATE`, `NOT_ELIGIBLE`, `INSIDE_SCHEDULE`, `OVERTIME_DAILY_LIMIT`, `OVERTIME_WEEKLY_LIMIT`, `OVERLAP`). Two requests that race on the same window also give 422 `OVERLAP`: the exclusion constraint maps to the same code (BR7). The same key and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. An employee outside the scope and a missing employee give the same 404 body. Consumer: the create panel.
          */
         post: operations["overtimeOrderCreate"];
         delete?: never;
@@ -5558,7 +5558,7 @@ export interface paths {
         put?: never;
         /**
          * Preview an order
-         * @description Derive the work date, the day type, and the minutes of a window, check the schedule overlap, the eligibility, the daily and weekly sums, and the overlap with other orders, and return the day and week totals. It writes nothing and uses the same range check as the create call. The refusals are the same 422 codes as the create call. Consumer: the create panel.
+         * @description Derive the work date, the day type, and the minutes of a window, check the schedule overlap, the eligibility, the daily and weekly sums, and the overlap with other orders, and return the day and week totals. It writes nothing and uses the same range check as the create call. The refusals are the same 422 codes as the create call, except `WORK_DATE_MISMATCH`: the preview derives the work date and takes none from the client. Consumer: the create panel.
          */
         post: operations["overtimeOrderPreview"];
         delete?: never;
@@ -5822,7 +5822,7 @@ export interface components {
             closed: number;
         };
         /** @enum {string} */
-        LeaveAdjustmentIssueCode: "REQUIRED_MISSING" | "EMPLOYEE_NOT_FOUND" | "EMPLOYEE_INACTIVE" | "DUPLICATE_EMPLOYEE" | "DAYS_INVALID" | "DAYS_NOT_HALF_STEP" | "DAYS_ZERO" | "SELF_ADJUST" | "WOULD_GO_NEGATIVE";
+        LeaveAdjustmentIssueCode: "REQUIRED_MISSING" | "EMPLOYEE_NOT_FOUND" | "EMPLOYEE_INACTIVE" | "DUPLICATE_EMPLOYEE" | "DAYS_INVALID" | "DAYS_STEP" | "DAYS_ZERO" | "SELF_ADJUST" | "WOULD_GO_NEGATIVE";
         /** @description Exactly one of `identifier` and `email` is required (the service answers 422 otherwise). `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58). */
         RequestLogin: {
             /** @description The login email, the employee number, or the username. The API lower-cases it. */
@@ -7765,6 +7765,11 @@ export interface components {
             id: components["schemas"]["Guid"];
             name: string;
         };
+        /**
+         * @description Who made a day exception.
+         * @enum {string}
+         */
+        ScheduleExceptionSource: "HR" | "REQUEST";
         /** @description The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1). It is one occurrence of the work date (BR62): a date with split shifts has one answer for each period, in time order, numbered by `occurrence_no`. */
         SchedulePlannedWork: {
             work_date: components["schemas"]["ScheduleDate"];
@@ -7806,8 +7811,8 @@ export interface components {
             arrangement_item_id?: components["schemas"]["Guid"] | null;
             /** @description The day exception that changed the day. Absent or null when no exception applies. */
             exception_id?: components["schemas"]["Guid"] | null;
-            /** @description Who made the day exception, HR or REQUEST. Plain text, so that the Go constants of the attendance correction source keep their names. Absent or null when no exception applies. */
-            source?: string | null;
+            /** @description Who made the day exception, `HR` or `REQUEST`. Absent or null when no exception applies. */
+            source?: components["schemas"]["ScheduleExceptionSource"] | null;
         };
         /** @enum {string} */
         ScheduleRosterStatus: "DRAFT" | "SUBMITTED" | "APPROVED" | "LOCKED";
@@ -9634,8 +9639,13 @@ export interface components {
             /** @description True for a FIXED or FLEXIBLE employee. A SHIFT employee changes the roster instead (BR19). */
             day_change_allowed: boolean;
         };
-        /** @enum {string} */
-        PermohonanKind: "TIME_OFF" | "DAY_CHANGE" | "ATTENDANCE" | "CANCELLATION";
+        /** @description The fields that each kind needs and refuses, shared by the four form bodies (preview and create, own and on behalf). The check only adds rules; the field list and `additionalProperties` stay in each body. The schema check gives 422 for a missing required field and for a field of another kind. The service still checks the values (for example which proposed times an `attendance_kind` needs). */
+        PermohonanFormKindRules: unknown & unknown & unknown & unknown;
+        /**
+         * @description The kinds that a form creates or previews. A `CANCELLATION` has its own route and is not a form kind.
+         * @enum {string}
+         */
+        PermohonanFormKind: "TIME_OFF" | "DAY_CHANGE" | "ATTENDANCE";
         /**
          * Format: date
          * @description A calendar date, `YYYY-MM-DD`.
@@ -9652,9 +9662,9 @@ export interface components {
         PermohonanInstant: string;
         /** @description The free text of the form, 1 to 1,000 characters. An empty reason is a missing key. */
         PermohonanReason: string;
-        /** @description The form of the employee, without a key and without files. It writes nothing. `TIME_OFF` needs `leave_type_id`, `start_date`, and optional `end_date` and `day_part`. `DAY_CHANGE` needs `work_date` and `change_kind` (with both times for `CUSTOM_HOURS`). `ATTENDANCE` needs `work_date`, `attendance_kind`, and the proposed times. `end_date` is a missing key for a one-day request. */
+        /** @description The form of the employee, without a key and without files. It writes nothing. `TIME_OFF` needs `leave_type_id`, `start_date`, and optional `end_date` and `day_part`. `DAY_CHANGE` needs `work_date` and `change_kind` (with both times for `CUSTOM_HOURS`). `ATTENDANCE` needs `work_date`, `attendance_kind`, and the proposed times. `end_date` is a missing key for a one-day request. A field of another kind gives 422 (`PermohonanFormKindRules`). */
         RequestPermohonanPreview: {
-            kind: components["schemas"]["PermohonanKind"];
+            kind: components["schemas"]["PermohonanFormKind"];
             leave_type_id?: components["schemas"]["Guid"];
             start_date?: components["schemas"]["PermohonanDate"];
             end_date?: components["schemas"]["PermohonanDate"];
@@ -9667,7 +9677,7 @@ export interface components {
             proposed_in?: components["schemas"]["PermohonanInstant"];
             proposed_out?: components["schemas"]["PermohonanInstant"];
             reason?: components["schemas"]["PermohonanReason"];
-        };
+        } & components["schemas"]["PermohonanFormKindRules"];
         /** @description The server count and checks of a form, with no write. `units` is the count of half days of a `TIME_OFF` request and 0 for another kind. `available_units` is null for a request that holds no balance (a type that deducts `NONE`, or another kind). `hold_ok` is false when the hold would exceed the available balance (BR16). A broken rule (backdate, overlap, no work day) answers 422 with its code, not a 200. */
         ResponsePermohonanPreview: {
             units: number;
@@ -9680,6 +9690,8 @@ export interface components {
         };
         /** @enum {string} */
         PermohonanStatus: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED";
+        /** @enum {string} */
+        PermohonanKind: "TIME_OFF" | "DAY_CHANGE" | "ATTENDANCE" | "CANCELLATION";
         /**
          * @description `ATASAN`: the Atasan of the employee on the submit date, stored on the step. `KEY`: a holder of a permission key (the HR step uses `permohonan:hr-step:approve`). The key itself is not on the wire.
          * @enum {string}
@@ -9713,11 +9725,7 @@ export interface components {
         /** @description The create body of the employee, as plain JSON or as the part `payload` of the multipart form. The server reads the employee from the token. It never reads `status`, `units`, `approver`, or the attributes of a step (AB7). `previous_request_id` is a missing key for a first request; for a resubmit it names an own `REJECTED` request of the same kind, type, and sub-kind (BR9). */
         RequestPermohonanCreate: {
             idempotency_key: components["schemas"]["Guid"];
-            /**
-             * @description A kind that an employee may create. A `CANCELLATION` has its own route.
-             * @enum {string}
-             */
-            kind: "TIME_OFF" | "DAY_CHANGE" | "ATTENDANCE";
+            kind: components["schemas"]["PermohonanFormKind"];
             previous_request_id?: components["schemas"]["Guid"];
             leave_type_id?: components["schemas"]["Guid"];
             start_date?: components["schemas"]["PermohonanDate"];
@@ -9731,7 +9739,7 @@ export interface components {
             proposed_in?: components["schemas"]["PermohonanInstant"];
             proposed_out?: components["schemas"]["PermohonanInstant"];
             reason?: components["schemas"]["PermohonanReason"];
-        };
+        } & components["schemas"]["PermohonanFormKindRules"];
         /** @description `multipart/form-data` of the employee create route: the part `payload` (JSON, `RequestPermohonanCreate`) and up to 3 parts `files`. The server checks the size (5 MiB), the MIME type (JPEG, PNG, PDF), and the magic bytes (skill `file-upload`). A request with no file may send plain JSON. */
         RequestPermohonanCreateMultipart: {
             payload: components["schemas"]["RequestPermohonanCreate"];
@@ -9795,7 +9803,7 @@ export interface components {
             balance_units: number;
             available_units: number;
         };
-        /** @description One request with its steps. Exactly one of `time_off`, `day_change`, `attendance`, and `cancellation` is set, the one of `kind`; the others are null. `can_decide`, `can_cancel`, `can_resubmit`, and `cancellable_days` are computed by the server for the caller (S10): `can_decide` is true when the caller may decide the current step now (BR3, BR5, BR20); `can_cancel` is true for the requester of a `PENDING` request; `can_resubmit` is true for the requester of a `REJECTED` request that has no resubmit yet (BR9); `cancellable_days` lists the future active claims of an `APPROVED` `TIME_OFF` or `DAY_CHANGE` of the requester (BR17). Each flag is false and the list is empty on a read that is not the own `/me/` read or the approver read. */
+        /** @description One request with its steps. Exactly one of `time_off`, `day_change`, `attendance`, and `cancellation` is set, the one of `kind`; the others are null. `can_decide`, `can_cancel`, `can_resubmit`, and `cancellable_days` are computed by the server for the caller (S10): `can_decide` is true when the caller may decide the current step now (BR3, BR5, BR20); `can_cancel` is true for the requester of a `PENDING` request; `can_resubmit` is true for the requester of a `REJECTED` request that has no resubmit yet and is not a resubmit itself, that is, whose `previous_request_id` is null (BR9; a resubmit of a resubmit gives 422 `RESUBMIT_LIMIT`, so the flag is false there); `cancellable_days` lists the future active claims of an `APPROVED` `TIME_OFF` or `DAY_CHANGE` of the requester (BR17). Each flag is false and the list is empty on a read that is not the own `/me/` read or the approver read. */
         ResponsePermohonanRequest: {
             id: components["schemas"]["Guid"];
             /** @description `PMH-` plus 8 hex digits. */
@@ -9826,7 +9834,7 @@ export interface components {
             can_cancel: boolean;
             can_resubmit: boolean;
             cancellable_days: components["schemas"]["PermohonanCancellationClaim"][];
-        };
+        } & (unknown & unknown & unknown & unknown);
         /** @description Cancel an own `PENDING` request. A replay of the same key and target returns the stored result with 200. */
         RequestPermohonanCancel: {
             idempotency_key: components["schemas"]["Guid"];
@@ -9895,21 +9903,42 @@ export interface components {
             next_cursor: components["schemas"]["PermohonanCursor"] | null;
             query: components["schemas"]["QueryEcho"];
         };
-        /** @description The detail of one overtime order item, from `approvalinbox.Source.Get` of the module `overtime`. The enums are owned by `overtime`, so they are strings here. `can_decide` is true when the caller may decide the current step now. */
+        /** @enum {string} */
+        OvertimeOrderStatus: "PENDING" | "APPROVED" | "ACTIVE" | "REJECTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
+        /** @enum {string} */
+        OvertimeDayType: "WORKDAY" | "WEEKLY_REST" | "PUBLIC_HOLIDAY";
+        /** @enum {string} */
+        OvertimeCompensation: "PAY" | "COMP_LEAVE";
+        /**
+         * @description `PENDING` is the step that decides now. `WAITING` is a later step. The step of an order has `PENDING`; the step of a `permohonan` request does not.
+         * @enum {string}
+         */
+        OvertimeStepStatus: "WAITING" | "PENDING" | "APPROVED" | "REJECTED" | "SKIPPED";
+        /** @description One step of the decision trail of an order. `approver_name` is the stored Atasan of an `ATASAN` step, or the account that decided a `PERMISSION` step; it is null for a `PERMISSION` step that waits. `due_at` is set only for the `PENDING` step. */
+        OvertimeStep: {
+            step_order: number;
+            approver_kind: components["schemas"]["WorkflowApproverKind"];
+            approver_name: string | null;
+            status: components["schemas"]["OvertimeStepStatus"];
+            decided_at: components["schemas"]["PermohonanInstant"] | null;
+            note: string | null;
+            due_at: components["schemas"]["PermohonanInstant"] | null;
+        };
+        /** @description The detail of one overtime order item, from `approvalinbox.Source.Get` of the module `overtime`. `status`, `day_type`, `compensation`, and `steps` use the schemas of `overtime`, so this detail and `ResponseOvertimeOrder` accept the same values. `can_decide` is true when the caller may decide the current step now. */
         ResponsePermohonanInboxOvertimeOrder: {
             id: components["schemas"]["Guid"];
             reference: string;
             employee_id: components["schemas"]["Guid"];
             employee_name: string;
             created_by_name: string;
-            status: string;
-            day_type: string;
-            compensation: string;
+            status: components["schemas"]["OvertimeOrderStatus"];
+            day_type: components["schemas"]["OvertimeDayType"];
+            compensation: components["schemas"]["OvertimeCompensation"];
             window_start: components["schemas"]["PermohonanInstant"];
             window_end: components["schemas"]["PermohonanInstant"];
             reason: string;
             current_step_order: number | null;
-            steps: components["schemas"]["PermohonanStep"][];
+            steps: components["schemas"]["OvertimeStep"][];
             can_decide: boolean;
         };
         /** @enum {string} */
@@ -9937,8 +9966,7 @@ export interface components {
             idempotency_key: components["schemas"]["Guid"];
             employee_id: components["schemas"]["Guid"];
             on_behalf_reason: components["schemas"]["PermohonanOnBehalfReason"];
-            /** @enum {string} */
-            kind: "TIME_OFF" | "DAY_CHANGE" | "ATTENDANCE";
+            kind: components["schemas"]["PermohonanFormKind"];
             previous_request_id?: components["schemas"]["Guid"];
             leave_type_id?: components["schemas"]["Guid"];
             start_date?: components["schemas"]["PermohonanDate"];
@@ -9952,7 +9980,7 @@ export interface components {
             proposed_in?: components["schemas"]["PermohonanInstant"];
             proposed_out?: components["schemas"]["PermohonanInstant"];
             reason?: components["schemas"]["PermohonanReason"];
-        };
+        } & components["schemas"]["PermohonanFormKindRules"];
         /** @description The multipart form of the HR create route. Same parts as `RequestPermohonanCreateMultipart`. */
         RequestPermohonanCreateOnBehalfMultipart: {
             payload: components["schemas"]["RequestPermohonanCreateOnBehalf"];
@@ -9961,7 +9989,7 @@ export interface components {
         /** @description The preview of HR for one employee (BR11). The fields are those of `RequestPermohonanPreview` plus `employee_id`. */
         RequestPermohonanPreviewOnBehalf: {
             employee_id: components["schemas"]["Guid"];
-            kind: components["schemas"]["PermohonanKind"];
+            kind: components["schemas"]["PermohonanFormKind"];
             leave_type_id?: components["schemas"]["Guid"];
             start_date?: components["schemas"]["PermohonanDate"];
             end_date?: components["schemas"]["PermohonanDate"];
@@ -9974,7 +10002,7 @@ export interface components {
             proposed_in?: components["schemas"]["PermohonanInstant"];
             proposed_out?: components["schemas"]["PermohonanInstant"];
             reason?: components["schemas"]["PermohonanReason"];
-        };
+        } & components["schemas"]["PermohonanFormKindRules"];
         /** @description `id`, `employee_number`, and `name` only, inside the company access list of the reader. */
         ResponsePermohonanEmployeeLookup: {
             items: {
@@ -10225,10 +10253,6 @@ export interface components {
         OvertimeOwnChip: "all" | "to_accept" | "active" | "done";
         /** @description An opaque position in the own list order. Send the `next_cursor` of the previous response, unchanged. A bad `cursor` gives 422. */
         OvertimeCursor: string;
-        /** @enum {string} */
-        OvertimeDayType: "WORKDAY" | "WEEKLY_REST" | "PUBLIC_HOLIDAY";
-        /** @enum {string} */
-        OvertimeOrderStatus: "PENDING" | "APPROVED" | "ACTIVE" | "REJECTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
         /** @description A card of the own list. */
         OvertimeMyOrderRow: {
             id: components["schemas"]["Guid"];
@@ -10246,23 +10270,6 @@ export interface components {
         };
         /** @description A count of whole minutes, at most one day. */
         OvertimeMinutes: number;
-        /** @enum {string} */
-        OvertimeCompensation: "PAY" | "COMP_LEAVE";
-        /**
-         * @description `PENDING` is the step that decides now. `WAITING` is a later step. The step of an order has `PENDING`; the step of a `permohonan` request does not.
-         * @enum {string}
-         */
-        OvertimeStepStatus: "WAITING" | "PENDING" | "APPROVED" | "REJECTED" | "SKIPPED";
-        /** @description One step of the decision trail of an order. `approver_name` is the stored Atasan of an `ATASAN` step, or the account that decided a `PERMISSION` step; it is null for a `PERMISSION` step that waits. `due_at` is set only for the `PENDING` step. */
-        OvertimeStep: {
-            step_order: number;
-            approver_kind: components["schemas"]["WorkflowApproverKind"];
-            approver_name: string | null;
-            status: components["schemas"]["OvertimeStepStatus"];
-            decided_at: components["schemas"]["PermohonanInstant"] | null;
-            note: string | null;
-            due_at: components["schemas"]["PermohonanInstant"] | null;
-        };
         /** @description The version of an order row. It grows by 1 on every status change. Accept, decline, and cancel send it back. */
         OvertimeRowVersion: number;
         /** @description One own order with its steps. `row_version` is the version that accept and decline send as `expected_version`. `window_minutes` is the length of the window. */
@@ -10337,7 +10344,7 @@ export interface components {
             verified_minutes: components["schemas"]["OvertimeMinutes"] | null;
             revision_no: number;
         };
-        /** @description One order with its steps and its realization. `row_version` is the version that cancel sends as `expected_version`. `current_step_order` is the step that decides now and is null when the order is not `PENDING`. `my_step_order` is the `PENDING` step that waits for the caller and is null when no step waits for the caller; the page shows the link to the Antrean Persetujuan only then. An order outside the scope and a missing order give the same 404 body. */
+        /** @description One order with its steps and its realization. `row_version` is the version that cancel sends as `expected_version`. `current_step_order` is the step that decides now and is null when the order is not `PENDING`. `my_step_order` is the `PENDING` step that waits for the caller and is null when no step waits for the caller; the page shows the link to the Antrean Persetujuan only when `my_step_order` is non-null. An order outside the scope and a missing order give the same 404 body. */
         ResponseOvertimeOrder: {
             id: components["schemas"]["Guid"];
             reference: string;
@@ -10485,7 +10492,7 @@ export interface components {
         };
         /** @enum {string} */
         OvertimeHolidayDecision: "APPROVE" | "REFUSE";
-        /** @description `APPROVE` writes the credit through the port in the same transaction. `REFUSE` needs a `note` of 10 to 500 characters; a missing or short note gives 422. `expected_proposal_revision` is the `proposal_revision` that the row showed; another value gives 409 `STALE_PROPOSAL`. A record that is not `ready` gives 409 `REALIZATION_PENDING` for both decisions. The same key and body replay the first result with 200. */
+        /** @description `APPROVE` writes the credit through the port in the same transaction. A `note` is a string of 1 to 500 characters. `REFUSE` needs a `note` of 10 to 500 characters; a missing or short note gives 422. `expected_proposal_revision` is the `proposal_revision` that the row showed; another value gives 409 `STALE_PROPOSAL`. A record that is not `ready` gives 409 `REALIZATION_PENDING` for both decisions. The same key and body replay the first result with 200. */
         RequestOvertimeHolidayDecision: {
             idempotency_key: components["schemas"]["Guid"];
             decision: components["schemas"]["OvertimeHolidayDecision"];

@@ -71,7 +71,7 @@ LeaveAdjustmentIssueCode:
     - EMPLOYEE_INACTIVE
     - DUPLICATE_EMPLOYEE
     - DAYS_INVALID
-    - DAYS_NOT_HALF_STEP
+    - DAYS_STEP
     - DAYS_ZERO
     - SELF_ADJUST
     - WOULD_GO_NEGATIVE
@@ -365,6 +365,8 @@ RequestLeaveAdjustment:
       multipleOf: 0.5
       minimum: -1000
       maximum: 1000
+      not:
+        const: 0
     reason:
       $ref: "#/LeaveAdjustmentReason"
 
@@ -394,6 +396,7 @@ RequestLeaveAdjustmentImportPreview:
   type: object
   description: A multipart body. The file is CSV (employee number and days) and the `reason` is for every row (BR16).
   required: [file, reason]
+  additionalProperties: false
   properties:
     file:
       type: string

@@ -36,6 +36,11 @@ const PREFIXES = ["/api/app/permohonan", "/api/app/leave", "/api/app/overtime"];
 
 const pairOf = (op: Pick<Operation, "method" | "path">): string => `${op.method} ${op.path}`;
 
+/** An operation of a module: the module root itself or any path below it. A root path must not escape the checks. */
+export function inTimeOffModules(operations: Operation[]): Operation[] {
+  return operations.filter((op) => PREFIXES.some((prefix) => op.path === prefix || op.path.startsWith(`${prefix}/`)));
+}
+
 /** The checks of the task, as pure functions so that the negative cases can run on a changed copy. */
 export function selfServicePairs(operations: Operation[]): string[] {
   return operations.filter((op) => op.permission === "-").map(pairOf).sort();
@@ -65,7 +70,8 @@ describe("time off contract permissions", async () => {
   const spec = await readSpec(join(ROOT, "openapi.bundled.yaml"));
   const catalog = await loadCatalog(join(ROOT, "permissions.yaml"));
   const keys = new Set(catalog.map((entry) => entry.key));
-  const operations = listOperations(spec).filter((op) => PREFIXES.some((prefix) => op.path.startsWith(`${prefix}/`)));
+  const allOperations = listOperations(spec);
+  const operations = inTimeOffModules(allOperations);
   const expected = [...SELF_SERVICE_PAIRS].sort();
 
   test("the three path files hold operations", () => {
@@ -132,6 +138,11 @@ describe("time off contract permissions", async () => {
   test("negative: a missing '-' on POST /me/orders/{id}/decline fails", () => {
     const changed = operations.map((op) => (pairOf(op) === "POST /api/app/overtime/me/orders/{id}/decline" ? { ...op, permission: "overtime:read" } : op));
     expect(selfServicePairs(changed)).not.toEqual(expected);
+  });
+
+  test("negative: a '-' on a module root path such as GET /api/app/leave fails", () => {
+    const root: Operation = { ...operations.find((op) => op.permission !== "-")!, method: "GET", path: "/api/app/leave", permission: "-" };
+    expect(selfServicePairs(inTimeOffModules([...allOperations, root]))).not.toEqual(expected);
   });
 
   test("negative: an unknown key fails", () => {

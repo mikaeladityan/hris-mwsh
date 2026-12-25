@@ -14531,7 +14531,7 @@ paths:
       tags:
         - permohonan
       summary: Create an own request
-      description: 'Creates a `TIME_OFF`, `DAY_CHANGE`, or `ATTENDANCE` request for the employee of the token. The body is `multipart/form-data` (the part `payload` and up to 3 parts `files`) or plain JSON when there is no file. For `previous_request_id` the server first looks the parent up inside the own rows: a parent of another employee and an unknown id give the same 422 `RESUBMIT_INVALID`. Only for an own parent the chain is checked: a parent that already has a parent gives 422 `RESUBMIT_LIMIT`; an own parent that is not `REJECTED` or not of the same kind and type gives 422 `RESUBMIT_INVALID` (to3-s2-F8). A `TIME_OFF` that deducts `ANNUAL` or `COMPENSATORY` holds the balance (422 `INSUFFICIENT_BALANCE`). A file above 5 MiB gives 413 `FILE_TOO_LARGE`. The replay of the same key and hash returns the first result with 200. Consumer: the create form.'
+      description: 'Creates a `TIME_OFF`, `DAY_CHANGE`, or `ATTENDANCE` request for the employee of the token. The body is `multipart/form-data` (the part `payload` and up to 3 parts `files`) or plain JSON when there is no file. For `previous_request_id` the server first looks the parent up inside the own rows: a parent of another employee and an unknown id give the same 422 `RESUBMIT_INVALID`. Only for an own parent the chain is checked: a parent that already has a parent gives 422 `RESUBMIT_LIMIT`; an own parent that is not `REJECTED` or not of the same kind, type, and sub-kind gives 422 `RESUBMIT_INVALID` (to3-s2-F8, BR9). A `TIME_OFF` that deducts `ANNUAL` or `COMPENSATORY` holds the balance (422 `INSUFFICIENT_BALANCE`). A file above 5 MiB gives 413 `FILE_TOO_LARGE`. The replay of the same key and hash returns the first result with 200. Consumer: the create form.'
       x-permission: '-'
       requestBody:
         required: true
@@ -14851,7 +14851,7 @@ paths:
       tags:
         - permohonan
       summary: The approval queue
-      description: 'The worklist. `tab=waiting`: the steps that name the caller as the resolved approver or as a key holder of the current step, plus the items of the other sources of `platform/approvalinbox` (`kind = OVERTIME_ORDER`). `tab=team`: the requests of the whole subordinate tree; it needs `permohonan:approve` on the server and gives 403 `FORBIDDEN` with no row to another caller. The rows of `permohonan` show for a holder of `permohonan:approve` or `permohonan:hr-step:approve`; the overtime rows show for a holder of `overtime:order:approve` or `overtime:hr-step:approve`; each source cuts the rows by its own keys. The merged page is ordered by `submitted_at` descending, then source name, then id. For page `p` and take `n` each source returns its first `p × n` items and the queue returns the positions `(p−1)×n` to `p×n`. `page × take` must not exceed 1,000 (the merge window); a larger value gives 422 `PAGE_TOO_DEEP` before any source is called. Past the window, send `cursor` (the `next_cursor` of the last response) instead of `page`: each source then returns its first `take` items strictly after that position, so the queue reaches any depth (to4-s1-F6). `cursor` and `page` together give 422. A complete response may hold `next_cursor`. When a source that the caller may read fails, the response has `partial = true`, the failed sources, and no `next_cursor`, and the client repeats the same request (to5-s0-F3). `waiting_count` is null whenever `partial` is true; `team_count` is null for a caller without `permohonan:approve`. Consumer: `/permohonan/persetujuan`.'
+      description: 'The worklist. `tab=waiting`: the steps that name the caller as the resolved approver or as a key holder of the current step, plus the items of the other sources of `platform/approvalinbox` (`kind = OVERTIME_ORDER`). `tab=team`: the requests of the whole subordinate tree; it needs `permohonan:approve` on the server and gives 403 `FORBIDDEN` with no row to another caller. The rows of `permohonan` show for a holder of `permohonan:approve` or `permohonan:hr-step:approve`; the overtime rows show for a holder of `overtime:order:approve` or `overtime:hr-step:approve`; each source cuts the rows by its own keys. The merged page is ordered by `submitted_at` descending, then source name, then id. For page `p` and take `n` each source returns its first `p × n` items and the queue returns the positions `(p−1)×n` to `p×n`. `page × take` must not exceed 1,000 (the merge window); a larger value gives 422 `PAGE_TOO_DEEP` before any source is called. Past the window, send `cursor` (the `next_cursor` of the last response) instead of `page`: each source then returns its first `take` items strictly after that position, so the queue reaches any depth (to4-s1-F6). `cursor` and `page` together give 422. `from` after `to`, or a range of more than 366 days, gives 422. A complete response holds `next_cursor` whenever a row remains after the page, so the client reaches every row; the last page has none. When a source that the caller may read fails, the response has `partial = true`, the failed sources, and no `next_cursor`, and the client repeats the same request (to5-s0-F3). `waiting_count` is null whenever `partial` is true; `team_count` is null for a caller without `permohonan:approve`. Consumer: `/permohonan/persetujuan`.'
       x-permission:
         - permohonan:approve
         - permohonan:hr-step:approve
@@ -16685,7 +16685,7 @@ paths:
       tags:
         - overtime
       summary: Create an order
-      description: 'Create an order for a direct report of the caller on the date of the window start. It starts the workflow and notifies the approver. An employee who is not a direct report gives 403 `NOT_DIRECT_REPORT`; an act-as token gives 403 `ACT_AS_BLOCKED`. The rule refusals are 422 (`WORK_DATE_MISMATCH`, `PAST_DATE`, `NOT_ELIGIBLE`, `INSIDE_SCHEDULE`, `OVERTIME_DAILY_LIMIT`, `OVERTIME_WEEKLY_LIMIT`, `OVERLAP`). A race on the same window gives 409. The same key and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. An employee outside the scope and a missing employee give the same 404 body. Consumer: the create panel.'
+      description: 'Create an order for a direct report of the caller on the date of the window start. It starts the workflow and notifies the approver. An employee who is not a direct report gives 403 `NOT_DIRECT_REPORT`; an act-as token gives 403 `ACT_AS_BLOCKED`. The rule refusals are 422 (`WORK_DATE_MISMATCH`, `PAST_DATE`, `NOT_ELIGIBLE`, `INSIDE_SCHEDULE`, `OVERTIME_DAILY_LIMIT`, `OVERTIME_WEEKLY_LIMIT`, `OVERLAP`). Two requests that race on the same window also give 422 `OVERLAP`: the exclusion constraint maps to the same code (BR7). The same key and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. An employee outside the scope and a missing employee give the same 404 body. Consumer: the create panel.'
       x-permission: overtime:order:create
       requestBody:
         required: true
@@ -16750,7 +16750,7 @@ paths:
       tags:
         - overtime
       summary: Preview an order
-      description: 'Derive the work date, the day type, and the minutes of a window, check the schedule overlap, the eligibility, the daily and weekly sums, and the overlap with other orders, and return the day and week totals. It writes nothing and uses the same range check as the create call. The refusals are the same 422 codes as the create call. Consumer: the create panel.'
+      description: 'Derive the work date, the day type, and the minutes of a window, check the schedule overlap, the eligibility, the daily and weekly sums, and the overlap with other orders, and return the day and week totals. It writes nothing and uses the same range check as the create call. The refusals are the same 422 codes as the create call, except `WORK_DATE_MISMATCH`: the preview derives the work date and takes none from the client. Consumer: the create panel.'
       x-permission: overtime:order:create
       requestBody:
         required: true
@@ -17568,7 +17568,7 @@ components:
         - EMPLOYEE_INACTIVE
         - DUPLICATE_EMPLOYEE
         - DAYS_INVALID
-        - DAYS_NOT_HALF_STEP
+        - DAYS_STEP
         - DAYS_ZERO
         - SELF_ADJUST
         - WOULD_GO_NEGATIVE
@@ -22890,6 +22890,12 @@ components:
           $ref: '#/components/schemas/Guid'
         name:
           type: string
+    ScheduleExceptionSource:
+      type: string
+      description: Who made a day exception.
+      enum:
+        - HR
+        - REQUEST
     SchedulePlannedWork:
       type: object
       description: 'The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1). It is one occurrence of the work date (BR62): a date with split shifts has one answer for each period, in time order, numbered by `occurrence_no`.'
@@ -23040,10 +23046,10 @@ components:
             - $ref: '#/components/schemas/Guid'
             - type: 'null'
         source:
-          description: Who made the day exception, HR or REQUEST. Plain text, so that the Go constants of the attendance correction source keep their names. Absent or null when no exception applies.
-          type:
-            - string
-            - 'null'
+          description: Who made the day exception, `HR` or `REQUEST`. Absent or null when no exception applies.
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleExceptionSource'
+            - type: 'null'
     ScheduleRosterStatus:
       type: string
       enum:
@@ -28424,13 +28430,104 @@ components:
         day_change_allowed:
           type: boolean
           description: True for a FIXED or FLEXIBLE employee. A SHIFT employee changes the roster instead (BR19).
-    PermohonanKind:
+    PermohonanFormKindRules:
+      description: The fields that each kind needs and refuses, shared by the four form bodies (preview and create, own and on behalf). The check only adds rules; the field list and `additionalProperties` stay in each body. The schema check gives 422 for a missing required field and for a field of another kind. The service still checks the values (for example which proposed times an `attendance_kind` needs).
+      allOf:
+        - if:
+            required:
+              - kind
+            properties:
+              kind:
+                const: TIME_OFF
+          then:
+            required:
+              - leave_type_id
+              - start_date
+            not:
+              anyOf:
+                - required:
+                    - work_date
+                - required:
+                    - change_kind
+                - required:
+                    - custom_start
+                - required:
+                    - custom_end
+                - required:
+                    - attendance_kind
+                - required:
+                    - proposed_in
+                - required:
+                    - proposed_out
+        - if:
+            required:
+              - kind
+            properties:
+              kind:
+                const: DAY_CHANGE
+          then:
+            required:
+              - work_date
+              - change_kind
+            not:
+              anyOf:
+                - required:
+                    - leave_type_id
+                - required:
+                    - start_date
+                - required:
+                    - end_date
+                - required:
+                    - day_part
+                - required:
+                    - attendance_kind
+                - required:
+                    - proposed_in
+                - required:
+                    - proposed_out
+        - if:
+            required:
+              - kind
+            properties:
+              kind:
+                const: ATTENDANCE
+          then:
+            required:
+              - work_date
+              - attendance_kind
+            not:
+              anyOf:
+                - required:
+                    - leave_type_id
+                - required:
+                    - start_date
+                - required:
+                    - end_date
+                - required:
+                    - day_part
+                - required:
+                    - change_kind
+                - required:
+                    - custom_start
+                - required:
+                    - custom_end
+        - if:
+            required:
+              - change_kind
+            properties:
+              change_kind:
+                const: CUSTOM_HOURS
+          then:
+            required:
+              - custom_start
+              - custom_end
+    PermohonanFormKind:
       type: string
+      description: The kinds that a form creates or previews. A `CANCELLATION` has its own route and is not a form kind.
       enum:
         - TIME_OFF
         - DAY_CHANGE
         - ATTENDANCE
-        - CANCELLATION
     PermohonanDate:
       type: string
       format: date
@@ -28457,13 +28554,15 @@ components:
       maxLength: 1000
     RequestPermohonanPreview:
       type: object
-      description: The form of the employee, without a key and without files. It writes nothing. `TIME_OFF` needs `leave_type_id`, `start_date`, and optional `end_date` and `day_part`. `DAY_CHANGE` needs `work_date` and `change_kind` (with both times for `CUSTOM_HOURS`). `ATTENDANCE` needs `work_date`, `attendance_kind`, and the proposed times. `end_date` is a missing key for a one-day request.
+      description: The form of the employee, without a key and without files. It writes nothing. `TIME_OFF` needs `leave_type_id`, `start_date`, and optional `end_date` and `day_part`. `DAY_CHANGE` needs `work_date` and `change_kind` (with both times for `CUSTOM_HOURS`). `ATTENDANCE` needs `work_date`, `attendance_kind`, and the proposed times. `end_date` is a missing key for a one-day request. A field of another kind gives 422 (`PermohonanFormKindRules`).
       required:
         - kind
       additionalProperties: false
+      allOf:
+        - $ref: '#/components/schemas/PermohonanFormKindRules'
       properties:
         kind:
-          $ref: '#/components/schemas/PermohonanKind'
+          $ref: '#/components/schemas/PermohonanFormKind'
         leave_type_id:
           $ref: '#/components/schemas/Guid'
         start_date:
@@ -28521,6 +28620,13 @@ components:
         - REJECTED
         - CANCELLED
         - EXPIRED
+    PermohonanKind:
+      type: string
+      enum:
+        - TIME_OFF
+        - DAY_CHANGE
+        - ATTENDANCE
+        - CANCELLATION
     PermohonanApproverKind:
       type: string
       description: '`ATASAN`: the Atasan of the employee on the submit date, stored on the step. `KEY`: a holder of a permission key (the HR step uses `permohonan:hr-step:approve`). The key itself is not on the wire.'
@@ -28617,16 +28723,13 @@ components:
         - kind
         - idempotency_key
       additionalProperties: false
+      allOf:
+        - $ref: '#/components/schemas/PermohonanFormKindRules'
       properties:
         idempotency_key:
           $ref: '#/components/schemas/Guid'
         kind:
-          type: string
-          description: A kind that an employee may create. A `CANCELLATION` has its own route.
-          enum:
-            - TIME_OFF
-            - DAY_CHANGE
-            - ATTENDANCE
+          $ref: '#/components/schemas/PermohonanFormKind'
         previous_request_id:
           $ref: '#/components/schemas/Guid'
         leave_type_id:
@@ -28850,7 +28953,7 @@ components:
           type: integer
     ResponsePermohonanRequest:
       type: object
-      description: 'One request with its steps. Exactly one of `time_off`, `day_change`, `attendance`, and `cancellation` is set, the one of `kind`; the others are null. `can_decide`, `can_cancel`, `can_resubmit`, and `cancellable_days` are computed by the server for the caller (S10): `can_decide` is true when the caller may decide the current step now (BR3, BR5, BR20); `can_cancel` is true for the requester of a `PENDING` request; `can_resubmit` is true for the requester of a `REJECTED` request that has no resubmit yet (BR9); `cancellable_days` lists the future active claims of an `APPROVED` `TIME_OFF` or `DAY_CHANGE` of the requester (BR17). Each flag is false and the list is empty on a read that is not the own `/me/` read or the approver read.'
+      description: 'One request with its steps. Exactly one of `time_off`, `day_change`, `attendance`, and `cancellation` is set, the one of `kind`; the others are null. `can_decide`, `can_cancel`, `can_resubmit`, and `cancellable_days` are computed by the server for the caller (S10): `can_decide` is true when the caller may decide the current step now (BR3, BR5, BR20); `can_cancel` is true for the requester of a `PENDING` request; `can_resubmit` is true for the requester of a `REJECTED` request that has no resubmit yet and is not a resubmit itself, that is, whose `previous_request_id` is null (BR9; a resubmit of a resubmit gives 422 `RESUBMIT_LIMIT`, so the flag is false there); `cancellable_days` lists the future active claims of an `APPROVED` `TIME_OFF` or `DAY_CHANGE` of the requester (BR17). Each flag is false and the list is empty on a read that is not the own `/me/` read or the approver read.'
       required:
         - id
         - reference
@@ -28880,6 +28983,71 @@ components:
         - can_cancel
         - can_resubmit
         - cancellable_days
+      allOf:
+        - if:
+            required:
+              - kind
+            properties:
+              kind:
+                const: TIME_OFF
+          then:
+            properties:
+              time_off:
+                type: object
+              day_change:
+                type: 'null'
+              attendance:
+                type: 'null'
+              cancellation:
+                type: 'null'
+        - if:
+            required:
+              - kind
+            properties:
+              kind:
+                const: DAY_CHANGE
+          then:
+            properties:
+              time_off:
+                type: 'null'
+              day_change:
+                type: object
+              attendance:
+                type: 'null'
+              cancellation:
+                type: 'null'
+        - if:
+            required:
+              - kind
+            properties:
+              kind:
+                const: ATTENDANCE
+          then:
+            properties:
+              time_off:
+                type: 'null'
+              day_change:
+                type: 'null'
+              attendance:
+                type: object
+              cancellation:
+                type: 'null'
+        - if:
+            required:
+              - kind
+            properties:
+              kind:
+                const: CANCELLATION
+          then:
+            properties:
+              time_off:
+                type: 'null'
+              day_change:
+                type: 'null'
+              attendance:
+                type: 'null'
+              cancellation:
+                type: object
       properties:
         id:
           $ref: '#/components/schemas/Guid'
@@ -29163,9 +29331,75 @@ components:
             - type: 'null'
         query:
           $ref: '#/components/schemas/QueryEcho'
+    OvertimeOrderStatus:
+      type: string
+      enum:
+        - PENDING
+        - APPROVED
+        - ACTIVE
+        - REJECTED
+        - DECLINED
+        - CANCELLED
+        - EXPIRED
+    OvertimeDayType:
+      type: string
+      enum:
+        - WORKDAY
+        - WEEKLY_REST
+        - PUBLIC_HOLIDAY
+    OvertimeCompensation:
+      type: string
+      enum:
+        - PAY
+        - COMP_LEAVE
+    OvertimeStepStatus:
+      type: string
+      description: '`PENDING` is the step that decides now. `WAITING` is a later step. The step of an order has `PENDING`; the step of a `permohonan` request does not.'
+      enum:
+        - WAITING
+        - PENDING
+        - APPROVED
+        - REJECTED
+        - SKIPPED
+    OvertimeStep:
+      type: object
+      description: One step of the decision trail of an order. `approver_name` is the stored Atasan of an `ATASAN` step, or the account that decided a `PERMISSION` step; it is null for a `PERMISSION` step that waits. `due_at` is set only for the `PENDING` step.
+      required:
+        - step_order
+        - approver_kind
+        - approver_name
+        - status
+        - decided_at
+        - note
+        - due_at
+      properties:
+        step_order:
+          type: integer
+          minimum: 1
+          maximum: 11
+        approver_kind:
+          $ref: '#/components/schemas/WorkflowApproverKind'
+        approver_name:
+          type:
+            - string
+            - 'null'
+        status:
+          $ref: '#/components/schemas/OvertimeStepStatus'
+        decided_at:
+          oneOf:
+            - $ref: '#/components/schemas/PermohonanInstant'
+            - type: 'null'
+        note:
+          type:
+            - string
+            - 'null'
+        due_at:
+          oneOf:
+            - $ref: '#/components/schemas/PermohonanInstant'
+            - type: 'null'
     ResponsePermohonanInboxOvertimeOrder:
       type: object
-      description: The detail of one overtime order item, from `approvalinbox.Source.Get` of the module `overtime`. The enums are owned by `overtime`, so they are strings here. `can_decide` is true when the caller may decide the current step now.
+      description: The detail of one overtime order item, from `approvalinbox.Source.Get` of the module `overtime`. `status`, `day_type`, `compensation`, and `steps` use the schemas of `overtime`, so this detail and `ResponseOvertimeOrder` accept the same values. `can_decide` is true when the caller may decide the current step now.
       required:
         - id
         - reference
@@ -29193,11 +29427,11 @@ components:
         created_by_name:
           type: string
         status:
-          type: string
+          $ref: '#/components/schemas/OvertimeOrderStatus'
         day_type:
-          type: string
+          $ref: '#/components/schemas/OvertimeDayType'
         compensation:
-          type: string
+          $ref: '#/components/schemas/OvertimeCompensation'
         window_start:
           $ref: '#/components/schemas/PermohonanInstant'
         window_end:
@@ -29211,7 +29445,7 @@ components:
         steps:
           type: array
           items:
-            $ref: '#/components/schemas/PermohonanStep'
+            $ref: '#/components/schemas/OvertimeStep'
         can_decide:
           type: boolean
     PermohonanDecision:
@@ -29268,6 +29502,8 @@ components:
         - kind
         - idempotency_key
       additionalProperties: false
+      allOf:
+        - $ref: '#/components/schemas/PermohonanFormKindRules'
       properties:
         idempotency_key:
           $ref: '#/components/schemas/Guid'
@@ -29276,11 +29512,7 @@ components:
         on_behalf_reason:
           $ref: '#/components/schemas/PermohonanOnBehalfReason'
         kind:
-          type: string
-          enum:
-            - TIME_OFF
-            - DAY_CHANGE
-            - ATTENDANCE
+          $ref: '#/components/schemas/PermohonanFormKind'
         previous_request_id:
           $ref: '#/components/schemas/Guid'
         leave_type_id:
@@ -29329,11 +29561,13 @@ components:
         - employee_id
         - kind
       additionalProperties: false
+      allOf:
+        - $ref: '#/components/schemas/PermohonanFormKindRules'
       properties:
         employee_id:
           $ref: '#/components/schemas/Guid'
         kind:
-          $ref: '#/components/schemas/PermohonanKind'
+          $ref: '#/components/schemas/PermohonanFormKind'
         leave_type_id:
           $ref: '#/components/schemas/Guid'
         start_date:
@@ -29714,6 +29948,8 @@ components:
           multipleOf: 0.5
           minimum: -1000
           maximum: 1000
+          not:
+            const: 0
         reason:
           $ref: '#/components/schemas/LeaveAdjustmentReason'
     ResponseLeaveAdjustment:
@@ -29764,6 +30000,7 @@ components:
       required:
         - file
         - reason
+      additionalProperties: false
       properties:
         file:
           type: string
@@ -30044,22 +30281,6 @@ components:
       description: An opaque position in the own list order. Send the `next_cursor` of the previous response, unchanged. A bad `cursor` gives 422.
       minLength: 1
       maxLength: 512
-    OvertimeDayType:
-      type: string
-      enum:
-        - WORKDAY
-        - WEEKLY_REST
-        - PUBLIC_HOLIDAY
-    OvertimeOrderStatus:
-      type: string
-      enum:
-        - PENDING
-        - APPROVED
-        - ACTIVE
-        - REJECTED
-        - DECLINED
-        - CANCELLED
-        - EXPIRED
     OvertimeMyOrderRow:
       type: object
       description: A card of the own list.
@@ -30106,56 +30327,6 @@ components:
       description: A count of whole minutes, at most one day.
       minimum: 0
       maximum: 1440
-    OvertimeCompensation:
-      type: string
-      enum:
-        - PAY
-        - COMP_LEAVE
-    OvertimeStepStatus:
-      type: string
-      description: '`PENDING` is the step that decides now. `WAITING` is a later step. The step of an order has `PENDING`; the step of a `permohonan` request does not.'
-      enum:
-        - WAITING
-        - PENDING
-        - APPROVED
-        - REJECTED
-        - SKIPPED
-    OvertimeStep:
-      type: object
-      description: One step of the decision trail of an order. `approver_name` is the stored Atasan of an `ATASAN` step, or the account that decided a `PERMISSION` step; it is null for a `PERMISSION` step that waits. `due_at` is set only for the `PENDING` step.
-      required:
-        - step_order
-        - approver_kind
-        - approver_name
-        - status
-        - decided_at
-        - note
-        - due_at
-      properties:
-        step_order:
-          type: integer
-          minimum: 1
-          maximum: 11
-        approver_kind:
-          $ref: '#/components/schemas/WorkflowApproverKind'
-        approver_name:
-          type:
-            - string
-            - 'null'
-        status:
-          $ref: '#/components/schemas/OvertimeStepStatus'
-        decided_at:
-          oneOf:
-            - $ref: '#/components/schemas/PermohonanInstant'
-            - type: 'null'
-        note:
-          type:
-            - string
-            - 'null'
-        due_at:
-          oneOf:
-            - $ref: '#/components/schemas/PermohonanInstant'
-            - type: 'null'
     OvertimeRowVersion:
       type: integer
       description: The version of an order row. It grows by 1 on every status change. Accept, decline, and cancel send it back.
@@ -30351,7 +30522,7 @@ components:
           minimum: 0
     ResponseOvertimeOrder:
       type: object
-      description: One order with its steps and its realization. `row_version` is the version that cancel sends as `expected_version`. `current_step_order` is the step that decides now and is null when the order is not `PENDING`. `my_step_order` is the `PENDING` step that waits for the caller and is null when no step waits for the caller; the page shows the link to the Antrean Persetujuan only then. An order outside the scope and a missing order give the same 404 body.
+      description: One order with its steps and its realization. `row_version` is the version that cancel sends as `expected_version`. `current_step_order` is the step that decides now and is null when the order is not `PENDING`. `my_step_order` is the `PENDING` step that waits for the caller and is null when no step waits for the caller; the page shows the link to the Antrean Persetujuan only when `my_step_order` is non-null. An order outside the scope and a missing order give the same 404 body.
       required:
         - id
         - reference
@@ -30792,7 +30963,7 @@ components:
         - REFUSE
     RequestOvertimeHolidayDecision:
       type: object
-      description: '`APPROVE` writes the credit through the port in the same transaction. `REFUSE` needs a `note` of 10 to 500 characters; a missing or short note gives 422. `expected_proposal_revision` is the `proposal_revision` that the row showed; another value gives 409 `STALE_PROPOSAL`. A record that is not `ready` gives 409 `REALIZATION_PENDING` for both decisions. The same key and body replay the first result with 200.'
+      description: '`APPROVE` writes the credit through the port in the same transaction. A `note` is a string of 1 to 500 characters. `REFUSE` needs a `note` of 10 to 500 characters; a missing or short note gives 422. `expected_proposal_revision` is the `proposal_revision` that the row showed; another value gives 409 `STALE_PROPOSAL`. A record that is not `ready` gives 409 `REALIZATION_PENDING` for both decisions. The same key and body replay the first result with 200.'
       required:
         - idempotency_key
         - decision
@@ -30808,8 +30979,20 @@ components:
           minimum: 1
         note:
           type: string
-          minLength: 10
+          minLength: 1
           maxLength: 500
+      if:
+        required:
+          - decision
+        properties:
+          decision:
+            const: REFUSE
+      then:
+        required:
+          - note
+        properties:
+          note:
+            minLength: 10
     EntryImportRequest:
       type: object
       description: One change request that the job made.

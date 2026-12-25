@@ -1702,6 +1702,11 @@ ResponseScheduleEmployeeCandidateList:
           $ref: "./common.yaml#/QueryEcho"
 
 # ----- Planned work (the reader answer) and "Jadwal Saya" -----
+ScheduleExceptionSource:
+  type: string
+  description: Who made a day exception.
+  enum: [HR, REQUEST]
+
 SchedulePlannedWork:
   type: object
   description: >-
@@ -1815,9 +1820,8 @@ SchedulePlannedWork:
       oneOf: [{ $ref: "./common.yaml#/Guid" }, { type: "null" }]
     source:
       description: >-
-        Who made the day exception, HR or REQUEST. Plain text, so that the Go constants of the attendance
-        correction source keep their names. Absent or null when no exception applies.
-      type: [string, "null"]
+        Who made the day exception, `HR` or `REQUEST`. Absent or null when no exception applies.
+      oneOf: [{ $ref: "#/ScheduleExceptionSource" }, { type: "null" }]
 
 ResponseMeScheduleDay:
   type: object

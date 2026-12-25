@@ -289,7 +289,7 @@ ResponseOvertimeOrder:
     One order with its steps and its realization. `row_version` is the version that cancel sends as
     `expected_version`. `current_step_order` is the step that decides now and is null when the order is not `PENDING`.
     `my_step_order` is the `PENDING` step that waits for the caller and is null when no step waits for the caller; the
-    page shows the link to the Antrean Persetujuan only then. An order outside the scope and a missing order give the
+    page shows the link to the Antrean Persetujuan only when `my_step_order` is non-null. An order outside the scope and a missing order give the
     same 404 body.
   required: [id, reference, status, employee_id, employee_number, employee_name, created_by_name, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, current_step_order, my_step_order, steps, realization, accepted_at, decided_at, cancelled_at, created_at, row_version]
   properties:
@@ -663,8 +663,8 @@ ResponseOvertimeHolidayWorkList:
 RequestOvertimeHolidayDecision:
   type: object
   description: >-
-    `APPROVE` writes the credit through the port in the same transaction. `REFUSE` needs a `note` of 10 to 500
-    characters; a missing or short note gives 422. `expected_proposal_revision` is the `proposal_revision` that the row
+    `APPROVE` writes the credit through the port in the same transaction. A `note` is a string of 1 to 500 characters.
+    `REFUSE` needs a `note` of 10 to 500 characters; a missing or short note gives 422. `expected_proposal_revision` is the `proposal_revision` that the row
     showed; another value gives 409 `STALE_PROPOSAL`. A record that is not `ready` gives 409 `REALIZATION_PENDING` for
     both decisions. The same key and body replay the first result with 200.
   required: [idempotency_key, decision, expected_proposal_revision]
@@ -679,5 +679,15 @@ RequestOvertimeHolidayDecision:
       minimum: 1
     note:
       type: string
-      minLength: 10
+      minLength: 1
       maxLength: 500
+  if:
+    required: [decision]
+    properties:
+      decision:
+        const: REFUSE
+  then:
+    required: [note]
+    properties:
+      note:
+        minLength: 10

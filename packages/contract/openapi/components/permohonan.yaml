@@ -14,6 +14,11 @@ PermohonanKind:
   type: string
   enum: [TIME_OFF, DAY_CHANGE, ATTENDANCE, CANCELLATION]
 
+PermohonanFormKind:
+  type: string
+  description: The kinds that a form creates or previews. A `CANCELLATION` has its own route and is not a form kind.
+  enum: [TIME_OFF, DAY_CHANGE, ATTENDANCE]
+
 PermohonanStatus:
   type: string
   enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXPIRED]
@@ -165,18 +170,83 @@ ResponsePermohonanFormOptions:
 # The three kinds share the field names below. The service reads only the fields of the kind and answers 422
 # `VALIDATION_ERROR` for a field of another kind or a missing required one. Each body is its own schema because
 # a body refuses an unknown field and `allOf` with `additionalProperties: false` cannot add a field.
+PermohonanFormKindRules:
+  description: >-
+    The fields that each kind needs and refuses, shared by the four form bodies (preview and create, own and on
+    behalf). The check only adds rules; the field list and `additionalProperties` stay in each body. The schema check
+    gives 422 for a missing required field and for a field of another kind. The service still checks the values
+    (for example which proposed times an `attendance_kind` needs).
+  allOf:
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: TIME_OFF
+      then:
+        required: [leave_type_id, start_date]
+        not:
+          anyOf:
+            - required: [work_date]
+            - required: [change_kind]
+            - required: [custom_start]
+            - required: [custom_end]
+            - required: [attendance_kind]
+            - required: [proposed_in]
+            - required: [proposed_out]
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: DAY_CHANGE
+      then:
+        required: [work_date, change_kind]
+        not:
+          anyOf:
+            - required: [leave_type_id]
+            - required: [start_date]
+            - required: [end_date]
+            - required: [day_part]
+            - required: [attendance_kind]
+            - required: [proposed_in]
+            - required: [proposed_out]
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: ATTENDANCE
+      then:
+        required: [work_date, attendance_kind]
+        not:
+          anyOf:
+            - required: [leave_type_id]
+            - required: [start_date]
+            - required: [end_date]
+            - required: [day_part]
+            - required: [change_kind]
+            - required: [custom_start]
+            - required: [custom_end]
+    - if:
+        required: [change_kind]
+        properties:
+          change_kind:
+            const: CUSTOM_HOURS
+      then:
+        required: [custom_start, custom_end]
+
 RequestPermohonanPreview:
   type: object
   description: >-
     The form of the employee, without a key and without files. It writes nothing. `TIME_OFF` needs `leave_type_id`,
     `start_date`, and optional `end_date` and `day_part`. `DAY_CHANGE` needs `work_date` and `change_kind` (with both
     times for `CUSTOM_HOURS`). `ATTENDANCE` needs `work_date`, `attendance_kind`, and the proposed times. `end_date` is
-    a missing key for a one-day request.
+    a missing key for a one-day request. A field of another kind gives 422 (`PermohonanFormKindRules`).
   required: [kind]
   additionalProperties: false
+  allOf:
+    - $ref: "#/PermohonanFormKindRules"
   properties:
     kind:
-      $ref: "#/PermohonanKind"
+      $ref: "#/PermohonanFormKind"
     leave_type_id:
       $ref: "./common.yaml#/Guid"
     start_date:
@@ -207,11 +277,13 @@ RequestPermohonanPreviewOnBehalf:
   description: The preview of HR for one employee (BR11). The fields are those of `RequestPermohonanPreview` plus `employee_id`.
   required: [employee_id, kind]
   additionalProperties: false
+  allOf:
+    - $ref: "#/PermohonanFormKindRules"
   properties:
     employee_id:
       $ref: "./common.yaml#/Guid"
     kind:
-      $ref: "#/PermohonanKind"
+      $ref: "#/PermohonanFormKind"
     leave_type_id:
       $ref: "./common.yaml#/Guid"
     start_date:
@@ -269,13 +341,13 @@ RequestPermohonanCreate:
     the same kind, type, and sub-kind (BR9).
   required: [kind, idempotency_key]
   additionalProperties: false
+  allOf:
+    - $ref: "#/PermohonanFormKindRules"
   properties:
     idempotency_key:
       $ref: "#/PermohonanIdempotencyKey"
     kind:
-      type: string
-      description: A kind that an employee may create. A `CANCELLATION` has its own route.
-      enum: [TIME_OFF, DAY_CHANGE, ATTENDANCE]
+      $ref: "#/PermohonanFormKind"
     previous_request_id:
       $ref: "./common.yaml#/Guid"
     leave_type_id:
@@ -310,6 +382,8 @@ RequestPermohonanCreateOnBehalf:
     and `on_behalf_reason`. An employee outside the company access list gives 404.
   required: [employee_id, on_behalf_reason, kind, idempotency_key]
   additionalProperties: false
+  allOf:
+    - $ref: "#/PermohonanFormKindRules"
   properties:
     idempotency_key:
       $ref: "#/PermohonanIdempotencyKey"
@@ -318,8 +392,7 @@ RequestPermohonanCreateOnBehalf:
     on_behalf_reason:
       $ref: "#/PermohonanOnBehalfReason"
     kind:
-      type: string
-      enum: [TIME_OFF, DAY_CHANGE, ATTENDANCE]
+      $ref: "#/PermohonanFormKind"
     previous_request_id:
       $ref: "./common.yaml#/Guid"
     leave_type_id:
@@ -604,7 +677,9 @@ ResponsePermohonanRequest:
     the one of `kind`; the others are null. `can_decide`, `can_cancel`, `can_resubmit`, and `cancellable_days` are
     computed by the server for the caller (S10): `can_decide` is true when the caller may decide the current step
     now (BR3, BR5, BR20); `can_cancel` is true for the requester of a `PENDING` request; `can_resubmit` is true for
-    the requester of a `REJECTED` request that has no resubmit yet (BR9); `cancellable_days` lists the future active
+    the requester of a `REJECTED` request that has no resubmit yet and is not a resubmit itself, that is, whose
+    `previous_request_id` is null (BR9; a resubmit of a resubmit gives 422 `RESUBMIT_LIMIT`, so the flag is false
+    there); `cancellable_days` lists the future active
     claims of an `APPROVED` `TIME_OFF` or `DAY_CHANGE` of the requester (BR17). Each flag is false and the list is
     empty on a read that is not the own `/me/` read or the approver read.
   required:
@@ -636,6 +711,51 @@ ResponsePermohonanRequest:
     - can_cancel
     - can_resubmit
     - cancellable_days
+  allOf:
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: TIME_OFF
+      then:
+        properties:
+          time_off: { type: object }
+          day_change: { type: "null" }
+          attendance: { type: "null" }
+          cancellation: { type: "null" }
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: DAY_CHANGE
+      then:
+        properties:
+          time_off: { type: "null" }
+          day_change: { type: object }
+          attendance: { type: "null" }
+          cancellation: { type: "null" }
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: ATTENDANCE
+      then:
+        properties:
+          time_off: { type: "null" }
+          day_change: { type: "null" }
+          attendance: { type: object }
+          cancellation: { type: "null" }
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: CANCELLATION
+      then:
+        properties:
+          time_off: { type: "null" }
+          day_change: { type: "null" }
+          attendance: { type: "null" }
+          cancellation: { type: object }
   properties:
     id:
       $ref: "./common.yaml#/Guid"
@@ -865,8 +985,9 @@ ResponsePermohonanInbox:
 ResponsePermohonanInboxOvertimeOrder:
   type: object
   description: >-
-    The detail of one overtime order item, from `approvalinbox.Source.Get` of the module `overtime`. The enums are owned
-    by `overtime`, so they are strings here. `can_decide` is true when the caller may decide the current step now.
+    The detail of one overtime order item, from `approvalinbox.Source.Get` of the module `overtime`. `status`,
+    `day_type`, `compensation`, and `steps` use the schemas of `overtime`, so this detail and `ResponseOvertimeOrder`
+    accept the same values. `can_decide` is true when the caller may decide the current step now.
   required: [id, reference, employee_id, employee_name, created_by_name, status, day_type, compensation, window_start, window_end, reason, current_step_order, steps, can_decide]
   properties:
     id:
@@ -880,11 +1001,11 @@ ResponsePermohonanInboxOvertimeOrder:
     created_by_name:
       type: string
     status:
-      type: string
+      $ref: "./overtime.yaml#/OvertimeOrderStatus"
     day_type:
-      type: string
+      $ref: "./overtime.yaml#/OvertimeDayType"
     compensation:
-      type: string
+      $ref: "./overtime.yaml#/OvertimeCompensation"
     window_start:
       $ref: "#/PermohonanInstant"
     window_end:
@@ -896,7 +1017,7 @@ ResponsePermohonanInboxOvertimeOrder:
     steps:
       type: array
       items:
-        $ref: "#/PermohonanStep"
+        $ref: "./overtime.yaml#/OvertimeStep"
     can_decide:
       type: boolean
 

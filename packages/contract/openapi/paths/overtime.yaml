@@ -213,9 +213,9 @@
       Create an order for a direct report of the caller on the date of the window start. It starts the workflow and
       notifies the approver. An employee who is not a direct report gives 403 `NOT_DIRECT_REPORT`; an act-as token
       gives 403 `ACT_AS_BLOCKED`. The rule refusals are 422 (`WORK_DATE_MISMATCH`, `PAST_DATE`, `NOT_ELIGIBLE`,
-      `INSIDE_SCHEDULE`, `OVERTIME_DAILY_LIMIT`, `OVERTIME_WEEKLY_LIMIT`, `OVERLAP`). A race on the same window gives
-      409. The same key and body replay the first result with 200; the same key with another body gives 409
-      `IDEMPOTENCY_CONFLICT`. An employee outside the scope and a missing employee give the same 404 body. Consumer:
+      `INSIDE_SCHEDULE`, `OVERTIME_DAILY_LIMIT`, `OVERTIME_WEEKLY_LIMIT`, `OVERLAP`). Two requests that race on the same
+      window also give 422 `OVERLAP`: the exclusion constraint maps to the same code (BR7). The same key and body
+      replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. An employee outside the scope and a missing employee give the same 404 body. Consumer:
       the create panel.
     x-permission: "overtime:order:create"
     requestBody:
@@ -267,7 +267,8 @@
     description: >-
       Derive the work date, the day type, and the minutes of a window, check the schedule overlap, the eligibility, the
       daily and weekly sums, and the overlap with other orders, and return the day and week totals. It writes nothing
-      and uses the same range check as the create call. The refusals are the same 422 codes as the create call.
+      and uses the same range check as the create call. The refusals are the same 422 codes as the create call, except
+      `WORK_DATE_MISMATCH`: the preview derives the work date and takes none from the client.
       Consumer: the create panel.
     x-permission: "overtime:order:create"
     requestBody:

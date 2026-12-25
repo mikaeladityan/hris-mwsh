@@ -4,7 +4,7 @@
 # routes need the existing key `master-data:manage`; `leave:balance:read` and `leave:balance:adjust` are new keys.
 # Every body refuses an unknown field with 422. A mutation takes an `idempotency_key` (S11); a missing key gives 422.
 # The adjustment, the upload, and the type writes carry `x-guards: [forbid-act-as]` (an act-as token gets 403
-# `ACT_AS_BLOCKED`). The six type writes also need the all-company access (data rule 9): another token gets 403.
+# `ACT_AS_BLOCKED`). The four type writes also need the all-company access (data rule 9): another token gets 403.
 # An out-of-scope employee and a missing employee give the same 404 body.
 # Error codes (module codes inside `ErrorBody.code`): INSUFFICIENT_BALANCE, EMPLOYEE_INACTIVE, SELF_ADJUST,
 # IDEMPOTENCY_CONFLICT, NOT_PREVIEWED, TYPE_CODE_TAKEN, CONFLICT, ACT_AS_BLOCKED, RATE_LIMITED, FILE_TOO_LARGE,
