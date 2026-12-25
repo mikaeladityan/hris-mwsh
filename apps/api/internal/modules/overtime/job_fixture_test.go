@@ -109,6 +109,10 @@ func (e *jobEnv) delayMinutes(value string) {
 	e.exec(`INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
 		VALUES ($1, 'overtime', $1, 'text', '{}'::jsonb, ARRAY['global','company','position']::settings_scope_level[], now())
 		ON CONFLICT (key) DO NOTHING`, KeyRealizationDelayMinutes.String())
+	// The catalog sync seeds an open global version of this key. The no-overlap constraint refuses a second one, so the
+	// fixture replaces the seeded version. The test database is a clone, so the template stays whole.
+	e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key = $1 AND scope_level = 'global' AND id NOT LIKE $2`,
+		KeyRealizationDelayMinutes.String(), e.prefix+"%")
 	e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, updated_at)
 		VALUES ($1, $2, 'global', $3::jsonb, '2020-01-01', now())`, e.prefix+"delay", KeyRealizationDelayMinutes.String(), value)
 }
