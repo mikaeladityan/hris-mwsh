@@ -139,6 +139,15 @@ describe("OvertimeOrderList", () => {
         expect(cells[5]!.textContent).toBe("Menunggu");
     });
 
+    it("shows the same instant in the zone of each row: 18.00 WIB and 19.00 WITA (tofe-r1-s49-F1)", () => {
+        Object.assign(mocks.list, {
+            data: { items: [row(), row({ id: "x2", reference: "LMB-0002", time_zone: "Asia/Makassar" })], total: 2, page: 1, take: 25 },
+        });
+        renderList();
+        const times = screen.getAllByRole("row").slice(1).map((line) => within(line).getAllByRole("cell")[3]!.textContent);
+        expect(times).toEqual(["18.00-20.00 WIB", "19.00-21.00 WITA"]);
+    });
+
     it("asks the server for page and take 25 with the filters of the URL", () => {
         renderList({ page: 2, status: "ACTIVE" });
         expect(mocks.listCalls).toContainEqual({ page: 2, take: 25, status: "ACTIVE" });
@@ -211,7 +220,11 @@ describe("OvertimeOrderDetailLink_AC5", () => {
     });
 
     it("also opens for the HR step key", () => {
-        Object.assign(mocks.detail, { data: detail({ my_step_order: 2 }) });
+        const steps = [
+            { step_order: 1, approver_kind: "ATASAN", approver_name: "Siti Aminah", status: "APPROVED", decided_at: "2027-03-06T02:00:00.000Z", note: null, due_at: null },
+            { step_order: 2, approver_kind: "HR", approver_name: null, status: "PENDING", decided_at: null, note: null, due_at: null },
+        ];
+        Object.assign(mocks.detail, { data: detail({ steps, current_step_order: 2, my_step_order: 2 }) });
         renderWith(<OvertimeOrderDetail id={ID} />, [PERMISSIONS.overtime.read, PERMISSIONS.overtime.hrStepApprove]);
         expect(screen.getByRole("link", { name: "Buka di Antrean Persetujuan" })).toBeTruthy();
     });
@@ -242,6 +255,28 @@ describe("OvertimeOrderDetail", () => {
         expect(screen.getByText("Menyelesaikan laporan akhir bulan")).toBeTruthy();
         expect(screen.getByText("1 jam 30 menit")).toBeTruthy();
         expect(screen.getByText("Belum diverifikasi")).toBeTruthy();
+    });
+
+    it("shows the window of a Makassar order in WITA (tofe-r1-s49-F1)", () => {
+        Object.assign(mocks.detail, { data: detail({ time_zone: "Asia/Makassar" }) });
+        renderWith(<OvertimeOrderDetail id={ID} />, [PERMISSIONS.overtime.read]);
+        expect(screen.getByText("8 Mar 2027, 19.00 sampai 21.00 WITA")).toBeTruthy();
+    });
+
+    it("shows the approver name and the status of each step inside the `Persetujuan` section (tofe-r1-s49-F3)", () => {
+        const steps = [
+            { step_order: 1, approver_kind: "ATASAN", approver_name: "Siti Aminah", status: "APPROVED", decided_at: "2027-03-06T02:00:00.000Z", note: null, due_at: null },
+            { step_order: 2, approver_kind: "HR", approver_name: "Rina HR", status: "PENDING", decided_at: null, note: null, due_at: null },
+        ];
+        Object.assign(mocks.detail, { data: detail({ steps, current_step_order: 2 }) });
+        renderWith(<OvertimeOrderDetail id={ID} />, [PERMISSIONS.overtime.read]);
+        const section = screen.getByRole("heading", { name: "Persetujuan" }).closest("section")!;
+        const items = within(section).getAllByRole("listitem");
+        expect(items).toHaveLength(2);
+        expect(items[0]!.textContent).toContain("Siti Aminah");
+        expect(items[0]!.textContent).toContain("Disetujui");
+        expect(items[1]!.textContent).toContain("Rina HR");
+        expect(items[1]!.textContent).toContain("Menunggu Keputusan");
     });
 
     it("shows `Batalkan Perintah` only when the server sets `can_cancel` (AC18, S10)", () => {

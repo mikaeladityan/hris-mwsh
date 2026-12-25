@@ -398,10 +398,15 @@ describe("OvertimeHolidayList", () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Tolak" }));
         expect(await within(dialog).findByText("Catatan wajib diisi saat menolak")).toBeTruthy();
         expect(mocks.decide.submit).not.toHaveBeenCalled();
-        fireEvent.change(within(dialog).getByLabelText(/Catatan/), { target: { value: "Tidak ada bukti kerja" } });
+        // Nine characters stay below the minimum of BR11 (tofe-r1-s48-F1).
+        fireEvent.change(within(dialog).getByLabelText(/Catatan/), { target: { value: "123456789" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Tolak" }));
+        expect(await within(dialog).findByText("Catatan minimal 10 karakter")).toBeTruthy();
+        expect(mocks.decide.submit).not.toHaveBeenCalled();
+        fireEvent.change(within(dialog).getByLabelText(/Catatan/), { target: { value: "1234567890" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Tolak" }));
         await waitFor(() => expect(mocks.decide.submit).toHaveBeenCalledTimes(1));
-        expect(mocks.decide.submit).toHaveBeenCalledWith({ id: ID, body: { decision: "REFUSE", expected_proposal_revision: 3, note: "Tidak ada bukti kerja" } });
+        expect(mocks.decide.submit).toHaveBeenCalledWith({ id: ID, body: { decision: "REFUSE", expected_proposal_revision: 3, note: "1234567890" } });
     });
 
     it("HolidayStaleProposalReload: a 409 STALE_PROPOSAL reloads the list row, and the dialog shows the new units", async () => {

@@ -141,6 +141,12 @@ describe("permission-gated reads (skipToken)", () => {
     const allowed = setup(user(["overtime:verify"]));
     renderHook(() => useOvertimeRealizationList({ tab: "pending" }), { wrapper: allowed.wrapper });
     await waitFor(() => expect(vi.mocked(overtimeService.listRealizations).mock.calls).toEqual([[{ tab: "pending" }]]));
+
+    // A holder of `overtime:read` alone opens the list too (tofe-r1-s50-F4).
+    vi.mocked(overtimeService.listRealizations).mockClear();
+    const reader = setup(user(["overtime:read"]));
+    renderHook(() => useOvertimeRealizationList({ tab: "done" }), { wrapper: reader.wrapper });
+    await waitFor(() => expect(vi.mocked(overtimeService.listRealizations).mock.calls).toEqual([[{ tab: "done" }]]));
   });
 
   it("opens the holiday work list for holiday-work:validate or read only", async () => {
@@ -152,6 +158,12 @@ describe("permission-gated reads (skipToken)", () => {
     const allowed = setup(user(["overtime:holiday-work:validate"]));
     renderHook(() => useOvertimeHolidayWork({ tab: "pending" }), { wrapper: allowed.wrapper });
     await waitFor(() => expect(vi.mocked(overtimeService.listHolidayWork).mock.calls).toEqual([[{ tab: "pending" }]]));
+
+    // A holder of `overtime:read` alone opens the list too (tofe-r1-s50-F4).
+    vi.mocked(overtimeService.listHolidayWork).mockClear();
+    const reader = setup(user(["overtime:read"]));
+    renderHook(() => useOvertimeHolidayWork({ tab: "done" }), { wrapper: reader.wrapper });
+    await waitFor(() => expect(vi.mocked(overtimeService.listHolidayWork).mock.calls).toEqual([[{ tab: "done" }]]));
   });
 });
 
@@ -244,6 +256,31 @@ describe("holiday work decision write", () => {
     const keys = spy.mock.calls.map((call) => call[0]?.queryKey);
     expect(keys).toContainEqual(["leave"]);
     expect(keys).toContainEqual([...OVERTIME_KEY]);
+  });
+
+  it("keeps the uncertain attempt through a 429 on the resend, then resends the first key and payload again (tofe-r1-s50-F3)", async () => {
+    const { wrapper } = setup();
+    vi.mocked(overtimeService.decideHolidayWork)
+      .mockRejectedValueOnce(new Error("network"))
+      .mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { success: false, code: "RATE_LIMITED", message: "Terlalu banyak permintaan" }))
+      .mockResolvedValue({ id: ID } as never);
+    const { result } = renderHook(() => useFormOvertimeHolidayDecision(useOvertimeHolidayDecisionSlot(), ID), { wrapper });
+    await act(async () => {
+      await result.current.submit({ id: ID, body: { decision: "APPROVE", expected_proposal_revision: 4 } }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.uncertain).toBe(true));
+    await act(async () => {
+      await result.current.resend().catch(() => undefined);
+    });
+    expect(result.current.uncertain).toBe(true);
+    await act(async () => {
+      await result.current.resend();
+    });
+    const calls = vi.mocked(overtimeService.decideHolidayWork).mock.calls;
+    expect(calls).toHaveLength(3);
+    expect(calls[1]).toEqual(calls[0]);
+    expect(calls[2]).toEqual(calls[0]);
+    await waitFor(() => expect(result.current.uncertain).toBe(false));
   });
 
   it("treats a confirmed 409 STALE_PROPOSAL as a failure, not as a lost answer", async () => {
