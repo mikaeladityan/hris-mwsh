@@ -8116,10 +8116,10 @@ export interface components {
             wfa_area_name?: string | null;
         };
         /**
-         * @description The last four members (BR51) belong to the work place of an entry: MODE_WITHOUT_HOURS is BLOCK; the other three are WARN and can hold a reason.
+         * @description The four members before the last (BR51) belong to the work place of an entry: MODE_WITHOUT_HOURS is BLOCK; the other three are WARN and can hold a reason. EMPLOYEE_ON_TIME_OFF (the last member, time off delta, amendment A4) is WARN: the employee has approved time off on the date of an entry. It can hold a reason.
          * @enum {string}
          */
-        ScheduleRuleCode: "EMPTY_SHIFT" | "DOUBLE_ASSIGNMENT" | "OVERLAP" | "INACTIVE_EMPLOYEE" | "WEEKLY_OFF_COUNT" | "MIN_REST" | "TIME_ZONE" | "PLACEMENT_MISMATCH" | "MODE_WITHOUT_HOURS" | "MODE_ON_DAY_OFF" | "MODE_ARRANGEMENT_MISMATCH" | "EMPTY_WORK_MODE";
+        ScheduleRuleCode: "EMPTY_SHIFT" | "DOUBLE_ASSIGNMENT" | "OVERLAP" | "INACTIVE_EMPLOYEE" | "WEEKLY_OFF_COUNT" | "MIN_REST" | "TIME_ZONE" | "PLACEMENT_MISMATCH" | "MODE_WITHOUT_HOURS" | "MODE_ON_DAY_OFF" | "MODE_ARRANGEMENT_MISMATCH" | "EMPTY_WORK_MODE" | "EMPLOYEE_ON_TIME_OFF";
         /** @enum {string} */
         ScheduleSeverity: "BLOCK" | "WARN";
         /** @description A conflict finding that the server computes (BR14, BR15). `work_date` is null for WEEKLY_OFF_COUNT; then `week_start` is the first day of the counted week. */
