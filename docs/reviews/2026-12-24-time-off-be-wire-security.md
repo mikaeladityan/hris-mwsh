@@ -7,7 +7,7 @@ Scope: (apps/api) internal/app (wiring, mounts, catalog sync), cmd/worker (job r
 Skill: backend-security-review
 Findings: no high and no medium finding. 4 low findings, all accepted with an owner: L1 (the import job of leave does not read the key `leave:balance:adjust` again; deferred from the be-leave evidence; no code change), L2 (the queue caller of the two overtime routes reads the company access list before the transaction of the decision), L3 (the post-sync seed and `seed-atasan` write Settings versions and workflow versions with no activity line), L4 (the first-approver notice is a code default text). Details are below.
 Remediation: L1 is decided here: accepted with a follow-up for the next job that touches the leave import. L2 is fixed by CODE review r1 (`towire-r1-s12-F1`): the decision now reads the company access list inside its transaction. L3 and L4 need no change.
-Re-review: security-quality: PASS (730 changed files, 2 security scope(s)) after CODE review r1 fixes
+Re-review: security-quality: PASS (731 changed files, 2 security scope(s)) after CODE review r2 fixes (`towire-r2-*`). The r2 changes: the scope test now revokes the access between the start of the request and the BEGIN of the decision transaction, so a scope read before the transaction fails it (L2); a replay of a decision without a stored answer answers the current state and stores nothing (S11); the seed starts the per-type versions on a fixed early date and fills the history of a database that an older run seeded late (BR3, BR13); the overtime `TimeOffReader` binding is dropped from T67 (Amendment W1). A revocation that commits after the scope read and before the decision commits stays a follow-up, as in the decision of requests.
 Status: PASS
 
 ## Entry points reviewed
