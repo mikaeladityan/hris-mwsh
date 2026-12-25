@@ -338,7 +338,7 @@ SELECT * FROM overtime_realizations WHERE order_id = sqlc.arg(order_id)::text;
 -- The HR list. status is PROPOSED (tab pending) or VERIFIED (tab done). The company access list cuts the rows (BR15).
 SELECT r.*, o.employee_id AS employee_id, o.company_id AS company_id, o.work_date AS work_date,
        o.window_start AS window_start, o.window_end AS window_end, o.window_minutes AS window_minutes,
-       o.day_type AS day_type, o.compensation AS compensation,
+       o.day_type AS day_type, o.compensation AS compensation, o.reference AS order_reference,
        e.full_name AS employee_name, e.employee_number AS employee_number, (count(*) OVER ())::bigint AS total
 FROM overtime_realizations r
 JOIN overtime_orders o ON o.id = r.order_id
@@ -531,3 +531,99 @@ WHERE e.work_date = sqlc.arg(work_date)::date
   )
 ORDER BY e.employee_id
 LIMIT sqlc.arg(batch_size)::int;
+
+-- ===== Reads of the routes (plan T61) =====
+
+-- name: EmployeeOfAccount :one
+-- The employee of the token account (self-service routes read the employee from the token, never from the request, S05).
+SELECT id, company_id FROM employees WHERE account_id = sqlc.arg(account_id)::text;
+
+-- name: WorkZones :many
+-- The IANA zone of the work location of each (employee, date) pair, in one read (D09, amendment A1). The effective
+-- assignment is the live row that covers the date with the highest (priority, period start), the rule of the placement
+-- reader. A pair with no location has a NULL zone: the service reads it as UTC, as the order service does.
+SELECT p.employee_id::text AS employee_id, p.work_date::date AS work_date, l.time_zone AS time_zone
+FROM (
+    SELECT unnest(sqlc.arg(employee_ids)::text[]) AS employee_id, unnest(sqlc.arg(work_dates)::date[]) AS work_date
+) p
+LEFT JOIN LATERAL (
+    SELECT a.location_id
+    FROM employee_assignments a
+    WHERE a.employee_id = p.employee_id AND a.cancelled_at IS NULL AND a.period @> p.work_date
+    ORDER BY a.priority DESC, lower(a.period) DESC
+    LIMIT 1
+) eff ON true
+LEFT JOIN locations l ON l.id = eff.location_id;
+
+-- name: GetOrderView :one
+-- One order with the names of its employee and of its creator.
+SELECT o.*, e.full_name AS employee_name, e.employee_number AS employee_number, c.full_name AS created_by_name
+FROM overtime_orders o
+JOIN employees e ON e.id = o.employee_id
+JOIN employees c ON c.id = o.created_by_employee_id
+WHERE o.id = sqlc.arg(id)::text;
+
+-- name: ListStepViews :many
+-- The steps of a set of orders with the approver name (the stored Atasan, or the account that decided), in one read (D09).
+SELECT s.*, ae.full_name AS stored_approver_name, de.full_name AS decider_name
+FROM overtime_order_steps s
+LEFT JOIN employees ae ON ae.id = s.approver_employee_id
+LEFT JOIN employees de ON de.account_id = s.decided_by_account_id
+WHERE s.order_id = ANY (sqlc.arg(order_ids)::text[])
+ORDER BY s.order_id, s.step_order;
+
+-- name: ListOwnOrders :many
+-- The own list (api.md, ui.md chips). sort_rank 0 is an APPROVED order that waits for the employee, so it sorts first inside
+-- "all". The order is sort_rank, window_start descending, id. The cursor is the last row of the previous page: rows strictly
+-- after it. chip is all, to_accept, active, or done. The server clock comes in as now.
+WITH own AS (
+    SELECT o.*, (CASE WHEN o.status = 'APPROVED' AND o.window_start > sqlc.arg(now)::timestamptz THEN 0 ELSE 1 END)::int AS sort_rank
+    FROM overtime_orders o
+    WHERE o.employee_id = sqlc.arg(employee_id)::text
+)
+SELECT *
+FROM own
+WHERE (CASE sqlc.arg(chip)::text
+        WHEN 'to_accept' THEN status = 'APPROVED' AND window_start > sqlc.arg(now)::timestamptz
+        WHEN 'active' THEN status = 'ACTIVE' AND window_end > sqlc.arg(now)::timestamptz
+        WHEN 'done' THEN NOT (status = 'APPROVED' AND window_start > sqlc.arg(now)::timestamptz)
+                     AND NOT (status = 'ACTIVE' AND window_end > sqlc.arg(now)::timestamptz)
+        ELSE true
+      END)
+  AND (sqlc.narg(after_id)::text IS NULL
+       OR sort_rank > sqlc.narg(after_rank)::int
+       OR (sort_rank = sqlc.narg(after_rank)::int AND window_start < sqlc.narg(after_start)::timestamptz)
+       OR (sort_rank = sqlc.narg(after_rank)::int AND window_start = sqlc.narg(after_start)::timestamptz AND id > sqlc.narg(after_id)::text))
+ORDER BY sort_rank, window_start DESC, id
+LIMIT sqlc.arg(page_limit)::int;
+
+-- name: GetRealizationView :one
+-- One realization with its order and employee.
+SELECT r.*, o.reference AS order_reference, o.employee_id AS employee_id, o.company_id AS company_id, o.work_date AS work_date,
+       o.window_start AS window_start, o.window_end AS window_end, o.day_type AS day_type, o.compensation AS compensation,
+       e.full_name AS employee_name
+FROM overtime_realizations r
+JOIN overtime_orders o ON o.id = r.order_id
+JOIN employees e ON e.id = o.employee_id
+WHERE r.id = sqlc.arg(id)::text;
+
+-- name: ListVerificationViews :many
+-- The history of one realization, the oldest first, with the name of the verifier (the employee of the account, else the
+-- account email).
+SELECT v.*, e.full_name AS verifier_name, a.email AS verifier_email
+FROM overtime_verifications v
+LEFT JOIN employees e ON e.account_id = v.verified_by_account_id
+LEFT JOIN accounts a ON a.id = v.verified_by_account_id
+WHERE v.realization_id = sqlc.arg(realization_id)::text
+ORDER BY v.revision_no;
+
+-- name: EmployeeNames :many
+-- Id, number, and name of a set of employees (the lookup of direct reports).
+SELECT id, employee_number, full_name FROM employees WHERE id = ANY (sqlc.arg(ids)::text[]) ORDER BY full_name, id;
+
+-- name: GetHolidayWorkView :one
+-- One holiday work record with its employee, for the answer of a decision.
+SELECT h.*, e.company_id AS company_id, e.full_name AS employee_name, e.employee_number AS employee_number
+FROM overtime_holiday_work h
+JOIN employees e ON e.id = h.employee_id
+WHERE h.id = sqlc.arg(id)::text;

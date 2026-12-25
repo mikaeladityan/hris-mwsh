@@ -576,6 +576,56 @@ func (q *Queries) EmployeeAccounts(ctx context.Context, employeeIds []string) ([
 	return items, nil
 }
 
+const employeeNames = `-- name: EmployeeNames :many
+SELECT id, employee_number, full_name FROM employees WHERE id = ANY ($1::text[]) ORDER BY full_name, id
+`
+
+type EmployeeNamesRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+}
+
+// Id, number, and name of a set of employees (the lookup of direct reports).
+func (q *Queries) EmployeeNames(ctx context.Context, ids []string) ([]EmployeeNamesRow, error) {
+	rows, err := q.db.Query(ctx, employeeNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EmployeeNamesRow{}
+	for rows.Next() {
+		var i EmployeeNamesRow
+		if err := rows.Scan(&i.ID, &i.EmployeeNumber, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const employeeOfAccount = `-- name: EmployeeOfAccount :one
+
+SELECT id, company_id FROM employees WHERE account_id = $1::text
+`
+
+type EmployeeOfAccountRow struct {
+	ID        string
+	CompanyID string
+}
+
+// ===== Reads of the routes (plan T61) =====
+// The employee of the token account (self-service routes read the employee from the token, never from the request, S05).
+func (q *Queries) EmployeeOfAccount(ctx context.Context, accountID string) (EmployeeOfAccountRow, error) {
+	row := q.db.QueryRow(ctx, employeeOfAccount, accountID)
+	var i EmployeeOfAccountRow
+	err := row.Scan(&i.ID, &i.CompanyID)
+	return i, err
+}
+
 const expireOrder = `-- name: ExpireOrder :execrows
 UPDATE overtime_orders
 SET status = 'EXPIRED', current_step_order = NULL, expired_at = $1::timestamptz,
@@ -650,6 +700,59 @@ func (q *Queries) GetHolidayWork(ctx context.Context, id string) (OvertimeHolida
 		&i.DecisionNote,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getHolidayWorkView = `-- name: GetHolidayWorkView :one
+SELECT h.id, h.employee_id, h.work_date, h.source, h.reference_minutes, h.worked_minutes, h.proposed_units, h.proposal_revision, h.status, h.decided_by_account_id, h.decided_at, h.decision_note, h.created_at, h.updated_at, e.company_id AS company_id, e.full_name AS employee_name, e.employee_number AS employee_number
+FROM overtime_holiday_work h
+JOIN employees e ON e.id = h.employee_id
+WHERE h.id = $1::text
+`
+
+type GetHolidayWorkViewRow struct {
+	ID                 string
+	EmployeeID         string
+	WorkDate           pgtype.Date
+	Source             string
+	ReferenceMinutes   int32
+	WorkedMinutes      int32
+	ProposedUnits      int32
+	ProposalRevision   int32
+	Status             string
+	DecidedByAccountID pgtype.Text
+	DecidedAt          pgtype.Timestamptz
+	DecisionNote       pgtype.Text
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+	CompanyID          string
+	EmployeeName       string
+	EmployeeNumber     string
+}
+
+// One holiday work record with its employee, for the answer of a decision.
+func (q *Queries) GetHolidayWorkView(ctx context.Context, id string) (GetHolidayWorkViewRow, error) {
+	row := q.db.QueryRow(ctx, getHolidayWorkView, id)
+	var i GetHolidayWorkViewRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.Source,
+		&i.ReferenceMinutes,
+		&i.WorkedMinutes,
+		&i.ProposedUnits,
+		&i.ProposalRevision,
+		&i.Status,
+		&i.DecidedByAccountID,
+		&i.DecidedAt,
+		&i.DecisionNote,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CompanyID,
+		&i.EmployeeName,
+		&i.EmployeeNumber,
 	)
 	return i, err
 }
@@ -737,6 +840,84 @@ func (q *Queries) GetOrderByCreateKey(ctx context.Context, arg GetOrderByCreateK
 	return i, err
 }
 
+const getOrderView = `-- name: GetOrderView :one
+SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, e.full_name AS employee_name, e.employee_number AS employee_number, c.full_name AS created_by_name
+FROM overtime_orders o
+JOIN employees e ON e.id = o.employee_id
+JOIN employees c ON c.id = o.created_by_employee_id
+WHERE o.id = $1::text
+`
+
+type GetOrderViewRow struct {
+	ID                  string
+	Reference           string
+	EmployeeID          string
+	CompanyID           string
+	CreatedByEmployeeID string
+	CreatedByAccountID  string
+	WorkDate            pgtype.Date
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	WindowMinutes       pgtype.Int4
+	DayType             string
+	Compensation        string
+	Reason              string
+	Status              string
+	CurrentStepOrder    pgtype.Int4
+	WorkflowVersionID   string
+	RowVersion          int32
+	IdempotencyKey      string
+	RequestHash         string
+	AcceptedAt          pgtype.Timestamptz
+	AcceptedByAccountID pgtype.Text
+	DecidedAt           pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	EmployeeName        string
+	EmployeeNumber      string
+	CreatedByName       string
+}
+
+// One order with the names of its employee and of its creator.
+func (q *Queries) GetOrderView(ctx context.Context, id string) (GetOrderViewRow, error) {
+	row := q.db.QueryRow(ctx, getOrderView, id)
+	var i GetOrderViewRow
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.CreatedByEmployeeID,
+		&i.CreatedByAccountID,
+		&i.WorkDate,
+		&i.WindowStart,
+		&i.WindowEnd,
+		&i.WindowMinutes,
+		&i.DayType,
+		&i.Compensation,
+		&i.Reason,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.RowVersion,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.AcceptedAt,
+		&i.AcceptedByAccountID,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.EmployeeName,
+		&i.EmployeeNumber,
+		&i.CreatedByName,
+	)
+	return i, err
+}
+
 const getRealization = `-- name: GetRealization :one
 SELECT id, order_id, proposed_minutes, worked_intervals, status, created_at, updated_at FROM overtime_realizations WHERE id = $1::text
 `
@@ -771,6 +952,60 @@ func (q *Queries) GetRealizationOfOrder(ctx context.Context, orderID string) (Ov
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getRealizationView = `-- name: GetRealizationView :one
+SELECT r.id, r.order_id, r.proposed_minutes, r.worked_intervals, r.status, r.created_at, r.updated_at, o.reference AS order_reference, o.employee_id AS employee_id, o.company_id AS company_id, o.work_date AS work_date,
+       o.window_start AS window_start, o.window_end AS window_end, o.day_type AS day_type, o.compensation AS compensation,
+       e.full_name AS employee_name
+FROM overtime_realizations r
+JOIN overtime_orders o ON o.id = r.order_id
+JOIN employees e ON e.id = o.employee_id
+WHERE r.id = $1::text
+`
+
+type GetRealizationViewRow struct {
+	ID              string
+	OrderID         string
+	ProposedMinutes int32
+	WorkedIntervals []byte
+	Status          string
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	OrderReference  string
+	EmployeeID      string
+	CompanyID       string
+	WorkDate        pgtype.Date
+	WindowStart     pgtype.Timestamptz
+	WindowEnd       pgtype.Timestamptz
+	DayType         string
+	Compensation    string
+	EmployeeName    string
+}
+
+// One realization with its order and employee.
+func (q *Queries) GetRealizationView(ctx context.Context, id string) (GetRealizationViewRow, error) {
+	row := q.db.QueryRow(ctx, getRealizationView, id)
+	var i GetRealizationViewRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.ProposedMinutes,
+		&i.WorkedIntervals,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OrderReference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.WorkDate,
+		&i.WindowStart,
+		&i.WindowEnd,
+		&i.DayType,
+		&i.Compensation,
+		&i.EmployeeName,
 	)
 	return i, err
 }
@@ -1578,10 +1813,132 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListO
 	return items, nil
 }
 
+const listOwnOrders = `-- name: ListOwnOrders :many
+WITH own AS (
+    SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, (CASE WHEN o.status = 'APPROVED' AND o.window_start > $2::timestamptz THEN 0 ELSE 1 END)::int AS sort_rank
+    FROM overtime_orders o
+    WHERE o.employee_id = $7::text
+)
+SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at, sort_rank
+FROM own
+WHERE (CASE $1::text
+        WHEN 'to_accept' THEN status = 'APPROVED' AND window_start > $2::timestamptz
+        WHEN 'active' THEN status = 'ACTIVE' AND window_end > $2::timestamptz
+        WHEN 'done' THEN NOT (status = 'APPROVED' AND window_start > $2::timestamptz)
+                     AND NOT (status = 'ACTIVE' AND window_end > $2::timestamptz)
+        ELSE true
+      END)
+  AND ($3::text IS NULL
+       OR sort_rank > $4::int
+       OR (sort_rank = $4::int AND window_start < $5::timestamptz)
+       OR (sort_rank = $4::int AND window_start = $5::timestamptz AND id > $3::text))
+ORDER BY sort_rank, window_start DESC, id
+LIMIT $6::int
+`
+
+type ListOwnOrdersParams struct {
+	Chip       string
+	Now        pgtype.Timestamptz
+	AfterID    pgtype.Text
+	AfterRank  pgtype.Int4
+	AfterStart pgtype.Timestamptz
+	PageLimit  int32
+	EmployeeID string
+}
+
+type ListOwnOrdersRow struct {
+	ID                  string
+	Reference           string
+	EmployeeID          string
+	CompanyID           string
+	CreatedByEmployeeID string
+	CreatedByAccountID  string
+	WorkDate            pgtype.Date
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	WindowMinutes       pgtype.Int4
+	DayType             string
+	Compensation        string
+	Reason              string
+	Status              string
+	CurrentStepOrder    pgtype.Int4
+	WorkflowVersionID   string
+	RowVersion          int32
+	IdempotencyKey      string
+	RequestHash         string
+	AcceptedAt          pgtype.Timestamptz
+	AcceptedByAccountID pgtype.Text
+	DecidedAt           pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	SortRank            int32
+}
+
+// The own list (api.md, ui.md chips). sort_rank 0 is an APPROVED order that waits for the employee, so it sorts first inside
+// "all". The order is sort_rank, window_start descending, id. The cursor is the last row of the previous page: rows strictly
+// after it. chip is all, to_accept, active, or done. The server clock comes in as now.
+func (q *Queries) ListOwnOrders(ctx context.Context, arg ListOwnOrdersParams) ([]ListOwnOrdersRow, error) {
+	rows, err := q.db.Query(ctx, listOwnOrders,
+		arg.Chip,
+		arg.Now,
+		arg.AfterID,
+		arg.AfterRank,
+		arg.AfterStart,
+		arg.PageLimit,
+		arg.EmployeeID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOwnOrdersRow{}
+	for rows.Next() {
+		var i ListOwnOrdersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.EmployeeID,
+			&i.CompanyID,
+			&i.CreatedByEmployeeID,
+			&i.CreatedByAccountID,
+			&i.WorkDate,
+			&i.WindowStart,
+			&i.WindowEnd,
+			&i.WindowMinutes,
+			&i.DayType,
+			&i.Compensation,
+			&i.Reason,
+			&i.Status,
+			&i.CurrentStepOrder,
+			&i.WorkflowVersionID,
+			&i.RowVersion,
+			&i.IdempotencyKey,
+			&i.RequestHash,
+			&i.AcceptedAt,
+			&i.AcceptedByAccountID,
+			&i.DecidedAt,
+			&i.CancelledAt,
+			&i.ExpiredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SortRank,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRealizations = `-- name: ListRealizations :many
 SELECT r.id, r.order_id, r.proposed_minutes, r.worked_intervals, r.status, r.created_at, r.updated_at, o.employee_id AS employee_id, o.company_id AS company_id, o.work_date AS work_date,
        o.window_start AS window_start, o.window_end AS window_end, o.window_minutes AS window_minutes,
-       o.day_type AS day_type, o.compensation AS compensation,
+       o.day_type AS day_type, o.compensation AS compensation, o.reference AS order_reference,
        e.full_name AS employee_name, e.employee_number AS employee_number, (count(*) OVER ())::bigint AS total
 FROM overtime_realizations r
 JOIN overtime_orders o ON o.id = r.order_id
@@ -1616,6 +1973,7 @@ type ListRealizationsRow struct {
 	WindowMinutes   pgtype.Int4
 	DayType         string
 	Compensation    string
+	OrderReference  string
 	EmployeeName    string
 	EmployeeNumber  string
 	Total           int64
@@ -1653,9 +2011,78 @@ func (q *Queries) ListRealizations(ctx context.Context, arg ListRealizationsPara
 			&i.WindowMinutes,
 			&i.DayType,
 			&i.Compensation,
+			&i.OrderReference,
 			&i.EmployeeName,
 			&i.EmployeeNumber,
 			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStepViews = `-- name: ListStepViews :many
+SELECT s.id, s.order_id, s.step_order, s.approver_kind, s.approver_employee_id, s.permission_key, s.status, s.decided_by_account_id, s.decided_at, s.note, s.due_at, s.activated_at, s.escalated_at, s.created_at, s.updated_at, ae.full_name AS stored_approver_name, de.full_name AS decider_name
+FROM overtime_order_steps s
+LEFT JOIN employees ae ON ae.id = s.approver_employee_id
+LEFT JOIN employees de ON de.account_id = s.decided_by_account_id
+WHERE s.order_id = ANY ($1::text[])
+ORDER BY s.order_id, s.step_order
+`
+
+type ListStepViewsRow struct {
+	ID                 string
+	OrderID            string
+	StepOrder          int32
+	ApproverKind       string
+	ApproverEmployeeID pgtype.Text
+	PermissionKey      pgtype.Text
+	Status             string
+	DecidedByAccountID pgtype.Text
+	DecidedAt          pgtype.Timestamptz
+	Note               pgtype.Text
+	DueAt              pgtype.Timestamptz
+	ActivatedAt        pgtype.Timestamptz
+	EscalatedAt        pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+	StoredApproverName pgtype.Text
+	DeciderName        pgtype.Text
+}
+
+// The steps of a set of orders with the approver name (the stored Atasan, or the account that decided), in one read (D09).
+func (q *Queries) ListStepViews(ctx context.Context, orderIds []string) ([]ListStepViewsRow, error) {
+	rows, err := q.db.Query(ctx, listStepViews, orderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStepViewsRow{}
+	for rows.Next() {
+		var i ListStepViewsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.StepOrder,
+			&i.ApproverKind,
+			&i.ApproverEmployeeID,
+			&i.PermissionKey,
+			&i.Status,
+			&i.DecidedByAccountID,
+			&i.DecidedAt,
+			&i.Note,
+			&i.DueAt,
+			&i.ActivatedAt,
+			&i.EscalatedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.StoredApproverName,
+			&i.DeciderName,
 		); err != nil {
 			return nil, err
 		}
@@ -1697,6 +2124,63 @@ func (q *Queries) ListStepsOfOrders(ctx context.Context, orderIds []string) ([]O
 			&i.EscalatedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVerificationViews = `-- name: ListVerificationViews :many
+SELECT v.id, v.realization_id, v.revision_no, v.verified_minutes, v.reason, v.verified_by_account_id, v.idempotency_key, v.request_hash, v.created_at, e.full_name AS verifier_name, a.email AS verifier_email
+FROM overtime_verifications v
+LEFT JOIN employees e ON e.account_id = v.verified_by_account_id
+LEFT JOIN accounts a ON a.id = v.verified_by_account_id
+WHERE v.realization_id = $1::text
+ORDER BY v.revision_no
+`
+
+type ListVerificationViewsRow struct {
+	ID                  string
+	RealizationID       string
+	RevisionNo          int32
+	VerifiedMinutes     int32
+	Reason              string
+	VerifiedByAccountID string
+	IdempotencyKey      string
+	RequestHash         string
+	CreatedAt           pgtype.Timestamptz
+	VerifierName        pgtype.Text
+	VerifierEmail       pgtype.Text
+}
+
+// The history of one realization, the oldest first, with the name of the verifier (the employee of the account, else the
+// account email).
+func (q *Queries) ListVerificationViews(ctx context.Context, realizationID string) ([]ListVerificationViewsRow, error) {
+	rows, err := q.db.Query(ctx, listVerificationViews, realizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVerificationViewsRow{}
+	for rows.Next() {
+		var i ListVerificationViewsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RealizationID,
+			&i.RevisionNo,
+			&i.VerifiedMinutes,
+			&i.Reason,
+			&i.VerifiedByAccountID,
+			&i.IdempotencyKey,
+			&i.RequestHash,
+			&i.CreatedAt,
+			&i.VerifierName,
+			&i.VerifierEmail,
 		); err != nil {
 			return nil, err
 		}
@@ -2256,4 +2740,53 @@ func (q *Queries) TryLockHolidayPropose(ctx context.Context) (bool, error) {
 	var locked bool
 	err := row.Scan(&locked)
 	return locked, err
+}
+
+const workZones = `-- name: WorkZones :many
+SELECT p.employee_id::text AS employee_id, p.work_date::date AS work_date, l.time_zone AS time_zone
+FROM (
+    SELECT unnest($1::text[]) AS employee_id, unnest($2::date[]) AS work_date
+) p
+LEFT JOIN LATERAL (
+    SELECT a.location_id
+    FROM employee_assignments a
+    WHERE a.employee_id = p.employee_id AND a.cancelled_at IS NULL AND a.period @> p.work_date
+    ORDER BY a.priority DESC, lower(a.period) DESC
+    LIMIT 1
+) eff ON true
+LEFT JOIN locations l ON l.id = eff.location_id
+`
+
+type WorkZonesParams struct {
+	EmployeeIds []string
+	WorkDates   []pgtype.Date
+}
+
+type WorkZonesRow struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+	TimeZone   pgtype.Text
+}
+
+// The IANA zone of the work location of each (employee, date) pair, in one read (D09, amendment A1). The effective
+// assignment is the live row that covers the date with the highest (priority, period start), the rule of the placement
+// reader. A pair with no location has a NULL zone: the service reads it as UTC, as the order service does.
+func (q *Queries) WorkZones(ctx context.Context, arg WorkZonesParams) ([]WorkZonesRow, error) {
+	rows, err := q.db.Query(ctx, workZones, arg.EmployeeIds, arg.WorkDates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkZonesRow{}
+	for rows.Next() {
+		var i WorkZonesRow
+		if err := rows.Scan(&i.EmployeeID, &i.WorkDate, &i.TimeZone); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
