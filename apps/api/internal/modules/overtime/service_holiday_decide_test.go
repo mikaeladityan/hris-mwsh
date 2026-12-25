@@ -33,7 +33,7 @@ func TestHolidayCreditOnce_AC16(t *testing.T) {
 	if out.Record.DecisionNote.String != "Sesuai absensi" {
 		t.Fatalf("note = %q", out.Record.DecisionNote.String)
 	}
-	want := timeoffports.CreditInput{EmployeeID: e.emp, Units: 2, Source: "OVERTIME", RecordID: row.ID}
+	want := timeoffports.CreditInput{EmployeeID: e.emp, Units: 2, Source: "OVERTIME", RecordID: row.ID, ActorAccountID: e.sintaAcc}
 	if e.credit.count() != 1 || e.credit.calls[0] != want {
 		t.Fatalf("credit calls = %+v, want one %+v", e.credit.calls, want)
 	}

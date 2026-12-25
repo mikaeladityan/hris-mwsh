@@ -187,7 +187,7 @@ other holders in a code comment.
 
 
 
-`7_308_006` to `7_308_009` stay reserved for the calendar-privacy topic; `modules/schedule` reserves `7_309_001` to `7_309_009`; `modules/announcement` takes `7_310_001`; `platform/plannedwork` takes `7_311_001`; `7_312_001` is reserved for `modules/leave`; `modules/settings` takes `7_312_002` (threshold pair); `7_312_003` is reserved for `modules/permohonan` and `7_312_004` for `modules/overtime`. The next free namespace is `7_312_005`. Grep `*.go` and `queries.sql` for `730` before you take one.
+`7_308_006` to `7_308_009` stay reserved for the calendar-privacy topic; `modules/schedule` reserves `7_309_001` to `7_309_009`; `modules/announcement` takes `7_310_001`; `platform/plannedwork` takes `7_311_001`; `modules/leave` takes `7_312_001`; `modules/settings` takes `7_312_002` (threshold pair); `modules/permohonan` takes `7_312_003` and `7_312_005`; `modules/overtime` takes `7_312_004` and `7_312_006`. The next free namespace is `7_312_007`. Grep `*.go` and `queries.sql` for `730` before you take one.
 
 ## Read-only snapshot for reports
 

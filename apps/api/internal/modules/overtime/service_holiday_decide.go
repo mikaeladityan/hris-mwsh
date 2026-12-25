@@ -117,7 +117,7 @@ func (s *Service) DecideHolidayWork(ctx context.Context, actor Actor, in Holiday
 			return errConflict(CodeAlreadyDecided, "Hari libur kerja ini sudah diputuskan")
 		}
 		if status == holidayApproved && rec.ProposedUnits > 0 {
-			if err := s.creditHolidayWork(ctx, tx, rec); err != nil {
+			if err := s.creditHolidayWork(ctx, tx, rec, actor.AccountID); err != nil {
 				return err
 			}
 		}
@@ -145,10 +145,12 @@ func (s *Service) DecideHolidayWork(ctx context.Context, actor Actor, in Holiday
 
 // creditHolidayWork calls the port in the transaction of the decision. Any port error is 409 CREDIT_FAILED: the
 // transaction rolls back and the record stays PROPOSED (AC16). The reference is the pair of the source and the record id,
-// so leave never makes a second lot for one record (AB5).
-func (s *Service) creditHolidayWork(ctx context.Context, tx pgx.Tx, rec store.OvertimeHolidayWork) error {
+// so leave never makes a second lot for one record (AB5). The credit has a human actor only: the HR verifier who
+// approves the record. The holiday job proposes and never credits, so no job path needs an actor.
+func (s *Service) creditHolidayWork(ctx context.Context, tx pgx.Tx, rec store.OvertimeHolidayWork, actorAccountID string) error {
 	_, err := s.creditor.Credit(ctx, tx, timeoffports.CreditInput{
 		EmployeeID: rec.EmployeeID, Units: int(rec.ProposedUnits), Source: creditSource, RecordID: rec.ID,
+		ActorAccountID: actorAccountID,
 	})
 	if err == nil {
 		return nil
