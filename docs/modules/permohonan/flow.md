@@ -1,6 +1,6 @@
 # Permohonan — Flows
 
-Rules: [README](README.md). Tables: [data.md](data.md). Endpoints: [api.md](api.md). Every item is `planned ([plan](../../plans/2026-12-24-time-off.md))`.
+Rules: [README](README.md). Tables: [data.md](data.md). Endpoints: [api.md](api.md). Every item is `implemented` ([plan](../../plans/2026-12-24-time-off.md)).
 
 ## Status lifecycle of a request
 
@@ -20,12 +20,12 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| submit → PENDING | Employee, or HR (`permohonan:create:onbehalf`) | BR4, BR10 to BR13, BR15, BR16, BR19; the employee is active | request, detail, steps (the first current step gets `due_at`), day claims, attachments, hold (`TIME_OFF` that deducts), activity log, notification to the first approver | planned |
-| PENDING → PENDING (next step) | the step approver: `resolved_approver_employee_id` (ATASAN) or a holder of the step key | BR3, BR5, BR6, BR24 | header lock, step row, `ActivateStep` for the next step (`due_at` set now), notification to the next approver, activity log | planned |
-| PENDING → APPROVED | the approver of the last waiting step | BR6, BR8, BR13 re-check | the applier of the kind (table below), which is the only ledger call: for `TIME_OFF` that deducts it is `leave.Use` (the hold becomes use) and for a type that deducts nothing there is no ledger call at all. Day claims stay, activity log, notification to the requester | planned |
-| PENDING → REJECTED | any approver of the current step | BR6 | day claims released, `leave` Release, notification, activity log | planned |
-| PENDING → CANCELLED | the requester | status `PENDING` under the header lock (BR24) | `WAITING` steps become `CANCELLED`, day claims released, `leave` Release, activity log | planned |
-| PENDING → EXPIRED | River job | kind `TIME_OFF` or `DAY_CHANGE` only, and the expire moment of BR18 has come (end of the first date, or for a back-dated request the submit date plus `permohonan.expire_after_days`), under the header lock. `ATTENDANCE` and `CANCELLATION` never expire by this job | `WAITING` steps become `EXPIRED`, claims released, Release, notification | planned |
+| submit → PENDING | Employee, or HR (`permohonan:create:onbehalf`) | BR4, BR10 to BR13, BR15, BR16, BR19; the employee is active | request, detail, steps (the first current step gets `due_at`), day claims, attachments, hold (`TIME_OFF` that deducts), activity log, notification to the first approver | implemented |
+| PENDING → PENDING (next step) | the step approver: `resolved_approver_employee_id` (ATASAN) or a holder of the step key | BR3, BR5, BR6, BR24 | header lock, step row, `ActivateStep` for the next step (`due_at` set now), notification to the next approver, activity log | implemented |
+| PENDING → APPROVED | the approver of the last waiting step | BR6, BR8, BR13 re-check | the applier of the kind (table below), which is the only ledger call: for `TIME_OFF` that deducts it is `leave.Use` (the hold becomes use) and for a type that deducts nothing there is no ledger call at all. Day claims stay, activity log, notification to the requester | implemented |
+| PENDING → REJECTED | any approver of the current step | BR6 | day claims released, `leave` Release, notification, activity log | implemented |
+| PENDING → CANCELLED | the requester | status `PENDING` under the header lock (BR24) | `WAITING` steps become `CANCELLED`, day claims released, `leave` Release, activity log | implemented |
+| PENDING → EXPIRED | River job | kind `TIME_OFF` or `DAY_CHANGE` only, and the expire moment of BR18 has come (end of the first date, or for a back-dated request the submit date plus `permohonan.expire_after_days`), under the header lock. `ATTENDANCE` and `CANCELLATION` never expire by this job | `WAITING` steps become `EXPIRED`, claims released, Release, notification | implemented |
 
 Balance effect per transition (BR16, BR24):
 
@@ -111,20 +111,20 @@ The Atasan reads the requests of the whole tree (direct and indirect reports) an
 
 | Name | Job kind (`apps/api/internal/platform/jobs/jobs.go`) | Trigger | Unique rule / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| `permohonan-expire` | new constant `permohonan_expire` | daily periodic job (cron at 00:30 business time) | River unique by period: one run per day | 3 times, backoff | planned |
-| `permohonan-escalate` | new constant `permohonan_escalate` | periodic every 15 minutes | River unique by period; each step escalates once (`escalated_at`); only the current `WAITING` step of a `PENDING` request has `due_at`, so a closed or later step never escalates | 3 times | planned |
+| `permohonan-expire` | new constant `permohonan_expire` | daily periodic job (cron at 00:30 business time) | River unique by period: one run per day | 3 times, backoff | implemented |
+| `permohonan-escalate` | new constant `permohonan_escalate` | periodic every 15 minutes | River unique by period; each step escalates once (`escalated_at`); only the current `WAITING` step of a `PENDING` request has `due_at`, so a closed or later step never escalates | 3 times | implemented |
 
 Both jobs take small batches with `FOR UPDATE SKIP LOCKED` (J01 to J03). Each item takes the header lock of `LockPendingRequest` first, re-reads the status, and skips a request that is no longer `PENDING`. They write notification rows in the same transaction as the status change. The overtime job `overtime_order_escalate` is in [`overtime/flow.md`](../overtime/flow.md).
 
 | Call | Direction | Port (in `platform/`) | Status |
 |---|---|---|---|
-| Hold, Use, Release, Reverse, balance read, form options (types, limits) | permohonan → leave | `platform/timeoffports.Ledger` and `TypeReader` (new). `leave` implements them. Defaults in `internal/app`: none (a missing implementation fails the startup test) | planned |
-| Day exception write and remove | permohonan → schedule | `platform/timeoffports.DayChangeApplier` (new); `schedule` implements it | planned |
-| Correction from an approved request | permohonan → attendance | `attendanceports.AttendanceRequestApplier` (exists; `UnwiredApplier` is replaced by the wiring) | planned |
-| Open `OUT_OF_ZONE_REVIEW` request | attendance → permohonan | `attendanceports.RequestOpener` (exists; permohonan implements it, inside the punch transaction) | planned |
-| Which punches have an open request | attendance → permohonan | `attendanceports.OpenRequestReader` (exists) | planned |
-| Approved time off for a batch of employee and date pairs | attendance, schedule → permohonan | `platform/timeoffports.TimeOffReader` (new): answers a list of claims per pair (slot `MORNING`, `AFTERNOON`, or `FULL`, type, `excuses_attendance`), one statement | planned |
-| List and decide overtime order items in the queue | permohonan → overtime | `platform/approvalinbox.Source` (new, user decision (4)): `Kind()`, `ListWaiting`, `CountWaiting`, `Get`, `Decide`. The kind is `OVERTIME_ORDER`. `overtime` implements it. `internal/app` registers each source. `permohonan` calls only the interface, so no module imports another | planned |
+| Hold, Use, Release, Reverse, balance read, form options (types, limits) | permohonan → leave | `platform/timeoffports.Ledger` and `TypeReader` (new). `leave` implements them. Defaults in `internal/app`: none (a missing implementation fails the startup test) | implemented |
+| Day exception write and remove | permohonan → schedule | `platform/timeoffports.DayChangeApplier` (new); `schedule` implements it | implemented |
+| Correction from an approved request | permohonan → attendance | `attendanceports.AttendanceRequestApplier` (exists; `UnwiredApplier` is replaced by the wiring) | implemented |
+| Open `OUT_OF_ZONE_REVIEW` request | attendance → permohonan | `attendanceports.RequestOpener` (exists; permohonan implements it, inside the punch transaction) | implemented |
+| Which punches have an open request | attendance → permohonan | `attendanceports.OpenRequestReader` (exists) | implemented |
+| Approved time off for a batch of employee and date pairs | attendance, schedule → permohonan | `platform/timeoffports.TimeOffReader` (new): answers a list of claims per pair (slot `MORNING`, `AFTERNOON`, or `FULL`, type, `excuses_attendance`), one statement | implemented |
+| List and decide overtime order items in the queue | permohonan → overtime | `platform/approvalinbox.Source` (new, user decision (4)): `Kind()`, `ListWaiting`, `CountWaiting`, `Get`, `Decide`. The kind is `OVERTIME_ORDER`. `overtime` implements it. `internal/app` registers each source. `permohonan` calls only the interface, so no module imports another | implemented |
 
 `TimeOffReader` answers only claims that belong to an `APPROVED` request. A `PENDING` request does not excuse a day. Two half-day claims on one date return two list entries.
 

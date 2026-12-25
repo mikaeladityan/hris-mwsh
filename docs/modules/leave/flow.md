@@ -2,7 +2,7 @@
 
 Rules: [README](README.md). Tables: [data.md](data.md). Endpoints: [api.md](api.md). Request flow: [`permohonan` flow.md](../permohonan/flow.md).
 
-Every item is `planned ([plan](../../plans/2026-12-24-time-off.md))`.
+Every item is `implemented` ([plan](../../plans/2026-12-24-time-off.md)).
 
 ## 1. Ledger lifecycle of one request (port calls)
 
@@ -134,9 +134,9 @@ Type edits and the request snapshot: `permohonan` reads the type through `TypeRe
 
 | Job kind | Trigger | Unique by | Retry | Status |
 |---|---|---|---|---|
-| `leave_annual_grant` | Daily 01:00 | the day | 3 | planned |
-| `leave_lot_expiry` | Daily 01:30 | the day | 3 | planned |
-| `leave_adjustment_import` | Execute of an upload | `import_id` | 3 (`chunks_done` resumes) | planned |
+| `leave_annual_grant` | Daily 01:00 | the day | 3 | implemented |
+| `leave_lot_expiry` | Daily 01:30 | the day | 3 | implemented |
+| `leave_adjustment_import` | Execute of an upload | `import_id` | 3 (`chunks_done` resumes) | implemented |
 
 All three run in `cmd/worker`. The lock namespaces are named in the plan: "leave employee ledger", "leave annual grant" (one cluster lock so two periodic runs never overlap), "leave lot expiry". Each takes the next free number from the registry (after `7_311_001`).
 

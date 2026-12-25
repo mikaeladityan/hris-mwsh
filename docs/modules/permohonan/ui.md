@@ -2,7 +2,7 @@
 
 Design rules: `docs/DESIGN.md` (DS-W01 to DS-W11 and the Glossary apply). Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). Flows: [flow.md](flow.md).
 Feature code: `apps/web/src/features/permohonan/`. Routes: `apps/web/src/app/(employee)/me/permohonan/` (employee shell, mobile only, [ADR 0039](../../architecture/0039-employee-shell-minimal.md)) and `apps/web/src/app/(application)/permohonan/` (backoffice shell, mobile-first per DS-L02).
-QA report (black box per AC): `docs/qa/<date>-time-off.md`, written by the QA group of the plan. Every item below is `planned ([plan](../../plans/2026-12-24-time-off.md))`.
+QA report (black box per AC): `docs/qa/<date>-time-off.md`, written by the QA group of the plan. Every item below is `implemented` ([plan](../../plans/2026-12-24-time-off.md)).
 
 The browser never calls the API (ADR 0033): a server function of the BFF calls each endpoint. The sibling screens of `leave` and `overtime` share the same employee page: the bottom-nav item `Permohonan` has three tabs (Pengajuan, Saldo Cuti, Lembur). This file owns the shell page and the tab Pengajuan. The tabs Saldo Cuti and Lembur are in [`leave`](../leave/ui.md) and [`overtime`](../overtime/ui.md).
 
@@ -68,15 +68,15 @@ Entry points: an employee opens the bottom nav `Permohonan`. An Atasan and HR op
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/me/permohonan` (`app/(employee)/me/permohonan/index.tsx`) | Own requests, infinite scroll | none (own rows) | create, open | planned |
-| `/me/permohonan/baru` | Create (also resubmit with `?ulang=<id>`) | none | submit | planned |
-| `/me/permohonan/$id` | Own request detail | none | cancel, request cancellation, resubmit | planned |
-| `/permohonan/persetujuan` | Worklist for the Atasan and HR | any of `permohonan:approve`, `permohonan:hr-step:approve`, `overtime:order:approve`, `overtime:hr-step:approve` | open | planned |
-| `/permohonan/persetujuan/$id` | Decide one request | `permohonan:read`, `permohonan:approve`, or `permohonan:hr-step:approve` (the last one reads only a request whose HR step waits for the caller, inside the company access list; 404 otherwise) | approve, reject (`permohonan:approve` for an `ATASAN` step, `permohonan:hr-step:approve` for an HR step) | planned |
-| `/permohonan/persetujuan/lembur/$id` | Decide one overtime order. The screen is specified in [`overtime/ui.md`](../overtime/ui.md); the route lives in this queue and calls `/inbox/overtime-orders/{id}` | `overtime:order:approve` or `overtime:hr-step:approve` | approve, reject (`overtime:order:approve` or `overtime:hr-step:approve`, checked by the overtime source) | planned |
-| `/permohonan` | HR list of every request in scope | `permohonan:read` | create for an employee (`permohonan:create:onbehalf`) | planned |
-| `/permohonan/$id` | HR detail, read only | `permohonan:read` | none | planned |
-| `/permohonan/buat` | HR creates for an employee | `permohonan:create:onbehalf` | submit | planned |
+| `/me/permohonan` (`app/(employee)/me/permohonan/index.tsx`) | Own requests, infinite scroll | none (own rows) | create, open | implemented |
+| `/me/permohonan/baru` | Create (also resubmit with `?ulang=<id>`) | none | submit | implemented |
+| `/me/permohonan/$id` | Own request detail | none | cancel, request cancellation, resubmit | implemented |
+| `/permohonan/persetujuan` | Worklist for the Atasan and HR | any of `permohonan:approve`, `permohonan:hr-step:approve`, `overtime:order:approve`, `overtime:hr-step:approve` | open | implemented |
+| `/permohonan/persetujuan/$id` | Decide one request | `permohonan:read`, `permohonan:approve`, or `permohonan:hr-step:approve` (the last one reads only a request whose HR step waits for the caller, inside the company access list; 404 otherwise) | approve, reject (`permohonan:approve` for an `ATASAN` step, `permohonan:hr-step:approve` for an HR step) | implemented |
+| `/permohonan/persetujuan/lembur/$id` | Decide one overtime order. The screen is specified in [`overtime/ui.md`](../overtime/ui.md); the route lives in this queue and calls `/inbox/overtime-orders/{id}` | `overtime:order:approve` or `overtime:hr-step:approve` | approve, reject (`overtime:order:approve` or `overtime:hr-step:approve`, checked by the overtime source) | implemented |
+| `/permohonan` | HR list of every request in scope | `permohonan:read` | create for an employee (`permohonan:create:onbehalf`) | implemented |
+| `/permohonan/$id` | HR detail, read only | `permohonan:read` | none | implemented |
+| `/permohonan/buat` | HR creates for an employee | `permohonan:create:onbehalf` | submit | implemented |
 
 ## Elements
 
@@ -217,12 +217,12 @@ An employee who is also an Atasan has both rows. A holder of `permohonan:approve
 
 | Form | Fields (from `packages/shared/src/permohonan/`) | Server errors mapped | Status |
 |---|---|---|---|
-| time off | `leave_type_id`, `start_date`, `end_date`, `day_part`, `reason`, `files` | 422 `INSUFFICIENT_BALANCE` → banner, `BACKDATE_LIMIT` → `start_date`, `ATTACHMENT_REQUIRED` → `files`, `OVERLAP` → dates, `TYPE_NOT_ALLOWED` → type, `NO_WORK_DAY` → dates | planned |
-| day change | `date`, `day_change_kind`, `custom_start`, `custom_end`, `reason` | 422 `PATTERN_NOT_ALLOWED` → banner, `OVERLAP` → date | planned |
-| attendance fix | `work_date`, `attendance_kind`, `proposed_in`, `proposed_out`, `reason` | 422 `DEADLINE_PASSED` → `work_date`, `DUPLICATE_REQUEST` → banner | planned |
-| decision | `note` | 409 → `Alert` "Permohonan sudah diputuskan." | planned |
-| cancellation | `days`, `reason` | 422 `DAY_PASSED` → days | planned |
-| HR on behalf | the fields above plus `employee_id`, `on_behalf_reason` | 403 for the own account | planned |
+| time off | `leave_type_id`, `start_date`, `end_date`, `day_part`, `reason`, `files` | 422 `INSUFFICIENT_BALANCE` → banner, `BACKDATE_LIMIT` → `start_date`, `ATTACHMENT_REQUIRED` → `files`, `OVERLAP` → dates, `TYPE_NOT_ALLOWED` → type, `NO_WORK_DAY` → dates | implemented |
+| day change | `date`, `day_change_kind`, `custom_start`, `custom_end`, `reason` | 422 `PATTERN_NOT_ALLOWED` → banner, `OVERLAP` → date | implemented |
+| attendance fix | `work_date`, `attendance_kind`, `proposed_in`, `proposed_out`, `reason` | 422 `DEADLINE_PASSED` → `work_date`, `DUPLICATE_REQUEST` → banner | implemented |
+| decision | `note` | 409 → `Alert` "Permohonan sudah diputuskan." | implemented |
+| cancellation | `days`, `reason` | 422 `DAY_PASSED` → days | implemented |
+| HR on behalf | the fields above plus `employee_id`, `on_behalf_reason` | 403 for the own account | implemented |
 
 ## States
 

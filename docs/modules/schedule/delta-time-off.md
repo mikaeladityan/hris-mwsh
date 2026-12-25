@@ -2,7 +2,7 @@
 
 This delta belongs to the design of [`permohonan`](../permohonan/README.md) (open item O7 there) and [`leave`](../leave/README.md) (O3, O4). It changes `schedule` and `platform/plannedwork`. The main files of `schedule` stay as they are until the plan task merges this delta into them.
 
-Every item is `planned ([plan](../../plans/2026-12-24-time-off.md))`. Owner of this file: `ARC` (solo mode: this session). Inputs: the day exception of the schedule UX discovery (`docs/modules/schedule/discovery-ux.md`, UX-Q7 option 1 and UXBR8), the attendance port rule BR34 (`docs/modules/schedule/flow.md` → Attendance port), and the applier table of [`permohonan` flow.md](../permohonan/flow.md).
+Every item is `implemented` ([plan](../../plans/2026-12-24-time-off.md)). Owner of this file: `ARC` (solo mode: this session). Inputs: the day exception of the schedule UX discovery (`docs/modules/schedule/discovery-ux.md`, UX-Q7 option 1 and UXBR8), the attendance port rule BR34 (`docs/modules/schedule/flow.md` → Attendance port), and the applier table of [`permohonan` flow.md](../permohonan/flow.md).
 
 ## 1. Day exception table and who owns it
 

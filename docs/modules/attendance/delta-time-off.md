@@ -2,7 +2,7 @@
 
 This delta belongs to the design of [`permohonan`](../permohonan/README.md), [`leave`](../leave/README.md), and [`overtime`](../overtime/README.md) (branch `feature/time-off`). It changes `attendance` and the shared package `platform/attendanceports`. The main files of `attendance` stay as they are until the plan task merges this delta into them.
 
-Every item is `planned ([plan](../../plans/2026-12-24-time-off.md))`. Owner of this file: `ARC` (solo mode: this session). The sources are open item O6 of `permohonan`, O4 of `leave`, O1 of `overtime`, and the assumption A4 of `attendance` ("until `leave` exists, an approved leave does not change the daily status", `docs/modules/attendance/README.md:512`).
+Every item is `implemented` ([plan](../../plans/2026-12-24-time-off.md)). Owner of this file: `ARC` (solo mode: this session). The sources are open item O6 of `permohonan`, O4 of `leave`, O1 of `overtime`, and the assumption A4 of `attendance` ("until `leave` exists, an approved leave does not change the daily status", `docs/modules/attendance/README.md:512`).
 
 ## 1. Wire the four existing ports
 

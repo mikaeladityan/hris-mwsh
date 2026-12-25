@@ -2,7 +2,7 @@
 
 Rules: [README](README.md). Tables: [data.md](data.md). Endpoints: [api.md](api.md). Sibling flows: [`permohonan`](../permohonan/flow.md), [`leave`](../leave/flow.md).
 
-Every item is `planned ([plan](../../plans/2026-12-24-time-off.md))`.
+Every item is `implemented` ([plan](../../plans/2026-12-24-time-off.md)).
 
 ## 1. Order lifecycle
 
@@ -130,10 +130,10 @@ Rules:
 
 | Job kind | Trigger | Unique by | Retry | Status |
 |---|---|---|---|---|
-| `overtime_order_expire` | Every 15 min | the minute bucket | 3 | planned |
-| `overtime_order_escalate` | Every 15 min | the minute bucket | 3 | planned |
-| `overtime_realization` | Every 15 min | the minute bucket | 3 | planned |
-| `overtime_holiday_propose` | Daily 03:00 | the target date | 3 | planned |
+| `overtime_order_expire` | Every 15 min | the minute bucket | 3 | implemented |
+| `overtime_order_escalate` | Every 15 min | the minute bucket | 3 | implemented |
+| `overtime_realization` | Every 15 min | the minute bucket | 3 | implemented |
+| `overtime_holiday_propose` | Daily 03:00 | the target date | 3 | implemented |
 
 All four run in `cmd/worker` and take small batches with `FOR UPDATE SKIP LOCKED` (J01 to J03). Each job writes its notification rows in the same transaction as the change. The lock namespaces are named in the plan: "overtime employee orders" and "overtime holiday propose" (one cluster lock). They take the next free numbers from the registry.
 

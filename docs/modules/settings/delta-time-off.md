@@ -2,7 +2,7 @@
 
 This delta belongs to the design of [`permohonan`](../permohonan/README.md), [`leave`](../leave/README.md), and [`overtime`](../overtime/README.md) (branch `feature/time-off`). It changes `settings`, and it names the changes in `platform/placement`, `platform/approval`, `platform/plannedwork`, and two new packages: `platform/referencelist` and `platform/approvalinbox`. The main files of `settings` stay as they are until the plan task merges this delta into them.
 
-Every item is `planned ([plan](../../plans/2026-12-24-time-off.md))`. Owner of this file: `ARC` (solo mode: this session). Source of the decisions: the user answers of 2026-12-24 (Q3 of round 1, Q3 of design batch 1) and the ARC decisions in the three READMEs.
+Every item is `implemented` ([plan](../../plans/2026-12-24-time-off.md)). Owner of this file: `ARC` (solo mode: this session). Source of the decisions: the user answers of 2026-12-24 (Q3 of round 1, Q3 of design batch 1) and the ARC decisions in the three READMEs.
 
 ## 1. Approver kind `ATASAN` in a workflow step
 

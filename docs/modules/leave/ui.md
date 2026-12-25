@@ -2,7 +2,7 @@
 
 Design rules: `docs/DESIGN.md` (DS-W01 to DS-W11 and the Glossary apply). Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). Flows: [flow.md](flow.md).
 Feature code: `apps/web/src/features/leave/`. Routes: `apps/web/src/app/(employee)/me/permohonan/saldo` (employee shell, tab of the `Permohonan` page, [ADR 0039](../../architecture/0039-employee-shell-minimal.md)) and `apps/web/src/app/(application)/cuti/` plus `apps/web/src/app/(application)/master-data/jenis-cuti` (backoffice shell, mobile-first per DS-L02).
-QA report (black box per AC): `docs/qa/<date>-time-off.md`, written by the QA group of the plan. Every item below is `planned ([plan](../../plans/2026-12-24-time-off.md))`.
+QA report (black box per AC): `docs/qa/<date>-time-off.md`, written by the QA group of the plan. Every item below is `implemented` ([plan](../../plans/2026-12-24-time-off.md)).
 
 The browser never calls the API (ADR 0033): a server function of the BFF calls each endpoint. The employee tab `Saldo Cuti` lives in the shell page that [`permohonan` ui.md](../permohonan/ui.md) owns.
 
@@ -65,14 +65,14 @@ Entry points: an employee opens the bottom nav `Permohonan`, then the tab `Saldo
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/me/permohonan/saldo` | Own balances and history | none (own rows) | none | planned |
-| `/cuti/saldo` | HR list of balances | `leave:balance:read` | open, upload (`leave:balance:adjust`) | planned |
-| `/cuti/saldo/$employeeId` | HR detail of one balance and its ledger | `leave:balance:read` | adjust (`leave:balance:adjust`) | planned |
-| `/cuti/penyesuaian` | History of uploads | `leave:balance:adjust` | upload | planned |
-| `/cuti/penyesuaian/unggah` | Upload wizard | `leave:balance:adjust` | preview, execute | planned |
-| `/cuti/penyesuaian/$importId` | Progress and result of one upload (own uploads only) | `leave:balance:adjust` | none | planned |
-| `/master-data/jenis-cuti` | List the leave types | `master-data:manage` | create, deactivate (`master-data:manage` and all-company access) | planned |
-| `/master-data/jenis-cuti/baru`, `/master-data/jenis-cuti/$id` | Create and edit one type | `master-data:manage` | save (`master-data:manage` and all-company access) | planned |
+| `/me/permohonan/saldo` | Own balances and history | none (own rows) | none | implemented |
+| `/cuti/saldo` | HR list of balances | `leave:balance:read` | open, upload (`leave:balance:adjust`) | implemented |
+| `/cuti/saldo/$employeeId` | HR detail of one balance and its ledger | `leave:balance:read` | adjust (`leave:balance:adjust`) | implemented |
+| `/cuti/penyesuaian` | History of uploads | `leave:balance:adjust` | upload | implemented |
+| `/cuti/penyesuaian/unggah` | Upload wizard | `leave:balance:adjust` | preview, execute | implemented |
+| `/cuti/penyesuaian/$importId` | Progress and result of one upload (own uploads only) | `leave:balance:adjust` | none | implemented |
+| `/master-data/jenis-cuti` | List the leave types | `master-data:manage` | create, deactivate (`master-data:manage` and all-company access) | implemented |
+| `/master-data/jenis-cuti/baru`, `/master-data/jenis-cuti/$id` | Create and edit one type | `master-data:manage` | save (`master-data:manage` and all-company access) | implemented |
 
 ## Elements
 

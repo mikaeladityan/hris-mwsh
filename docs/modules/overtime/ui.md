@@ -2,7 +2,7 @@
 
 Design rules: `docs/DESIGN.md` (DS-W01 to DS-W11 and the Glossary apply). Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). Flows: [flow.md](flow.md).
 Feature code: `apps/web/src/features/overtime/`. Routes: `apps/web/src/app/(employee)/me/permohonan/lembur` (employee shell, tab of the `Permohonan` page, [ADR 0039](../../architecture/0039-employee-shell-minimal.md)) and `apps/web/src/app/(application)/lembur/` (backoffice shell, mobile-first per DS-L02).
-QA report (black box per AC): `docs/qa/<date>-time-off.md`, written by the QA group of the plan. Every item below is `planned ([plan](../../plans/2026-12-24-time-off.md))`.
+QA report (black box per AC): `docs/qa/<date>-time-off.md`, written by the QA group of the plan. Every item below is `implemented` ([plan](../../plans/2026-12-24-time-off.md)).
 
 The browser never calls the API (ADR 0033): a server function of the BFF calls each endpoint. The employee tab `Lembur` lives in the shell page that [`permohonan` ui.md](../permohonan/ui.md) owns.
 
@@ -64,14 +64,14 @@ Entry points: an employee opens the bottom nav `Permohonan`, then the tab `Lembu
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/me/permohonan/lembur` | Own orders, infinite scroll | none (own rows) | open | planned |
-| `/me/permohonan/lembur/$id` | Own order, accept or decline | none (own rows) | accept, decline | planned |
-| `/lembur/perintah` | Orders of the tree, of the approver, or all (HR) | `overtime:order:create`, `overtime:order:approve`, or `overtime:read` | create (`overtime:order:create`) | planned |
-| `/lembur/perintah/$id` | One order, steps, realization | same as the list | cancel (`overtime:order:create`, creator only). Approve and reject are in `/permohonan/persetujuan/lembur/$id` | planned |
-| `/permohonan/persetujuan/lembur/$id` | Decide one overtime order in the shared queue (screen owned by [`permohonan` ui.md](../permohonan/ui.md)) | `overtime:order:approve` or `overtime:hr-step:approve` (the detail route needs one of these two; the merged queue list also opens for the two `permohonan` keys, but `permohonan:approve` alone shows no overtime item, to3-s1-F6) | approve, reject (`overtime:order:approve` opens, the step rule decides; the HR step needs `overtime:hr-step:approve`) | planned |
-| `/lembur/verifikasi` | Realizations to verify | `overtime:verify` or `overtime:read` | open | planned |
-| `/lembur/verifikasi/$id` | Verify one realization | `overtime:verify` or `overtime:read` | verify (`overtime:verify`) | planned |
-| `/lembur/hari-libur` | Holiday work records | `overtime:holiday-work:validate` or `overtime:read` | approve, refuse (`overtime:holiday-work:validate`) | planned |
+| `/me/permohonan/lembur` | Own orders, infinite scroll | none (own rows) | open | implemented |
+| `/me/permohonan/lembur/$id` | Own order, accept or decline | none (own rows) | accept, decline | implemented |
+| `/lembur/perintah` | Orders of the tree, of the approver, or all (HR) | `overtime:order:create`, `overtime:order:approve`, or `overtime:read` | create (`overtime:order:create`) | implemented |
+| `/lembur/perintah/$id` | One order, steps, realization | same as the list | cancel (`overtime:order:create`, creator only). Approve and reject are in `/permohonan/persetujuan/lembur/$id` | implemented |
+| `/permohonan/persetujuan/lembur/$id` | Decide one overtime order in the shared queue (screen owned by [`permohonan` ui.md](../permohonan/ui.md)) | `overtime:order:approve` or `overtime:hr-step:approve` (the detail route needs one of these two; the merged queue list also opens for the two `permohonan` keys, but `permohonan:approve` alone shows no overtime item, to3-s1-F6) | approve, reject (`overtime:order:approve` opens, the step rule decides; the HR step needs `overtime:hr-step:approve`) | implemented |
+| `/lembur/verifikasi` | Realizations to verify | `overtime:verify` or `overtime:read` | open | implemented |
+| `/lembur/verifikasi/$id` | Verify one realization | `overtime:verify` or `overtime:read` | verify (`overtime:verify`) | implemented |
+| `/lembur/hari-libur` | Holiday work records | `overtime:holiday-work:validate` or `overtime:read` | approve, refuse (`overtime:holiday-work:validate`) | implemented |
 
 ## Elements
 
