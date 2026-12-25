@@ -60,7 +60,7 @@ func (t *TestService) Rejudge(ctx context.Context, args RejudgeArgs) (RebuildRes
 }
 
 // DayShape builds the shape of one employee date through dayShapes, for the records that the ids name. It reads the time off
-// and locks the records as the rebuild job does, in one transaction that it rolls back.
+// and locks the records as the rebuild job does, in one transaction. The read and the lock run in that one transaction.
 func (t *TestService) DayShape(ctx context.Context, recordIDs []string, employeeID, date string) (map[int32]time.Duration, error) {
 	day, err := time.Parse(time.DateOnly, date)
 	if err != nil {

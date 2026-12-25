@@ -191,12 +191,20 @@ func TestNumberOrderTargetsMatchesByOrderID_A7(t *testing.T) {
 		t.Fatalf("the order of the record = %d, want its own number 1", same[0].occurrenceNo)
 	}
 
-	// A record from before the migration has no link: an order with the same window keeps using it.
+	// A record from before the migration has no link. An order with an id never matches it by window (tobd-r4-r4-s0-F1): the
+	// record can belong to a cancelled order, so the identical replacement order takes a new number.
 	legacy := []store.ListRecordsOfDatesRow{recordOfOrder(day, 1, 10, 12)}
-	old := []target{linkedTarget(day, 10, 12, "order-3")}
+	replaced := []target{linkedTarget(day, 10, 12, "order-3")}
+	numberOrderTargets(replaced, legacy)
+	if replaced[0].occurrenceNo != 2 {
+		t.Fatalf("an order with an id and a record with no link = %d, want 2", replaced[0].occurrenceNo)
+	}
+
+	// An order with no id (the old port) still matches that record by window.
+	old := []target{orderTarget(day, 10, 12)}
 	numberOrderTargets(old, legacy)
 	if old[0].occurrenceNo != 1 {
-		t.Fatalf("a record with no link and the same window = %d, want 1", old[0].occurrenceNo)
+		t.Fatalf("an order with no id and a record with no link = %d, want 1", old[0].occurrenceNo)
 	}
 }
 

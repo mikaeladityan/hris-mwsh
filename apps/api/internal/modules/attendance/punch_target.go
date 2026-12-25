@@ -201,8 +201,9 @@ func chooseClockInTarget(cands []target, clockedIn map[periodSlot]time.Time, now
 
 // numberOrderTargets gives each overtime order of a day off its occurrence number. A record that is linked to the order by
 // its id keeps its number (amendment A7). An identical replacement order has another id, so it never meets the record of a
-// cancelled order. An order with no id (the old port) and an order whose date holds an unlinked record from before the
-// migration match that record by date, start, and end. A new order takes the smallest number that no record of the date uses.
+// cancelled order. An order that has an id matches only by id, so it never takes an unlinked record from before the
+// migration (that record can belong to a cancelled order, tobd-r4-r4-s0-F1). An order with no id (the old port) matches an
+// unlinked record by date, start, and end. A new order takes the smallest number that no record of the date uses.
 // The position of the order in the active list must not decide the number (BR10, BR14, T29). The candidates are in time
 // order, so the result is the same for every call. The number never goes above maxOccurrencesPerDate (CHECK of
 // occurrence_no). When the three numbers hold records of cancelled orders, the order keeps number 0 and a Clock In answers
@@ -227,7 +228,7 @@ func numberOrderTargets(cands []target, records []store.ListRecordsOfDatesRow) {
 				continue
 			}
 			byID := c.orderID != "" && r.OvertimeOrderID.Valid && r.OvertimeOrderID.String == c.orderID
-			byWindow := !r.OvertimeOrderID.Valid && r.PlannedStartAt.Time.Equal(c.window.Start) && r.PlannedEndAt.Time.Equal(c.window.End)
+			byWindow := c.orderID == "" && !r.OvertimeOrderID.Valid && r.PlannedStartAt.Time.Equal(c.window.Start) && r.PlannedEndAt.Time.Equal(c.window.End)
 			if byID || byWindow {
 				c.occurrenceNo, numbered[i] = int(r.OccurrenceNo), true
 				break
