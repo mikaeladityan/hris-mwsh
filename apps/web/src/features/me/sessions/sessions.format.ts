@@ -10,13 +10,14 @@ const DAY = 24 * HOUR;
 const RELATIVE_LIMIT = 7 * DAY;
 
 /**
- * True when the dialog must ask for the password: the window was never opened, has passed, or is not a date. A closed window is
- * "not after now", so the exact end counts as passed. The API stays the authority (403 `REAUTH_REQUIRED`).
+ * True when the dialog must ask for the password: the window was never opened, has passed, or is not a date. The window is
+ * inclusive: a password entry at 10:00:00 still counts at 10:05:00 (SP-AC15), so only a time after the end needs a new
+ * entry. The API stays the authority (403 `REAUTH_REQUIRED`).
  */
 export function needsStepUp(stepUpValidUntil: string | null, now: Date): boolean {
   if (stepUpValidUntil === null) return true;
   const end = new Date(stepUpValidUntil).getTime();
-  return Number.isNaN(end) || end <= now.getTime();
+  return Number.isNaN(end) || end < now.getTime();
 }
 
 /** "baru saja", "2 menit lalu", "3 jam lalu", "3 hari lalu"; older than 7 days: "16 Des 2026". */

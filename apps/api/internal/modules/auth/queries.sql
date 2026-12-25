@@ -17,8 +17,9 @@ SELECT id FROM employees WHERE account_id = sqlc.arg(account_id)::text;
 SELECT pg_advisory_xact_lock(7302001, hashtext(sqlc.arg(account_id)::text));
 
 -- name: GetRefreshTokenByJTI :one
--- `rotation_attempt_hash` is sha256(attemptId) of the refresh that made this row (SP-BR6).
-SELECT id, jti, account_id, family_id, expires_at, revoked_at, replaced_by_id, rotation_attempt_hash
+-- `rotation_attempt_hash` is sha256(attemptId) of the refresh that made this row (SP-BR6). `created_at` is the time of the
+-- rotation that wrote the row, by any API build: it is a trusted last use when `auth_sessions.last_seen_at` is stale (SP-BR3).
+SELECT id, jti, account_id, family_id, expires_at, revoked_at, replaced_by_id, rotation_attempt_hash, created_at
 FROM refresh_tokens
 WHERE jti = $1;
 
@@ -53,7 +54,7 @@ WHERE family_id = sqlc.arg(family_id) AND account_id = sqlc.arg(account_id) AND 
 
 -- name: GetAuthSessionByFamily :one
 -- The device session of a family. No row means a family that the backfill skipped (data.md → Rollback).
-SELECT id, account_id, started_at, absolute_expires_at, ended_at, end_reason, device_label
+SELECT id, account_id, started_at, last_seen_at, absolute_expires_at, ended_at, end_reason, device_label
 FROM auth_sessions
 WHERE family_id = $1;
 
@@ -126,9 +127,15 @@ WITH ended AS (
 SELECT count(*)::bigint FROM ended;
 
 -- name: DeleteEndedAuthSessions :execrows
--- SP-BR21, D11: a session row is deleted when it ended before the cutoff. A live row never qualifies.
+-- SP-BR21, D11: one batch of the cleanup job. A session row is deleted when it ended before the cutoff. A live row never
+-- qualifies. The delete repeats the guard, so a row that changed after the select stays.
 DELETE FROM auth_sessions
-WHERE ended_at IS NOT NULL AND ended_at < sqlc.arg(cutoff)::timestamptz;
+WHERE id IN (
+    SELECT t.id FROM auth_sessions t
+    WHERE t.ended_at IS NOT NULL AND t.ended_at < sqlc.arg(cutoff)::timestamptz
+    LIMIT sqlc.arg(batch_size)::int
+)
+AND ended_at IS NOT NULL AND ended_at < sqlc.arg(cutoff)::timestamptz;
 
 -- name: DeleteExpiredRefreshTokens :execrows
 -- BR14: one batch of the cleanup job. The delete repeats the expires_at guard, so a row that changed after the
