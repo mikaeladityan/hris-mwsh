@@ -87,7 +87,8 @@ func fixture(t *testing.T) *pgxpool.Pool {
 	pool := dbtest.Pool(t)
 	reset := func() {
 		dbtest.ResetAccessData(t, pool)
-		mustExec(t, pool, `TRUNCATE users, employees CASCADE`)
+		// employees CASCADE reaches the leave ledger tables, which refuse a plain TRUNCATE (00047).
+		dbtest.TruncateCascade(t, pool, `TRUNCATE users, employees CASCADE`)
 		syncCatalog(t, pool)
 	}
 	reset()
