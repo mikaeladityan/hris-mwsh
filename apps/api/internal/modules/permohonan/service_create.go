@@ -65,15 +65,23 @@ func (s *service) Create(ctx context.Context, in createInput) (createdRequest, e
 	var (
 		out    createdRequest
 		stored []string
+		// bodyDone is true once createTx returned without an error. From then on InTx sends COMMIT, and an error
+		// means the commit result is unknown: PostgreSQL can still finish it after the connection broke (D03).
+		bodyDone bool
 	)
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		var err error
 		out, err = s.createTx(ctx, tx, in, hash, &stored)
+		bodyDone = err == nil
 		return err
 	})
 	if err != nil {
-		// An object put before the failure has no row. Delete it (file-upload skill: no object without a row).
-		s.deleteUnreferencedObjects(ctx, stored)
+		// An object put before the failure has no row. Delete it only when the transaction surely rolled back
+		// (file-upload skill: no object without a row). A private object without a row is harmless; a row without
+		// an object is not, so an uncertain commit keeps the objects (tobp2-r2-r2-s9-F1).
+		if !bodyDone {
+			s.deleteUnreferencedObjects(ctx, stored)
+		}
 		return createdRequest{}, err
 	}
 	return out, nil

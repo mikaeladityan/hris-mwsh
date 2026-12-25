@@ -758,6 +758,30 @@ func TestDeleteUnreferencedObjectsKeepsStoredAttachments(t *testing.T) {
 	}
 }
 
+// D03: the transaction body succeeds and the COMMIT fails. The commit result is unknown to the caller, so the stored
+// object stays: a deferred trigger that raises at COMMIT stands for a connection that broke after COMMIT was sent
+// (tobp2-r2-r2-s9-F1).
+func TestCreateCommitFailureKeepsTheObjects(t *testing.T) {
+	e := newCreateEnv(t)
+	execSQL(t, e.pool, `CREATE FUNCTION tobp2_fail_at_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'commit refused' USING ERRCODE = 'P0001'; END $$`)
+	execSQL(t, e.pool, `CREATE CONSTRAINT TRIGGER tobp2_fail_at_commit AFTER INSERT ON permohonan_attachments
+		DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION tobp2_fail_at_commit()`)
+	t.Cleanup(func() {
+		execSQL(t, e.pool, `DROP TRIGGER tobp2_fail_at_commit ON permohonan_attachments`)
+		execSQL(t, e.pool, `DROP FUNCTION tobp2_fail_at_commit()`)
+	})
+
+	form := e.fixedForm(timeOff(typeSick, day(2027, time.January, 11), day(2027, time.January, 12), store.PermohonanDayPartFULL))
+	form.Attachments = []attachmentInput{pdfFile()}
+	if _, err := e.svc.Create(e.ctx, e.in(creatorKey, form)); err == nil {
+		t.Fatal("want the commit error")
+	}
+	if len(e.storage.deleted) != 0 || len(e.storage.objects) != 1 {
+		t.Fatalf("deleted %v, kept %d objects, want no delete and 1 object kept after an uncertain commit", e.storage.deleted, len(e.storage.objects))
+	}
+}
+
 func TestCreateAttachmentRequiredIsChecked(t *testing.T) {
 	e := newCreateEnv(t)
 	// Three work days reach the number 3 of the sick type (BR13, Q1).
