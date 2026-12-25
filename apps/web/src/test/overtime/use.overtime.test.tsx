@@ -16,6 +16,7 @@ vi.mock("@/features/overtime/overtime.service", () => ({
   createOrder: vi.fn(),
   cancelOrder: vi.fn(),
   lookupEmployees: vi.fn(),
+  previewOrder: vi.fn(),
   listRealizations: vi.fn(),
   realizationDetail: vi.fn(),
   verifyRealization: vi.fn(),
@@ -33,9 +34,11 @@ import {
   useFormOvertimeVerification,
   useMyOvertimeOrders,
   useOvertimeAcceptSlot,
+  useOvertimeEmployeeLookup,
   useOvertimeHolidayDecisionSlot,
   useOvertimeHolidayWork,
   useOvertimeOrderList,
+  useOvertimeOrderPreview,
   useOvertimeRealizationList,
   useOvertimeVerificationSlot,
 } from "@/features/overtime/use.overtime";
@@ -105,6 +108,28 @@ describe("permission-gated reads (skipToken)", () => {
       renderHook(() => useOvertimeOrderList({ page: 1 }), { wrapper: allowed.wrapper });
       await waitFor(() => expect(vi.mocked(overtimeService.listOrders).mock.calls).toEqual([[{ page: 1 }]]));
     }
+  });
+
+  it("runs the order preview and the employee lookup for the creator key only, and waits for a body or a date", async () => {
+    const body = { employee_id: ID, window_start: "2027-03-08T11:00:00.000Z", window_end: "2027-03-08T13:00:00.000Z" };
+    const denied = setup(user(["overtime:read"]));
+    renderHook(() => useOvertimeOrderPreview(body), { wrapper: denied.wrapper });
+    renderHook(() => useOvertimeEmployeeLookup({ work_date: "2027-03-08" }), { wrapper: denied.wrapper });
+    expect(vi.mocked(overtimeService.previewOrder)).not.toHaveBeenCalled();
+    expect(vi.mocked(overtimeService.lookupEmployees)).not.toHaveBeenCalled();
+
+    const allowed = setup(user(["overtime:order:create"]));
+    renderHook(() => useOvertimeOrderPreview(null), { wrapper: allowed.wrapper });
+    renderHook(() => useOvertimeEmployeeLookup(undefined), { wrapper: allowed.wrapper });
+    expect(vi.mocked(overtimeService.previewOrder)).not.toHaveBeenCalled();
+    expect(vi.mocked(overtimeService.lookupEmployees)).not.toHaveBeenCalled();
+
+    vi.mocked(overtimeService.previewOrder).mockResolvedValue({ day_type: "WORKDAY" } as never);
+    vi.mocked(overtimeService.lookupEmployees).mockResolvedValue({ items: [] } as never);
+    renderHook(() => useOvertimeOrderPreview(body), { wrapper: allowed.wrapper });
+    renderHook(() => useOvertimeEmployeeLookup({ work_date: "2027-03-08" }), { wrapper: allowed.wrapper });
+    await waitFor(() => expect(vi.mocked(overtimeService.previewOrder).mock.calls).toEqual([[body]]));
+    await waitFor(() => expect(vi.mocked(overtimeService.lookupEmployees).mock.calls).toEqual([[{ work_date: "2027-03-08" }]]));
   });
 
   it("opens the realization list for verify or read only", async () => {

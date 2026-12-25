@@ -6,6 +6,7 @@ import type {
     QueryOvertimeLookupEmployeesDTO,
     QueryOvertimeOrderListDTO,
     QueryOvertimeRealizationListDTO,
+    RequestOvertimePreviewDTO,
 } from "@/lib/contract-types";
 import * as overtimeService from "./overtime.service";
 
@@ -58,6 +59,14 @@ export const overtimeQueries = {
             queryKey: [...OVERTIME_KEY, accountScope, "employee-lookup", params] as const,
             queryFn: () => overtimeService.lookupEmployees(params),
             staleTime: OVERTIME_LIST_STALE_TIME,
+        }),
+    // A POST that writes nothing. A 422 is a rule answer (cap, overlap), so it never retries and never reuses an old answer.
+    orderPreview: (accountScope: string, body: RequestOvertimePreviewDTO) =>
+        queryOptions({
+            queryKey: [...OVERTIME_KEY, accountScope, "order-preview", body] as const,
+            queryFn: () => overtimeService.previewOrder(body),
+            staleTime: 0,
+            retry: false,
         }),
     realizations: (accountScope: string, params: QueryOvertimeRealizationListDTO) =>
         queryOptions({

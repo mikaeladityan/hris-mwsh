@@ -14,9 +14,10 @@ import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { errorAtom } from "@/shared/store";
 import { PermohonanDecisionDialog } from "@/features/permohonan/components/permohonan-decision-dialog";
 import { toDecisionCommand } from "@/features/permohonan/permohonan-decision.values";
-import { formatInstant, formatInstantInZone } from "@/features/permohonan/permohonan.format";
+import { formatInstantInZone } from "@/features/permohonan/permohonan.format";
 import { useFormPermohonanOvertimeDecision, usePermohonanOvertimeDecisionSlot, usePermohonanOvertimeOrder } from "@/features/permohonan/use.permohonan";
-import { COMPENSATION_LABELS, DAY_TYPE_LABELS, ORDER_STATUS_CLASSES, ORDER_STATUS_LABELS, STEP_STATUS_LABELS } from "../overtime.labels";
+import { COMPENSATION_LABELS, DAY_TYPE_LABELS, ORDER_STATUS_CLASSES, ORDER_STATUS_LABELS } from "../overtime.labels";
+import { OvertimeSteps } from "./overtime-steps";
 
 const FAILED_MESSAGE = "Keputusan belum terkirim. Coba lagi.";
 const STALE_MESSAGE = "Perintah lembur sudah berubah. Muat ulang halaman ini lalu putuskan lagi.";
@@ -32,28 +33,6 @@ function orderFacts(order: ResponsePermohonanInboxOvertimeOrderDTO): Array<[stri
         ["Jenis Hari", DAY_TYPE_LABELS[order.day_type]],
         ["Kompensasi", COMPENSATION_LABELS[order.compensation]],
     ];
-}
-
-function Steps({ steps }: { steps: ResponsePermohonanInboxOvertimeOrderDTO["steps"] }) {
-    return (
-        <section aria-labelledby="overtime-steps" className="flex flex-col gap-2">
-            <h2 id="overtime-steps" className="text-sm font-bold">
-                Persetujuan
-            </h2>
-            <ol className="flex flex-col gap-2">
-                {steps.map((step) => (
-                    <li key={step.step_order} className="rounded-md border border-border px-3 py-2 text-sm">
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium">{step.approver_name ?? "Menunggu penyetuju"}</span>
-                            <span className="text-xs text-muted-foreground">{STEP_STATUS_LABELS[step.status]}</span>
-                        </div>
-                        {step.decided_at && <p className="text-xs text-muted-foreground">{formatInstant(step.decided_at)}</p>}
-                        {step.note && <p className="mt-1 break-words text-xs">{step.note}</p>}
-                    </li>
-                ))}
-            </ol>
-        </section>
-    );
 }
 
 /**
@@ -172,7 +151,7 @@ export function OvertimeApprovalDetail({ id }: { id: string }) {
                 ))}
             </dl>
             <p className="break-words text-sm">{data.reason}</p>
-            <Steps steps={data.steps} />
+            <OvertimeSteps steps={data.steps} />
             <PermohonanDecisionDialog subject="perintah lembur" decision={asking} onClose={() => setAsking(null)} onConfirm={confirm} />
         </div>
     );

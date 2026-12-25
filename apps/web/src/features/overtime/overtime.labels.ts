@@ -1,5 +1,13 @@
 // UI words of the overtime screens (overtime ui.md → Names). The enum types come from the contract (FU07).
-import type { OvertimeCompensationDTO, OvertimeDayTypeDTO, OvertimeOrderStatusDTO, OvertimeStepStatusDTO } from "@/lib/contract-types";
+import type { OvertimeCompensationDTO, OvertimeDayTypeDTO, OvertimeOrderStatusDTO, OvertimeOwnChipDTO, OvertimeStepStatusDTO } from "@/lib/contract-types";
+
+/** The chips of the own list. `value` is the URL param; no value is `Semua` (the default `all`). */
+export const OWN_CHIP_FILTERS: ReadonlyArray<{ value: Exclude<OvertimeOwnChipDTO, "all"> | undefined; label: string }> = [
+    { value: undefined, label: "Semua" },
+    { value: "to_accept", label: "Perlu Diterima" },
+    { value: "active", label: "Aktif" },
+    { value: "done", label: "Selesai" },
+];
 
 export const ORDER_STATUS_LABELS: Record<OvertimeOrderStatusDTO, string> = {
     PENDING: "Menunggu",

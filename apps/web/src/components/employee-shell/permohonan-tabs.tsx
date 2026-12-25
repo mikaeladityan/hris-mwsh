@@ -8,12 +8,13 @@ interface PermohonanTab {
 }
 
 /**
- * The tabs of the bottom-nav item `Permohonan` (permohonan ui.md → Entry): `Pengajuan` and `Saldo Cuti`. Each pipeline adds
- * its tab with its route (N11): `Lembur` comes with the overtime screens, not before its route exists. The default tab is `Pengajuan`.
+ * The tabs of the bottom-nav item `Permohonan` (permohonan ui.md → Entry): `Pengajuan`, `Saldo Cuti`, and `Lembur`. Each
+ * pipeline adds its tab with its route (N11). The default tab is `Pengajuan`.
  */
 export const PERMOHONAN_TABS: readonly PermohonanTab[] = [
     { label: "Pengajuan", to: "/me/permohonan" },
     { label: "Saldo Cuti", to: "/me/permohonan/saldo" },
+    { label: "Lembur", to: "/me/permohonan/lembur" },
 ];
 
 export function PermohonanTabs() {

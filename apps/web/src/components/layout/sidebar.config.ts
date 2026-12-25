@@ -3,6 +3,7 @@ import {
   CalendarDays,
   CalendarRange,
   CalendarSync,
+  Clock,
   ClipboardCheck,
   ClipboardList,
   Contact,
@@ -129,10 +130,10 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       { title: "Laporan Koreksi", url: "/attendance/reports/corrections", icon: FileClock, perm: PERMISSIONS.attendance.auditRead },
     ],
   },
-  // The other items of this group (Lembur) come with the overtime screens.
+  // The other overtime items (`Verifikasi Lembur`, `Kerja Hari Libur`) come with their screens.
   {
     label: "Cuti dan Lembur",
-    keywords: ["cuti", "saldo cuti", "penyesuaian saldo", "unggah penyesuaian", "persetujuan", "permohonan"],
+    keywords: ["cuti", "saldo cuti", "penyesuaian saldo", "unggah penyesuaian", "persetujuan", "permohonan", "lembur", "perintah lembur"],
     items: [
       {
         title: "Persetujuan",
@@ -142,6 +143,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       },
       // Not active on the queue: `/permohonan/persetujuan` is its own item.
       { title: "Daftar Permohonan", url: "/permohonan", exclude: ["/permohonan/persetujuan"], icon: FileText, perm: PERMISSIONS.permohonan.read },
+      {
+        title: "Perintah Lembur",
+        url: "/lembur/perintah",
+        icon: Clock,
+        perm: [PERMISSIONS.overtime.orderCreate, PERMISSIONS.overtime.orderApprove, PERMISSIONS.overtime.read],
+      },
       { title: "Saldo Cuti", url: "/cuti/saldo", icon: Wallet, perm: PERMISSIONS.leave.balanceRead },
       { title: "Riwayat Unggah", url: "/cuti/penyesuaian", icon: History, perm: PERMISSIONS.leave.balanceAdjust },
     ],

@@ -16,6 +16,7 @@ import type {
     RequestOvertimeHolidayDecisionDTO,
     RequestOvertimeOrderCancelDTO,
     RequestOvertimeOrderCreateDTO,
+    RequestOvertimePreviewDTO,
     RequestOvertimeVerificationDTO,
     ResponseOvertimeMyOrderDTO,
     ResponseOvertimeOrderDTO,
@@ -80,6 +81,13 @@ export function useOvertimeEmployeeLookup(params: QueryOvertimeLookupEmployeesDT
     const { accountScope, canCreateOrder } = useOvertimeAccess();
     const options = overtimeQueries.employeeLookup(accountScope, params ?? { work_date: "" });
     return useQuery({ ...options, queryFn: canCreateOrder && params?.work_date ? options.queryFn : skipToken });
+}
+
+/** The server checks of the window (day type, caps). It waits while the body is null: no employee, or a window not ready. */
+export function useOvertimeOrderPreview(body: RequestOvertimePreviewDTO | null) {
+    const { accountScope, canCreateOrder } = useOvertimeAccess();
+    const options = overtimeQueries.orderPreview(accountScope, body ?? { employee_id: "", window_start: "", window_end: "" });
+    return useQuery({ ...options, queryFn: canCreateOrder && body ? options.queryFn : skipToken });
 }
 
 // ── READ: realizations (`overtime:verify` or `overtime:read`) ─────────────────

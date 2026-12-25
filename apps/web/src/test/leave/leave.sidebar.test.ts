@@ -39,6 +39,13 @@ describe("sidebar group Cuti dan Lembur", () => {
         expect(itemsFor([PERMISSIONS.leave.balanceAdjust])).toEqual([["Riwayat Unggah", "/cuti/penyesuaian"]]);
     });
 
+    it("shows `Perintah Lembur` for the order keys (create, approve, read) and for no other overtime key (overtime ui.md → Entry points)", () => {
+        for (const key of [PERMISSIONS.overtime.orderCreate, PERMISSIONS.overtime.orderApprove, PERMISSIONS.overtime.read]) {
+            expect(itemsFor([key])).toContainEqual(["Perintah Lembur", "/lembur/perintah"]);
+        }
+        expect(itemsFor([PERMISSIONS.overtime.verify])?.map(([title]) => title) ?? []).not.toContain("Perintah Lembur");
+    });
+
     it("shows both items for HR and no group for another user", () => {
         expect(itemsFor([PERMISSIONS.leave.balanceRead, PERMISSIONS.leave.balanceAdjust])).toEqual([
             ["Saldo Cuti", "/cuti/saldo"],

@@ -1,0 +1,249 @@
+/** @vitest-environment jsdom */
+// AC6, AC7 (overtime ui.md → Own orders, Own order detail): the real list, detail, and answer actions; fakes only for the data and
+// write hooks, the router link, the page title, and the browser zone. The clock is pinned, because the buttons follow the window start.
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import { createElement, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiClientError } from "@/lib/api-error";
+import { errorAtom } from "@/shared/store";
+
+const mocks = vi.hoisted(() => ({
+    list: {
+        data: undefined as unknown,
+        isLoading: false,
+        isError: false,
+        isFetchNextPageError: false,
+        hasNextPage: false,
+        isFetchingNextPage: false,
+        refetch: vi.fn(),
+        fetchNextPage: vi.fn(),
+    },
+    detail: { data: undefined as unknown, error: null as unknown, isLoading: false, refetch: vi.fn() },
+    accept: { submit: vi.fn(), resend: vi.fn(), settle: vi.fn(() => true), periksaData: vi.fn(), uncertain: false, lockedByOther: false, isSaving: false },
+    decline: { submit: vi.fn(), resend: vi.fn(), settle: vi.fn(() => true), periksaData: vi.fn(), uncertain: false, lockedByOther: false, isSaving: false },
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    Link: ({
+        to,
+        children,
+        params,
+        search,
+        "data-testid": testId,
+        "aria-current": current,
+    }: {
+        to: string;
+        children: ReactNode;
+        params?: { id: string };
+        search?: { chip?: string };
+        "data-testid"?: string;
+        "aria-current"?: "true";
+    }) =>
+        createElement(
+            "a",
+            { href: `${params ? to.replace("$id", params.id) : to}${search?.chip ? `?chip=${search.chip}` : ""}`, "data-testid": testId, "aria-current": current },
+            children,
+        ),
+}));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+vi.mock("@/components/ui/table/use-load-more-sentinel", () => ({ useLoadMoreSentinel: vi.fn() }));
+vi.mock("@/features/overtime/overtime.format", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/overtime/overtime.format")>()),
+    browserZone: () => "Asia/Jakarta",
+}));
+vi.mock("@/features/overtime/use.overtime", () => ({
+    useMyOvertimeOrders: () => mocks.list,
+    useMyOvertimeOrder: () => mocks.detail,
+    useOvertimeAcceptSlot: () => ({}),
+    useOvertimeDeclineSlot: () => ({}),
+    useFormOvertimeAccept: () => mocks.accept,
+    useFormOvertimeDecline: () => mocks.decline,
+}));
+
+import { OvertimeMeDetail } from "@/features/overtime/components/overtime-me-detail";
+import { OvertimeMeList } from "@/features/overtime/components/overtime-me-list";
+
+const ID = "11111111-1111-4111-8111-111111111111";
+// 18.00 to 20.00 WIB on 8 March 2027.
+const WINDOW = { window_start: "2027-03-08T11:00:00.000Z", window_end: "2027-03-08T13:00:00.000Z" };
+const row = (over: Record<string, unknown> = {}) => ({
+    id: ID,
+    reference: "LMB-0000000A",
+    work_date: "2027-03-08",
+    ...WINDOW,
+    day_type: "WORKDAY",
+    status: "APPROVED",
+    ...over,
+});
+const order = (over: Record<string, unknown> = {}) => ({
+    ...row(),
+    window_minutes: 120,
+    compensation: "PAY",
+    reason: "Menyelesaikan laporan akhir bulan",
+    steps: [{ step_order: 1, approver_kind: "ATASAN", approver_name: "Siti", status: "APPROVED", decided_at: "2027-03-05T02:00:00.000Z", note: null, due_at: null }],
+    row_version: 3,
+    ...over,
+});
+const pages = (items: unknown[]) => ({ pages: [{ items, next_cursor: null }] });
+
+let store = createStore();
+const renderWith = (node: ReactNode) => render(<JotaiProvider store={store}>{node}</JotaiProvider>);
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-03-07T03:00:00.000Z"));
+    store = createStore();
+    Object.assign(mocks.list, { data: pages([row()]), isLoading: false, isError: false, hasNextPage: false });
+    Object.assign(mocks.detail, { data: order(), error: null, isLoading: false });
+    mocks.accept.submit.mockResolvedValue({ sent: true, response: order({ status: "ACTIVE" }) });
+    mocks.decline.submit.mockResolvedValue({ sent: true, response: order({ status: "DECLINED" }) });
+    for (const write of [mocks.accept, mocks.decline]) Object.assign(write, { uncertain: false, lockedByOther: false, isSaving: false });
+});
+afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.clearAllMocks();
+});
+
+describe("OvertimeEmployeeOrders", () => {
+    it("shows one card per order with the window in the zone, and the warning chip `Perlu Diterima` for an approved order before its start (AC6)", () => {
+        Object.assign(mocks.list, {
+            data: pages([row(), row({ id: "22222222-2222-4222-8222-222222222222", reference: "LMB-0000000B", status: "ACTIVE" })]),
+        });
+        renderWith(<OvertimeMeList chip={undefined} />);
+        const cards = screen.getAllByTestId("overtime-card");
+        expect(cards).toHaveLength(2);
+        expect(within(cards[0]!).getByText("8 Mar 2027, 18.00 sampai 20.00 WIB")).toBeTruthy();
+        expect(within(cards[0]!).getByText("Perlu Diterima")).toBeTruthy();
+        expect(within(cards[1]!).getByText("Aktif")).toBeTruthy();
+        expect(cards[0]!.getAttribute("href")).toBe(`/me/permohonan/lembur/${ID}`);
+    });
+
+    it("shows a plain status for an approved order whose window has started", () => {
+        vi.setSystemTime(new Date("2027-03-08T12:00:00.000Z"));
+        renderWith(<OvertimeMeList chip={undefined} />);
+        const card = screen.getByTestId("overtime-card");
+        expect(within(card).queryByText("Perlu Diterima")).toBeNull();
+        expect(within(card).getByText("Disetujui")).toBeTruthy();
+    });
+
+    it("shows the tabs with `Lembur` and the four chips, and no primary action (the employee creates no order)", () => {
+        renderWith(<OvertimeMeList chip="to_accept" />);
+        expect(screen.getByRole("link", { name: "Lembur" }).getAttribute("href")).toBe("/me/permohonan/lembur");
+        for (const name of ["Semua", "Perlu Diterima", "Aktif", "Selesai"]) expect(screen.getAllByRole("link", { name })[0]).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Aktif" }).getAttribute("href")).toBe("/me/permohonan/lembur?chip=active");
+        expect(screen.getByRole("link", { name: "Perlu Diterima" }).getAttribute("aria-current")).toBe("true");
+        expect(screen.queryByRole("link", { name: /Buat/ })).toBeNull();
+    });
+
+    it("shows the empty state without a filter, and with `Reset Filter` for a chip", () => {
+        Object.assign(mocks.list, { data: pages([]) });
+        const { unmount } = renderWith(<OvertimeMeList chip={undefined} />);
+        expect(screen.getByText("Belum ada perintah lembur")).toBeTruthy();
+        expect(screen.queryByRole("link", { name: "Reset Filter" })).toBeNull();
+        unmount();
+        renderWith(<OvertimeMeList chip="done" />);
+        expect(screen.getByText("Tidak ada perintah untuk filter ini")).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Reset Filter" })).toBeTruthy();
+    });
+
+    it("shows a skeleton while it loads, and an Alert with `Coba Lagi` on an error", () => {
+        Object.assign(mocks.list, { data: undefined, isLoading: true });
+        const { unmount } = renderWith(<OvertimeMeList chip={undefined} />);
+        expect(screen.getByTestId("overtime-skeleton")).toBeTruthy();
+        unmount();
+        Object.assign(mocks.list, { isLoading: false, isError: true });
+        renderWith(<OvertimeMeList chip={undefined} />);
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.list.refetch).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("OvertimeMeDetail", () => {
+    it("shows the key facts, the reason, and the steps (AC6)", () => {
+        renderWith(<OvertimeMeDetail id={ID} />);
+        expect(screen.getByText("LMB-0000000A")).toBeTruthy();
+        expect(screen.getByText("8 Mar 2027, 18.00 sampai 20.00 WIB")).toBeTruthy();
+        expect(screen.getByText("2 jam")).toBeTruthy();
+        expect(screen.getByText("Hari Kerja")).toBeTruthy();
+        expect(screen.getByText("Uang Lembur")).toBeTruthy();
+        expect(screen.getByText("Menyelesaikan laporan akhir bulan")).toBeTruthy();
+        expect(screen.getByText("Siti")).toBeTruthy();
+    });
+
+    it("shows `Terima` and `Tolak` for an approved order before its start, and no button after the start (AC7)", () => {
+        const { unmount } = renderWith(<OvertimeMeDetail id={ID} />);
+        expect(screen.getByRole("button", { name: "Terima" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Tolak" })).toBeTruthy();
+        unmount();
+        vi.setSystemTime(new Date("2027-03-08T12:00:00.000Z"));
+        renderWith(<OvertimeMeDetail id={ID} />);
+        expect(screen.queryByRole("button", { name: "Terima" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Tolak" })).toBeNull();
+    });
+
+    it("shows no button for an order that is not approved", () => {
+        Object.assign(mocks.detail, { data: order({ status: "PENDING" }) });
+        renderWith(<OvertimeMeDetail id={ID} />);
+        expect(screen.queryByRole("button", { name: "Terima" })).toBeNull();
+    });
+
+    it("accepts after the confirmation, and sends the loaded row_version as expected_version (AC6)", async () => {
+        renderWith(<OvertimeMeDetail id={ID} />);
+        fireEvent.click(screen.getByRole("button", { name: "Terima" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Terima perintah lembur 8 Maret 2027?")).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Terima" }));
+        await waitFor(() => expect(mocks.accept.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.accept.submit).toHaveBeenCalledWith({ id: ID, body: { expected_version: 3 } });
+    });
+
+    it("declines with a note, and omits an empty note", async () => {
+        renderWith(<OvertimeMeDetail id={ID} />);
+        fireEvent.click(screen.getByRole("button", { name: "Tolak" }));
+        fireEvent.change(await screen.findByLabelText(/Catatan/), { target: { value: "Ada acara keluarga" } });
+        fireEvent.click(screen.getByRole("button", { name: "Tolak Perintah" }));
+        await waitFor(() => expect(mocks.decline.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.decline.submit).toHaveBeenCalledWith({ id: ID, body: { expected_version: 3, note: "Ada acara keluarga" } });
+
+        mocks.decline.submit.mockClear();
+        fireEvent.click(screen.getByRole("button", { name: "Tolak" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Tolak Perintah" }));
+        await waitFor(() => expect(mocks.decline.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.decline.submit).toHaveBeenCalledWith({ id: ID, body: { expected_version: 3 } });
+    });
+
+    it("shows the started message and loads the order again when the answer meets ORDER_STARTED (409)", async () => {
+        mocks.accept.submit.mockRejectedValue(new ApiClientError(409, "x", { code: "ORDER_STARTED" }));
+        renderWith(<OvertimeMeDetail id={ID} />);
+        fireEvent.click(screen.getByRole("button", { name: "Terima" }));
+        fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Terima" }));
+        await waitFor(() => expect(mocks.detail.refetch).toHaveBeenCalledTimes(1));
+        expect(store.get(errorAtom)).toMatchObject({ message: "Perintah sudah dimulai. Terima atau tolak tidak lagi tersedia." });
+        expect(mocks.accept.settle).toHaveBeenCalled();
+    });
+
+    it("shows `Kirim Ulang` instead of the pair after a lost answer, and resends the stored attempt (DS-M07)", async () => {
+        mocks.accept.uncertain = true;
+        mocks.accept.resend.mockResolvedValue({ sent: true, response: order({ status: "ACTIVE" }) });
+        renderWith(<OvertimeMeDetail id={ID} />);
+        expect(screen.queryByRole("button", { name: "Tolak" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(mocks.accept.resend).toHaveBeenCalledTimes(1));
+        expect(mocks.accept.submit).not.toHaveBeenCalled();
+    });
+
+    it("shows `Perintah tidak ditemukan` for a 404 and a retry for another error", () => {
+        Object.assign(mocks.detail, { data: undefined, error: new ApiClientError(404, "x") });
+        const { unmount } = renderWith(<OvertimeMeDetail id={ID} />);
+        expect(screen.getByText("Perintah tidak ditemukan.")).toBeTruthy();
+        unmount();
+        Object.assign(mocks.detail, { error: new ApiClientError(500, "x") });
+        renderWith(<OvertimeMeDetail id={ID} />);
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.detail.refetch).toHaveBeenCalledTimes(1);
+    });
+});

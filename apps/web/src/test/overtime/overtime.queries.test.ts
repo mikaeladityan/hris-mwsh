@@ -6,6 +6,7 @@ vi.mock("@/features/overtime/overtime.service", () => ({
     listOrders: vi.fn(),
     orderDetail: vi.fn(),
     lookupEmployees: vi.fn(),
+    previewOrder: vi.fn(),
     listRealizations: vi.fn(),
     realizationDetail: vi.fn(),
     listHolidayWork: vi.fn(),
@@ -48,6 +49,18 @@ describe("overtimeQueries keys (FD05, FS02)", () => {
         expect(overtimeQueries.myOrders("a1", { chip: "all" }).queryKey).not.toEqual(
             overtimeQueries.myOrders("a1", { chip: "active" }).queryKey,
         );
+    });
+
+    it("keys the preview by the window and never reuses an answer (a rule answer is live, no retry)", async () => {
+        const body = { employee_id: ID, window_start: "2027-03-08T11:00:00.000Z", window_end: "2027-03-08T13:00:00.000Z" };
+        const options = overtimeQueries.orderPreview("a1", body);
+        expect(options.queryKey.slice(0, 2)).toEqual([...OVERTIME_KEY, "a1"]);
+        expect(options.queryKey).not.toEqual(overtimeQueries.orderPreview("a1", { ...body, window_end: "2027-03-08T14:00:00.000Z" }).queryKey);
+        expect(options.staleTime).toBe(0);
+        expect(options.retry).toBe(false);
+        vi.mocked(overtimeService.previewOrder).mockResolvedValue({ day_type: "WORKDAY" } as never);
+        await (options.queryFn as () => Promise<unknown>)();
+        expect(vi.mocked(overtimeService.previewOrder).mock.calls).toEqual([[body]]);
     });
 
     it("calls the service with the params and sets the list staleTime", async () => {

@@ -77,11 +77,11 @@ describe("PermohonanMeList", () => {
         expect(screen.getByText("Menunggu", { selector: "span" })).toBeTruthy();
     });
 
-    it("shows the tabs Pengajuan and Saldo Cuti, and no Lembur tab before its route exists", () => {
+    it("shows the tabs Pengajuan, Saldo Cuti, and Lembur (the overtime route exists)", () => {
         render(<PermohonanMeList status={undefined} />);
         expect(screen.getByRole("link", { name: "Pengajuan" })).toBeTruthy();
         expect(screen.getByRole("link", { name: "Saldo Cuti" })).toBeTruthy();
-        expect(screen.queryByRole("link", { name: "Lembur" })).toBeNull();
+        expect(screen.getByRole("link", { name: "Lembur" }).getAttribute("href")).toBe("/me/permohonan/lembur");
     });
 
     it("shows the one primary action `Buat Permohonan` once, with rows", () => {
