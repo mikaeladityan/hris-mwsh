@@ -120,7 +120,7 @@ func (j *jobService) realizationBatch(ctx context.Context, delay int32) (due, cr
 		}
 
 		// One read gives the work location of every (employee, work date) pair. The zone of a location is read once.
-		zones, err := j.orderZones(ctx, tx, q, orders)
+		zones, err := j.orderZones(ctx, q, orders)
 		if err != nil {
 			return err
 		}
@@ -174,7 +174,7 @@ func (j *jobService) realizationBatch(ctx context.Context, delay int32) (due, cr
 
 // orderZones returns the zone of the work location of each order on its work date, by order id. The placements of the batch
 // come from one query, and the zone of a location is read once.
-func (j *jobService) orderZones(ctx context.Context, tx pgx.Tx, q *store.Queries, orders []store.OvertimeOrder) (map[string]*time.Location, error) {
+func (j *jobService) orderZones(ctx context.Context, q *store.Queries, orders []store.OvertimeOrder) (map[string]*time.Location, error) {
 	employeeIDs := make([]string, len(orders))
 	workDates := make([]pgtype.Date, len(orders))
 	for n, o := range orders {
@@ -184,21 +184,27 @@ func (j *jobService) orderZones(ctx context.Context, tx pgx.Tx, q *store.Queries
 	if err != nil {
 		return nil, fmt.Errorf("overtime: read placements of the orders: %w", err)
 	}
-	locationOf := make(map[attendanceports.EmployeeDate]string, len(found))
+	// The zone name rides on the placement row, so no query runs for each location (D09, tobo-r2-r2-s5-F1). A name that is
+	// empty means no location applies on the date: UTC.
+	zoneOf := make(map[attendanceports.EmployeeDate]string, len(found))
 	for _, f := range found {
-		locationOf[attendanceports.NewEmployeeDate(f.EmployeeID, f.WorkDate.Time)] = f.LocationID
+		zoneOf[attendanceports.NewEmployeeDate(f.EmployeeID, f.WorkDate.Time)] = f.TimeZone
 	}
-	byLocation := map[string]*time.Location{}
+	byName := map[string]*time.Location{}
 	out := make(map[string]*time.Location, len(orders))
 	for _, o := range orders {
-		locationID := locationOf[attendanceports.NewEmployeeDate(o.EmployeeID, o.WorkDate.Time)] // "" when nothing applies: UTC
-		zone, ok := byLocation[locationID]
+		name := zoneOf[attendanceports.NewEmployeeDate(o.EmployeeID, o.WorkDate.Time)]
+		if name == "" {
+			out[o.ID] = time.UTC
+			continue
+		}
+		zone, ok := byName[name]
 		if !ok {
 			var err error
-			if zone, _, err = j.zoneOfLocation(ctx, tx, locationID); err != nil {
-				return nil, err
+			if zone, err = time.LoadLocation(name); err != nil {
+				return nil, fmt.Errorf("overtime: location zone %q: %w", name, err)
 			}
-			byLocation[locationID] = zone
+			byName[name] = zone
 		}
 		out[o.ID] = zone
 	}

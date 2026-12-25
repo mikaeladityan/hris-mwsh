@@ -21,6 +21,8 @@ func TestHolidayOrderSourceUsesThePercentOfTheWorkDate(t *testing.T) {
 	e := newHolidayEnv(t)
 	order := e.restOrder(holidayDate, "08:00", "16:00") // 480 minutes
 	e.realize(order, 360)                               // 75 percent
+	// The global version of the first percent ends where the new one starts: two live versions of one scope never overlap (BR8).
+	e.exec(`UPDATE settings_parameter_versions SET effective_to = '2027-03-14' WHERE id = $1`, e.prefix+"hpa")
 	e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, updated_at)
 		VALUES ($1, $2, 'global', '75'::jsonb, '2027-03-14', now())`, e.prefix+"hpz", KeyHolidayFullDayMinPercent.String())
 
@@ -52,6 +54,31 @@ func TestHolidayRosterNightShiftCountsPairsOfBothDates(t *testing.T) {
 	}
 }
 
+// BR12, tobo-r2-r2-s3-F1: the pair dates follow the zone of the work location, not the business zone. The shift is Saturday
+// 23:00 to Sunday 00:45 in Makassar (UTC+8). In Jakarta the whole window is still Saturday, so a job that used the business
+// zone would read only Saturday and miss the pair that attendance stores under Sunday.
+func TestHolidayRosterPairDatesUseTheZoneOfTheLocation(t *testing.T) {
+	e := newHolidayEnv(t)
+	wita, err := time.LoadLocation("Asia/Makassar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(day, hour, minute int) time.Time { return time.Date(2027, 3, day, hour, minute, 0, 0, wita) }
+	e.roster.set(HolidayWorkDay{
+		EmployeeID: e.emp, Zone: wita,
+		Windows: []HolidayWindow{{Start: at(13, 23, 0), End: at(14, 0, 45)}},
+	})
+	in, out := at(14, 0, 10), at(14, 0, 40)
+	e.punches.put(e.emp, wita, attendanceports.WorkedInterval{In: &in, Out: &out})
+
+	e.run() // Sunday 03:00 Jakarta, 04:00 Makassar: the shift has ended
+
+	row, ok := e.record(holidayDate)
+	if !ok || row.Reference != 105 || row.Worked != 30 {
+		t.Fatalf("record = %+v (found %v), want reference 105 and worked 30", row, ok)
+	}
+}
+
 // BR11, BR12, tobo-r1-s24-F3: the run of Sunday 03:00 meets a shift that ends at 06:00. It leaves the day. The run of Monday
 // reads Saturday again and proposes it with the full pair.
 func TestHolidayRosterLeavesAShiftThatHasNotEnded(t *testing.T) {
@@ -70,6 +97,30 @@ func TestHolidayRosterLeavesAShiftThatHasNotEnded(t *testing.T) {
 	row, ok := e.record(holidayDate)
 	if !ok || row.Source != "ROSTER" || row.Worked != 480 || row.Units != 2 {
 		t.Fatalf("record = %+v (found %v), want a ROSTER record of 480 minutes and 2 units", row, ok)
+	}
+}
+
+// AC25, tobo-r2-r2-s10-F1: a page of the order source that the roster owns writes nothing, and the scan still reads the next
+// page. The page size is 1: the first group is the roster-owned Saturday, the second is a later Saturday that only the order
+// source can propose.
+func TestHolidayOrderSourceScansPastAPageThatTheRosterOwns(t *testing.T) {
+	e := newHolidayEnv(t)
+	e.roster.set(e.nightDay("06:00")) // the shift has not ended at the run, so no ROSTER record exists for holidayDate
+	e.realize(e.restOrder(holidayDate, "08:00", "12:00"), 240)
+	const later = "2027-03-20"
+	e.realize(e.restOrder(later, "08:00", "12:00"), 240)
+	svc := e.holidayJobsAt(jakartaTime("2027-03-14", "03:00"))
+	svc.orderPage = 1
+
+	if _, err := svc.proposeHoliday(context.Background(), time.Time{}); err != nil {
+		t.Fatalf("propose holiday work: %v", err)
+	}
+
+	if _, ok := e.record(holidayDate); ok {
+		t.Fatal("a record exists for the date that the roster owns")
+	}
+	if row, ok := e.record(later); !ok || row.Source != "ORDER" {
+		t.Fatalf("record of %s = %+v (found %v), want an ORDER record", later, row, ok)
 	}
 }
 

@@ -55,14 +55,19 @@ func (j *jobService) proposeHoliday(ctx context.Context, target time.Time) (Holi
 		target = localDate(target, time.UTC)
 	}
 	if j.roster != nil {
-		for _, date := range []time.Time{target.AddDate(0, 0, -1), target} {
+		// Both dates are validated before the first write: a missing value of the second date must not leave the first date
+		// written (BR12, tobo-r2-r2-s10-F3).
+		dates := []time.Time{target.AddDate(0, 0, -1), target}
+		pcts := make([]holidayPercents, len(dates))
+		for n, date := range dates {
 			pct, err := j.holidayPercents(ctx, date)
 			if err != nil {
 				return res, err
 			}
-			skipped, err := j.proposeRosterSource(ctx, date, pct, &res)
-			if err != nil || skipped {
-				res.Skipped = skipped
+			pcts[n] = pct
+		}
+		for n, date := range dates {
+			if err := j.proposeRosterSource(ctx, date, pcts[n], &res); err != nil {
 				return res, err
 			}
 		}
@@ -72,9 +77,11 @@ func (j *jobService) proposeHoliday(ctx context.Context, target time.Time) (Holi
 	return res, err
 }
 
-// errHolidayLockLost is the run that lost the cluster lock after the first page of a roster date. The job returns it, so
-// River retries the run. The retry starts at the first page, and the unique insert makes the pages that were done a no-op.
-var errHolidayLockLost = errors.New("overtime: another run took the holiday propose lock between two pages; the run is retried")
+// errHolidayLockLost is the run that did not get the cluster lock for a page of a roster date. The job returns it, so River
+// retries the run. The target date is in the job args, so the retry reads the same dates, also after midnight. The unique
+// insert makes the pages that were done a no-op. The run that holds the lock can be a run of another date, so the run never
+// leaves a roster date to it (tobo-r2-r2-s10-F2).
+var errHolidayLockLost = errors.New("overtime: another run holds the holiday propose lock; the run is retried")
 
 // holidayPercents reads the percents from the global level of Settings on the target date (fail closed).
 func (j *jobService) holidayPercents(ctx context.Context, date time.Time) (holidayPercents, error) {
@@ -122,7 +129,7 @@ func (j *jobService) lockedBatch(ctx context.Context, fn func(tx pgx.Tx) error) 
 }
 
 // proposeRosterSource walks the pages of roster work days on calendar OFF dates (source a).
-func (j *jobService) proposeRosterSource(ctx context.Context, date time.Time, pct holidayPercents, res *HolidayResult) (skipped bool, err error) {
+func (j *jobService) proposeRosterSource(ctx context.Context, date time.Time, pct holidayPercents, res *HolidayResult) error {
 	after := ""
 	for {
 		var next string
@@ -137,19 +144,14 @@ func (j *jobService) proposeRosterSource(ctx context.Context, date time.Time, pc
 			return err
 		})
 		if err != nil {
-			return false, err
+			return err
 		}
 		if !locked {
-			// The first page means the run did nothing and leaves the work to the run that holds the lock. A later page
-			// means the rest of the date would stay undone, so the run fails and River retries it (tobo-r1-s24-F4).
-			if after != "" {
-				return false, errHolidayLockLost
-			}
-			return true, nil
+			return errHolidayLockLost
 		}
 		res.Created += created // counted after the commit of the batch (tobo-r1-s24-F7)
 		if next == "" {
-			return false, nil
+			return nil
 		}
 		after = next
 	}
@@ -216,13 +218,17 @@ func (j *jobService) insertRosterRecords(ctx context.Context, tx pgx.Tx, date ti
 }
 
 // proposeOrderSource walks the realizations of ACTIVE rest-day COMP_LEAVE orders that no record counts yet (source b).
+//
+// The scan walks the groups with a cursor on (work date, employee). A page whose groups the roster source owns writes
+// nothing, and the next page is still read (tobo-r2-r2-s10-F1).
 func (j *jobService) proposeOrderSource(ctx context.Context, res *HolidayResult) (skipped bool, err error) {
 	first := true
+	cursor := orderCursor{date: time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC)}
 	for {
 		var rows, created, recomputed int
 		locked, err := j.lockedBatch(ctx, func(tx pgx.Tx) error {
 			var err error
-			rows, created, recomputed, err = j.orderBatch(ctx, tx)
+			cursor, rows, created, recomputed, err = j.orderBatch(ctx, tx, cursor)
 			return err
 		})
 		if err != nil {
@@ -234,10 +240,16 @@ func (j *jobService) proposeOrderSource(ctx context.Context, res *HolidayResult)
 		first = false
 		res.Created += created // counted after the commit of the batch (tobo-r1-s24-F7)
 		res.Recomputed += recomputed
-		if rows < jobBatchSize || created+recomputed == 0 {
+		if rows < j.orderPageSize() {
 			return false, nil
 		}
 	}
+}
+
+// orderCursor is the last group that a page of the order source read, in (work date, employee) order.
+type orderCursor struct {
+	date       time.Time
+	employeeID string
 }
 
 // orderLinks collects the link rows of one batch, so that one statement writes them (D09).
@@ -257,11 +269,18 @@ func (l *orderLinks) add(recordID string, g store.OrderHolidayCandidatesRow, ord
 
 // orderBatch writes one batch of the order source. rows is the number of groups that the query returned. The percents of a
 // group are those of its own work date, not of the date of the run (BR12, tobo-r1-s24-F1).
-func (j *jobService) orderBatch(ctx context.Context, tx pgx.Tx) (rows, created, recomputed int, err error) {
+func (j *jobService) orderBatch(ctx context.Context, tx pgx.Tx, cur orderCursor) (next orderCursor, rows, created, recomputed int, err error) {
 	q := store.New(tx)
-	groups, err := q.OrderHolidayCandidates(ctx, jobBatchSize)
+	groups, err := q.OrderHolidayCandidates(ctx, store.OrderHolidayCandidatesParams{
+		AfterDate: pgDate(cur.date), AfterEmployeeID: cur.employeeID, BatchSize: int32(j.orderPageSize()), //nolint:gosec // a small constant
+	})
 	if err != nil {
-		return 0, 0, 0, fmt.Errorf("overtime: read holiday order candidates: %w", err)
+		return cur, 0, 0, 0, fmt.Errorf("overtime: read holiday order candidates: %w", err)
+	}
+	next = cur
+	if len(groups) > 0 {
+		last := groups[len(groups)-1]
+		next = orderCursor{date: last.WorkDate.Time, employeeID: last.EmployeeID}
 	}
 	pcts := map[time.Time]holidayPercents{}
 	pctOf := func(g store.OrderHolidayCandidatesRow) (holidayPercents, error) {
@@ -277,40 +296,33 @@ func (j *jobService) orderBatch(ctx context.Context, tx pgx.Tx) (rows, created, 
 		return p, nil
 	}
 
-	var fresh []store.OrderHolidayCandidatesRow
+	var fresh, existing []store.OrderHolidayCandidatesRow
 	var links orderLinks
 	for _, g := range groups {
-		if !g.HolidayWorkID.Valid {
+		if g.HolidayWorkID.Valid {
+			existing = append(existing, g)
+		} else {
 			fresh = append(fresh, g)
-			continue
-		}
-		pct, err := pctOf(g)
-		if err != nil {
-			return len(groups), 0, 0, err
-		}
-		changed, err := j.applyExistingOrderGroup(ctx, q, g, pct, &links)
-		if err != nil {
-			return len(groups), 0, 0, err
-		}
-		if changed {
-			recomputed++
 		}
 	}
+	if recomputed, err = j.applyExistingOrderGroups(ctx, q, existing, pctOf, &links); err != nil {
+		return next, len(groups), 0, 0, err
+	}
 	if fresh, err = j.withoutRosterClaim(ctx, tx, fresh); err != nil {
-		return len(groups), 0, 0, err
+		return next, len(groups), 0, 0, err
 	}
 	made, err := j.insertOrderRecords(ctx, q, fresh, pctOf, &links)
 	if err != nil {
-		return len(groups), 0, 0, err
+		return next, len(groups), 0, 0, err
 	}
 	if len(links.orderIDs) > 0 {
 		if err := q.InsertHolidayWorkLinks(ctx, store.InsertHolidayWorkLinksParams{
 			HolidayWorkIds: links.recordIDs, OrderIds: links.orderIDs, EmployeeIds: links.employeeIDs, WorkDates: links.dates,
 		}); err != nil {
-			return len(groups), 0, 0, fmt.Errorf("overtime: link holiday work orders: %w", err)
+			return next, len(groups), 0, 0, fmt.Errorf("overtime: link holiday work orders: %w", err)
 		}
 	}
-	return len(groups), len(made), recomputed, j.notifyHolidayWork(ctx, tx, made)
+	return next, len(groups), len(made), recomputed, j.notifyHolidayWork(ctx, tx, made)
 }
 
 // withoutRosterClaim drops the groups that the roster source owns: a roster work day on a calendar OFF date for the same
@@ -378,43 +390,81 @@ func (j *jobService) insertOrderRecords(ctx context.Context, q *store.Queries, g
 	return made, nil
 }
 
-// applyExistingOrderGroup links and recomputes the PROPOSED ORDER record that a group belongs to. The record row is locked
-// first (flow.md section 6 rule 6), and the status is read after the lock. A group whose record is no longer a PROPOSED
-// ORDER record is left alone. The missing links go to links: the caller writes them in one statement.
-func (j *jobService) applyExistingOrderGroup(ctx context.Context, q *store.Queries, g store.OrderHolidayCandidatesRow, pct holidayPercents, links *orderLinks) (changed bool, err error) {
-	reference := int(g.ReferenceMinutes)
-	worked := clampWorked(int(g.WorkedMinutes))
-	units := holidayUnits(worked, reference, pct.full, pct.half)
-
-	rec, err := q.LockHolidayWork(ctx, g.HolidayWorkID.String)
+// applyExistingOrderGroups links and recomputes the PROPOSED ORDER records that the groups belong to, in three statements
+// for the whole batch (D09, tobo-r2-r2-s11-F1). The record rows lock first, in id order (flow.md section 6 rule 6), and the
+// source and status are read after the lock. A group whose record is no longer a PROPOSED ORDER record is left alone. The
+// missing links go to links: the caller writes them in one statement. It returns the number of groups that changed.
+func (j *jobService) applyExistingOrderGroups(ctx context.Context, q *store.Queries, groups []store.OrderHolidayCandidatesRow,
+	pctOf func(store.OrderHolidayCandidatesRow) (holidayPercents, error), links *orderLinks) (recomputed int, err error) {
+	if len(groups) == 0 {
+		return 0, nil
+	}
+	// The percents come first: a missing Settings value fails the batch before the first lock (fail closed).
+	pcts := make([]holidayPercents, len(groups))
+	ids := make([]string, len(groups))
+	for n, g := range groups {
+		if pcts[n], err = pctOf(g); err != nil {
+			return 0, err
+		}
+		ids[n] = g.HolidayWorkID.String
+	}
+	locked, err := q.LockHolidayWorkBatch(ctx, ids)
 	if err != nil {
-		return false, fmt.Errorf("overtime: lock holiday work: %w", err)
+		return 0, fmt.Errorf("overtime: lock holiday work: %w", err)
 	}
-	if rec.Source != sourceOrder || rec.Status != "PROPOSED" {
-		return false, nil // a ROSTER record is never recomputed, a decided record is final
-	}
-	linked, err := q.ListHolidayWorkOrderIDs(ctx, rec.ID)
-	if err != nil {
-		return false, fmt.Errorf("overtime: list holiday work orders: %w", err)
-	}
-	have := make(map[string]bool, len(linked))
-	for _, id := range linked {
-		have[id] = true
-	}
-	var missing []string
-	for _, id := range g.OrderIds {
-		if !have[id] {
-			missing = append(missing, id)
+	proposed := make(map[string]bool, len(locked))
+	var eligible []string
+	for _, rec := range locked {
+		if rec.Source == sourceOrder && rec.Status == "PROPOSED" { // a ROSTER record is never recomputed, a decided record is final
+			proposed[rec.ID] = true
+			eligible = append(eligible, rec.ID)
 		}
 	}
-	links.add(rec.ID, g, missing)
-	n, err := q.RecomputeHolidayWork(ctx, store.RecomputeHolidayWorkParams{
-		ID: rec.ID, ReferenceMinutes: g.ReferenceMinutes, WorkedMinutes: int32(worked), ProposedUnits: units, Now: pgTime(j.now()), //nolint:gosec // clamped
-	})
-	if err != nil {
-		return false, fmt.Errorf("overtime: recompute holiday work: %w", err)
+	if len(eligible) == 0 {
+		return 0, nil
 	}
-	return n > 0 || len(missing) > 0, nil
+	linked, err := q.ListHolidayWorkLinksBatch(ctx, eligible)
+	if err != nil {
+		return 0, fmt.Errorf("overtime: list holiday work orders: %w", err)
+	}
+	have := make(map[string]bool, len(linked))
+	for _, l := range linked {
+		have[l.HolidayWorkID+"|"+l.OrderID] = true
+	}
+	batch := store.RecomputeHolidayWorkBatchParams{Now: pgTime(j.now())}
+	hasMissing := map[string]bool{}
+	for n, g := range groups {
+		id := g.HolidayWorkID.String
+		if !proposed[id] {
+			continue
+		}
+		var missing []string
+		for _, orderID := range g.OrderIds {
+			if !have[id+"|"+orderID] {
+				missing = append(missing, orderID)
+			}
+		}
+		links.add(id, g, missing)
+		hasMissing[id] = len(missing) > 0
+		worked := clampWorked(int(g.WorkedMinutes))
+		batch.Ids = append(batch.Ids, id)
+		batch.ReferenceMinutes = append(batch.ReferenceMinutes, g.ReferenceMinutes)
+		batch.WorkedMinutes = append(batch.WorkedMinutes, int32(worked)) //nolint:gosec // clamped
+		batch.ProposedUnits = append(batch.ProposedUnits, holidayUnits(worked, int(g.ReferenceMinutes), pcts[n].full, pcts[n].half))
+	}
+	changed, err := q.RecomputeHolidayWorkBatch(ctx, batch)
+	if err != nil {
+		return 0, fmt.Errorf("overtime: recompute holiday work: %w", err)
+	}
+	for _, id := range changed {
+		hasMissing[id] = true
+	}
+	for _, yes := range hasMissing {
+		if yes {
+			recomputed++
+		}
+	}
+	return recomputed, nil
 }
 
 // notifyHolidayWork tells the holders of overtime:holiday-work:validate in the company of each employee that records wait

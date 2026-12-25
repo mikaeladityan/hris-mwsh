@@ -36,6 +36,48 @@ func (e *jobEnv) escalationNotices() int {
 	return total
 }
 
+// escalationLinks returns the links of the escalation notices of one account, sorted.
+func (e *jobEnv) escalationLinks(account string) []string {
+	e.t.Helper()
+	rows, err := e.pool.Query(context.Background(), `SELECT link FROM notifications WHERE account_id = $1 AND title = $2 ORDER BY link`, account, titleStepEscalated)
+	if err != nil {
+		e.t.Fatalf("read escalation notices: %v", err)
+	}
+	defer rows.Close()
+	var links []string
+	for rows.Next() {
+		var link string
+		if err := rows.Scan(&link); err != nil {
+			e.t.Fatalf("scan escalation notice: %v", err)
+		}
+		links = append(links, link)
+	}
+	if err := rows.Err(); err != nil {
+		e.t.Fatalf("read escalation notices: %v", err)
+	}
+	return links
+}
+
+// requireEscalatedOnce checks every HR account: exactly one notice that links the due order, and none for the other orders
+// (tobo-r2-r2-s2-F1). A total count would pass with two notices for one account and none for another.
+func (e *jobEnv) requireEscalatedOnce(due string, others ...string) {
+	e.t.Helper()
+	want := []string{noticeLink + due}
+	for _, acc := range e.hr {
+		got := e.escalationLinks(acc)
+		if len(got) != 1 || got[0] != want[0] {
+			e.t.Errorf("escalation notices of %s = %v, want %v", acc, got, want)
+		}
+		for _, other := range others {
+			for _, link := range got {
+				if link == noticeLink+other {
+					e.t.Errorf("account %s got a notice for the order %s that is not due", acc, other)
+				}
+			}
+		}
+	}
+}
+
 // flow.md section 4: a PENDING step past its due time goes to the holders of its escalation key, once.
 func TestOrderEscalateDueStep(t *testing.T) {
 	e := newJobEnv(t)
@@ -50,10 +92,8 @@ func TestOrderEscalateDueStep(t *testing.T) {
 	if got.Escalated != 1 {
 		t.Fatalf("escalated = %d, want 1", got.Escalated)
 	}
-	// Both HR accounts hold company:access:all, so each gets one notice.
-	if n := e.escalationNotices(); n != len(e.hr) {
-		t.Fatalf("notices = %d, want %d", n, len(e.hr))
-	}
+	// Both HR accounts hold company:access:all, so each gets one notice for this order.
+	e.requireEscalatedOnce(order.ID)
 }
 
 // A decided or expired step is skipped: a step that is not PENDING has no due escalation.
@@ -85,8 +125,9 @@ func TestOrderEscalateRerunNoExtraNotice(t *testing.T) {
 		if _, err := svc.escalateSteps(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		if n := e.escalationNotices(); n != len(e.hr) {
-			t.Fatalf("after run %d notices = %d, want %d", run, n, len(e.hr))
+		e.requireEscalatedOnce(due.ID, notDue.ID)
+		if t.Failed() {
+			t.Fatalf("after run %d", run)
 		}
 	}
 }

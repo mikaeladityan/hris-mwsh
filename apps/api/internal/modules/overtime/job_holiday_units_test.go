@@ -128,7 +128,9 @@ func TestHolidayWindowsEnd(t *testing.T) {
 	windows := []HolidayWindow{
 		{Start: jakartaTime("2027-03-13", "22:00"), End: jakartaTime("2027-03-14", "06:00")},
 		{Start: jakartaTime("2027-03-13", "09:00"), End: jakartaTime("2027-03-13", "12:00")},
-		{Start: jakartaTime("2027-03-13", "13:00"), End: jakartaTime("2027-03-13", "13:00")}, // no length
+		// No length, and later than the last valid end: a windowsEnd that drops the End.After(Start) check returns 07:00
+		// (tobo-r2-r2-s4-F1).
+		{Start: jakartaTime("2027-03-14", "07:00"), End: jakartaTime("2027-03-14", "07:00")},
 	}
 	if got, want := windowsEnd(windows), jakartaTime("2027-03-14", "06:00"); !got.Equal(want) {
 		t.Fatalf("windowsEnd = %v, want %v", got, want)

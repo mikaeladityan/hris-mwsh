@@ -61,6 +61,15 @@ type jobService struct {
 	roster  HolidayRoster
 	log     *slog.Logger
 	zone    *time.Location
+	// orderPage is the page size of the order source scan. Zero takes jobBatchSize. A test sets it to 1 to walk the pages.
+	orderPage int
+}
+
+func (j *jobService) orderPageSize() int {
+	if j.orderPage > 0 {
+		return j.orderPage
+	}
+	return jobBatchSize
 }
 
 func newJobService(c JobConfig) *jobService {

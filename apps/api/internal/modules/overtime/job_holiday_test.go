@@ -282,20 +282,46 @@ func TestHolidayProposeHeldLockSkips(t *testing.T) {
 		t.Fatal("the holder did not report the lock")
 	}
 
-	got := e.run()
+	// The roster date is not left to the holder, which can be a run of another date: the run fails and River retries it, with
+	// the same target date (tobo-r2-r2-s10-F2).
+	got, err := e.holidayJobsAt(jakartaTime("2027-03-14", "03:00")).proposeHoliday(context.Background(), time.Time{})
 	stop()
-	if err := <-done; err != nil {
-		t.Fatalf("lock holder: %v", err)
+	if holderErr := <-done; holderErr != nil {
+		t.Fatalf("lock holder: %v", holderErr)
 	}
 
-	if !got.Skipped || got.Created != 0 {
-		t.Fatalf("result = %+v, want skipped with 0 created", got)
+	if !errors.Is(err, errHolidayLockLost) || got.Created != 0 {
+		t.Fatalf("result = %+v, err = %v, want errHolidayLockLost and 0 created", got, err)
 	}
 	if n := e.recordCount(); n != 0 {
 		t.Fatalf("records = %d, want 0 while the lock is held", n)
 	}
 	if again := e.run(); again.Skipped || again.Created != 1 {
 		t.Fatalf("result after release = %+v, want 1 created", again)
+	}
+}
+
+// J03, tobo-r2-r2-s10-F2: the order source has no date, so the holder of the lock covers it. A run with no roster that finds
+// the lock held does nothing and says Skipped, with no error.
+func TestHolidayOrderSourceHeldLockSkips(t *testing.T) {
+	e := newHolidayEnv(t)
+	e.realize(e.restOrder(holidayDate, "08:00", "12:00"), 240)
+	ctx := context.Background()
+	holder, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	t.Cleanup(func() { _ = holder.Rollback(ctx) })
+	if ok, err := store.New(holder).TryLockHolidayPropose(ctx); err != nil || !ok {
+		t.Fatalf("the holder lock = %v, %v", ok, err)
+	}
+	svc := e.holidayJobsAt(jakartaTime("2027-03-14", "03:00"))
+	svc.roster = nil
+
+	got, err := svc.proposeHoliday(ctx, time.Time{})
+
+	if err != nil || !got.Skipped || got.Created != 0 {
+		t.Fatalf("result = %+v, err = %v, want skipped with no error", got, err)
 	}
 }
 
@@ -311,6 +337,30 @@ func TestHolidayNeedsSettingsValues(t *testing.T) {
 	}
 	if n := e.recordCount(); n != 0 {
 		t.Fatalf("records = %d, want 0", n)
+	}
+}
+
+// BR12, tobo-r2-r2-s10-F3: the percents of both roster dates are validated before the first write. The value of the target
+// date is not a percent, the value of the day before is fine, and the roster has a work day on the day before: the run
+// fails, and the day before leaves no record and no notice.
+func TestHolidayBadPercentOfTheTargetDateWritesNothing(t *testing.T) {
+	e := newHolidayEnv(t)
+	dayBefore := "2027-03-12"
+	e.roster.set(HolidayWorkDay{EmployeeID: e.emp, Windows: []HolidayWindow{{Start: jakartaTime(dayBefore, "09:00"), End: jakartaTime(dayBefore, "17:00")}}})
+	e.punches.put(e.emp, wib, pairJakarta(dayBefore, "09:00", "17:00"))
+	e.exec(`UPDATE settings_parameter_versions SET effective_to = $2::date WHERE id = $1`, e.prefix+"hpa", holidayDate)
+	e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, updated_at)
+		VALUES ($1, $2, 'global', '150'::jsonb, $3::date, now())`, e.prefix+"hpbad", KeyHolidayFullDayMinPercent.String(), holidayDate)
+
+	if _, err := e.holidayJobsAt(jakartaTime("2027-03-14", "03:00")).proposeHoliday(context.Background(), time.Time{}); err == nil {
+		t.Fatal("the job ran with a value that is not a percent")
+	}
+
+	if n := e.recordCount(); n != 0 {
+		t.Fatalf("records = %d, want 0", n)
+	}
+	if n := e.notices(e.sintaAcc, titleHolidayWaiting); n != 0 {
+		t.Fatalf("notices = %d, want 0", n)
 	}
 }
 

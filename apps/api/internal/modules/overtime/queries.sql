@@ -20,6 +20,14 @@ SELECT * FROM overtime_realizations WHERE id = sqlc.arg(id)::text FOR UPDATE;
 -- The decision and the recompute lock the record row first (flow.md section 6, rule 6).
 SELECT * FROM overtime_holiday_work WHERE id = sqlc.arg(id)::text FOR UPDATE;
 
+-- name: LockHolidayWorkInScope :one
+-- The decision locks only a record that the company access list can see, so a record outside the list never makes the call wait
+-- on a lock of another company (tobo-r2-r2-s8-F1). The company is read again under FOR SHARE after the lock (HolidayWorkCompany),
+-- because the employee can move while the call waits.
+SELECT h.* FROM overtime_holiday_work h JOIN employees e ON e.id = h.employee_id
+WHERE h.id = sqlc.arg(id)::text AND (sqlc.arg(scope_all)::boolean OR e.company_id = ANY (sqlc.arg(company_ids)::text[]))
+FOR UPDATE OF h;
+
 -- ===== Orders =====
 
 -- name: InsertOrder :one
@@ -106,8 +114,10 @@ RETURNING id, reference, employee_id, created_by_account_id;
 -- name: PlacementLocations :many
 -- The work location of each (employee, date) pair in one read (D09). The rule is the one of GetEffectivePlacement in
 -- platform/placement: the live assignment with the highest priority wins, the latest start breaks a tie. The location is
--- an empty string when no assignment applies on the date. An unknown employee has no row. The two arrays line up.
-SELECT p.employee_id::text AS employee_id, p.work_date::date AS work_date, COALESCE(a.location_id, '')::text AS location_id
+-- an empty string when no assignment applies on the date. An unknown employee has no row. The two arrays line up. The
+-- zone of the location comes in the same read; it is empty when there is no location (the caller reads UTC, tobo-r2-r2-s5-F1).
+SELECT p.employee_id::text AS employee_id, p.work_date::date AS work_date, COALESCE(a.location_id, '')::text AS location_id,
+       COALESCE(l.time_zone, '')::text AS time_zone
 FROM (
     SELECT unnest(sqlc.arg(employee_ids)::text[]) AS employee_id, unnest(sqlc.arg(work_dates)::date[]) AS work_date
 ) AS p
@@ -118,7 +128,8 @@ LEFT JOIN LATERAL (
     WHERE employee_id = p.employee_id AND cancelled_at IS NULL AND period @> p.work_date
     ORDER BY priority DESC, lower(period) DESC
     LIMIT 1
-) a ON true;
+) a ON true
+LEFT JOIN locations l ON l.id = a.location_id;
 
 -- name: DueExpiry :many
 -- PENDING and APPROVED orders whose window has started. A batch, locked with SKIP LOCKED (J01 to J03).
@@ -333,6 +344,10 @@ SET escalated_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::times
 WHERE id = ANY (sqlc.arg(ids)::text[]) AND status = 'PENDING' AND escalated_at IS NULL
 RETURNING id;
 
+-- name: WorkflowEscalationKeys :many
+-- The escalation key of every step of the listed workflow versions, read once for a batch of steps (D09).
+SELECT version_id, step_order, escalation_permission FROM workflow_steps WHERE version_id = ANY (sqlc.arg(version_ids)::text[]);
+
 -- name: OrdersByIDs :many
 -- The orders of a batch of steps, read once (D09).
 SELECT * FROM overtime_orders WHERE id = ANY (sqlc.arg(ids)::text[]);
@@ -546,6 +561,29 @@ FROM (
 -- name: ListHolidayWorkOrderIDs :many
 SELECT order_id FROM overtime_holiday_work_orders WHERE holiday_work_id = sqlc.arg(holiday_work_id)::text ORDER BY order_id;
 
+-- name: LockHolidayWorkBatch :many
+-- The batch form of LockHolidayWork (D09). The rows lock in id order, so two batches never wait on each other in a cycle.
+SELECT * FROM overtime_holiday_work WHERE id = ANY (sqlc.arg(ids)::text[]) ORDER BY id FOR UPDATE;
+
+-- name: ListHolidayWorkLinksBatch :many
+-- The batch form of ListHolidayWorkOrderIDs (D09): the linked orders of many records.
+SELECT holiday_work_id, order_id FROM overtime_holiday_work_orders WHERE holiday_work_id = ANY (sqlc.arg(holiday_work_ids)::text[]);
+
+-- name: RecomputeHolidayWorkBatch :many
+-- The batch form of RecomputeHolidayWork (D09). The arrays have one entry for each record and the same length. It returns
+-- the ids of the records that changed. Call it under LockHolidayWorkBatch.
+UPDATE overtime_holiday_work h
+SET reference_minutes = t.reference_minutes, worked_minutes = t.worked_minutes, proposed_units = t.proposed_units,
+    proposal_revision = h.proposal_revision + 1, updated_at = sqlc.arg(now)::timestamptz
+FROM (
+    SELECT unnest(sqlc.arg(ids)::text[]) AS id, unnest(sqlc.arg(reference_minutes)::int[]) AS reference_minutes,
+           unnest(sqlc.arg(worked_minutes)::int[]) AS worked_minutes, unnest(sqlc.arg(proposed_units)::int[]) AS proposed_units
+) AS t
+WHERE h.id = t.id AND h.source = 'ORDER' AND h.status = 'PROPOSED'
+  AND (h.reference_minutes, h.worked_minutes, h.proposed_units)
+      IS DISTINCT FROM (t.reference_minutes, t.worked_minutes, t.proposed_units)
+RETURNING h.id;
+
 -- name: RecomputeHolidayWork :execrows
 -- Only a PROPOSED ORDER record is recomputed. proposal_revision goes up by 1 in the same statement, and only when the
 -- units or a minute value change (to3-s0-F5). A ROSTER record is never touched. Call it under LockHolidayWork.
@@ -602,7 +640,9 @@ WHERE h.id = ANY (sqlc.arg(ids)::text[]);
 -- A group comes back when it has no record, or when its record is an ORDER record, PROPOSED, and an order of the group has
 -- no link row to it. A ROSTER record and a decided record never come back. This query does not compute ready: HolidayWorkReady
 -- does, from the orders. The live orders of one employee never overlap (exclusion constraint), so the sum of the window
--- minutes is the length of their union. holiday_work_id is empty for a group with no record yet.
+-- minutes is the length of their union. holiday_work_id is empty for a group with no record yet. The page starts after the
+-- cursor (after_date, after_employee_id) in (work_date, employee_id) order, so a page that the caller drops whole (the
+-- roster source owns its groups) never hides the next page (tobo-r2-r2-s10-F1).
 SELECT o.employee_id AS employee_id, o.work_date AS work_date, h.id AS holiday_work_id,
        SUM(o.window_minutes)::int AS reference_minutes, SUM(r.proposed_minutes)::int AS worked_minutes,
        ARRAY_AGG(o.id ORDER BY o.window_start, o.id)::text[] AS order_ids
@@ -613,6 +653,7 @@ LEFT JOIN overtime_holiday_work_orders l ON l.order_id = o.id AND l.holiday_work
 WHERE o.status = 'ACTIVE'
   AND o.day_type IN ('WEEKLY_REST', 'PUBLIC_HOLIDAY')
   AND o.compensation = 'COMP_LEAVE'
+  AND (o.work_date, o.employee_id) > (sqlc.arg(after_date)::date, sqlc.arg(after_employee_id)::text)
 GROUP BY o.employee_id, o.work_date, h.id, h.source, h.status
 HAVING h.id IS NULL OR (h.source = 'ORDER' AND h.status = 'PROPOSED' AND bool_or(l.order_id IS NULL))
 ORDER BY o.work_date, o.employee_id

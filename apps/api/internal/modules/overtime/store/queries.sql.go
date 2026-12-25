@@ -1952,6 +1952,36 @@ func (q *Queries) ListHolidayWork(ctx context.Context, arg ListHolidayWorkParams
 	return items, nil
 }
 
+const listHolidayWorkLinksBatch = `-- name: ListHolidayWorkLinksBatch :many
+SELECT holiday_work_id, order_id FROM overtime_holiday_work_orders WHERE holiday_work_id = ANY ($1::text[])
+`
+
+type ListHolidayWorkLinksBatchRow struct {
+	HolidayWorkID string
+	OrderID       string
+}
+
+// The batch form of ListHolidayWorkOrderIDs (D09): the linked orders of many records.
+func (q *Queries) ListHolidayWorkLinksBatch(ctx context.Context, holidayWorkIds []string) ([]ListHolidayWorkLinksBatchRow, error) {
+	rows, err := q.db.Query(ctx, listHolidayWorkLinksBatch, holidayWorkIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHolidayWorkLinksBatchRow{}
+	for rows.Next() {
+		var i ListHolidayWorkLinksBatchRow
+		if err := rows.Scan(&i.HolidayWorkID, &i.OrderID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listHolidayWorkOrderIDs = `-- name: ListHolidayWorkOrderIDs :many
 SELECT order_id FROM overtime_holiday_work_orders WHERE holiday_work_id = $1::text ORDER BY order_id
 `
@@ -2813,6 +2843,83 @@ func (q *Queries) LockHolidayWork(ctx context.Context, id string) (OvertimeHolid
 	return i, err
 }
 
+const lockHolidayWorkBatch = `-- name: LockHolidayWorkBatch :many
+SELECT id, employee_id, work_date, source, reference_minutes, worked_minutes, proposed_units, proposal_revision, status, decided_by_account_id, decided_at, decision_note, created_at, updated_at FROM overtime_holiday_work WHERE id = ANY ($1::text[]) ORDER BY id FOR UPDATE
+`
+
+// The batch form of LockHolidayWork (D09). The rows lock in id order, so two batches never wait on each other in a cycle.
+func (q *Queries) LockHolidayWorkBatch(ctx context.Context, ids []string) ([]OvertimeHolidayWork, error) {
+	rows, err := q.db.Query(ctx, lockHolidayWorkBatch, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OvertimeHolidayWork{}
+	for rows.Next() {
+		var i OvertimeHolidayWork
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.Source,
+			&i.ReferenceMinutes,
+			&i.WorkedMinutes,
+			&i.ProposedUnits,
+			&i.ProposalRevision,
+			&i.Status,
+			&i.DecidedByAccountID,
+			&i.DecidedAt,
+			&i.DecisionNote,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockHolidayWorkInScope = `-- name: LockHolidayWorkInScope :one
+SELECT h.id, h.employee_id, h.work_date, h.source, h.reference_minutes, h.worked_minutes, h.proposed_units, h.proposal_revision, h.status, h.decided_by_account_id, h.decided_at, h.decision_note, h.created_at, h.updated_at FROM overtime_holiday_work h JOIN employees e ON e.id = h.employee_id
+WHERE h.id = $1::text AND ($2::boolean OR e.company_id = ANY ($3::text[]))
+FOR UPDATE OF h
+`
+
+type LockHolidayWorkInScopeParams struct {
+	ID         string
+	ScopeAll   bool
+	CompanyIds []string
+}
+
+// The decision locks only a record that the company access list can see, so a record outside the list never makes the call wait
+// on a lock of another company (tobo-r2-r2-s8-F1). The company is read again under FOR SHARE after the lock (HolidayWorkCompany),
+// because the employee can move while the call waits.
+func (q *Queries) LockHolidayWorkInScope(ctx context.Context, arg LockHolidayWorkInScopeParams) (OvertimeHolidayWork, error) {
+	row := q.db.QueryRow(ctx, lockHolidayWorkInScope, arg.ID, arg.ScopeAll, arg.CompanyIds)
+	var i OvertimeHolidayWork
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.Source,
+		&i.ReferenceMinutes,
+		&i.WorkedMinutes,
+		&i.ProposedUnits,
+		&i.ProposalRevision,
+		&i.Status,
+		&i.DecidedByAccountID,
+		&i.DecidedAt,
+		&i.DecisionNote,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockOrder = `-- name: LockOrder :one
 SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at, decline_note FROM overtime_orders WHERE id = $1::text FOR UPDATE
 `
@@ -2937,11 +3044,18 @@ LEFT JOIN overtime_holiday_work_orders l ON l.order_id = o.id AND l.holiday_work
 WHERE o.status = 'ACTIVE'
   AND o.day_type IN ('WEEKLY_REST', 'PUBLIC_HOLIDAY')
   AND o.compensation = 'COMP_LEAVE'
+  AND (o.work_date, o.employee_id) > ($1::date, $2::text)
 GROUP BY o.employee_id, o.work_date, h.id, h.source, h.status
 HAVING h.id IS NULL OR (h.source = 'ORDER' AND h.status = 'PROPOSED' AND bool_or(l.order_id IS NULL))
 ORDER BY o.work_date, o.employee_id
-LIMIT $1::int
+LIMIT $3::int
 `
+
+type OrderHolidayCandidatesParams struct {
+	AfterDate       pgtype.Date
+	AfterEmployeeID string
+	BatchSize       int32
+}
 
 type OrderHolidayCandidatesRow struct {
 	EmployeeID       string
@@ -2956,9 +3070,11 @@ type OrderHolidayCandidatesRow struct {
 // A group comes back when it has no record, or when its record is an ORDER record, PROPOSED, and an order of the group has
 // no link row to it. A ROSTER record and a decided record never come back. This query does not compute ready: HolidayWorkReady
 // does, from the orders. The live orders of one employee never overlap (exclusion constraint), so the sum of the window
-// minutes is the length of their union. holiday_work_id is empty for a group with no record yet.
-func (q *Queries) OrderHolidayCandidates(ctx context.Context, batchSize int32) ([]OrderHolidayCandidatesRow, error) {
-	rows, err := q.db.Query(ctx, orderHolidayCandidates, batchSize)
+// minutes is the length of their union. holiday_work_id is empty for a group with no record yet. The page starts after the
+// cursor (after_date, after_employee_id) in (work_date, employee_id) order, so a page that the caller drops whole (the
+// roster source owns its groups) never hides the next page (tobo-r2-r2-s10-F1).
+func (q *Queries) OrderHolidayCandidates(ctx context.Context, arg OrderHolidayCandidatesParams) ([]OrderHolidayCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, orderHolidayCandidates, arg.AfterDate, arg.AfterEmployeeID, arg.BatchSize)
 	if err != nil {
 		return nil, err
 	}
@@ -3038,7 +3154,8 @@ func (q *Queries) OrdersByIDs(ctx context.Context, ids []string) ([]OvertimeOrde
 }
 
 const placementLocations = `-- name: PlacementLocations :many
-SELECT p.employee_id::text AS employee_id, p.work_date::date AS work_date, COALESCE(a.location_id, '')::text AS location_id
+SELECT p.employee_id::text AS employee_id, p.work_date::date AS work_date, COALESCE(a.location_id, '')::text AS location_id,
+       COALESCE(l.time_zone, '')::text AS time_zone
 FROM (
     SELECT unnest($1::text[]) AS employee_id, unnest($2::date[]) AS work_date
 ) AS p
@@ -3050,6 +3167,7 @@ LEFT JOIN LATERAL (
     ORDER BY priority DESC, lower(period) DESC
     LIMIT 1
 ) a ON true
+LEFT JOIN locations l ON l.id = a.location_id
 `
 
 type PlacementLocationsParams struct {
@@ -3061,11 +3179,13 @@ type PlacementLocationsRow struct {
 	EmployeeID string
 	WorkDate   pgtype.Date
 	LocationID string
+	TimeZone   string
 }
 
 // The work location of each (employee, date) pair in one read (D09). The rule is the one of GetEffectivePlacement in
 // platform/placement: the live assignment with the highest priority wins, the latest start breaks a tie. The location is
-// an empty string when no assignment applies on the date. An unknown employee has no row. The two arrays line up.
+// an empty string when no assignment applies on the date. An unknown employee has no row. The two arrays line up. The
+// zone of the location comes in the same read; it is empty when there is no location (the caller reads UTC, tobo-r2-r2-s5-F1).
 func (q *Queries) PlacementLocations(ctx context.Context, arg PlacementLocationsParams) ([]PlacementLocationsRow, error) {
 	rows, err := q.db.Query(ctx, placementLocations, arg.EmployeeIds, arg.WorkDates)
 	if err != nil {
@@ -3075,7 +3195,12 @@ func (q *Queries) PlacementLocations(ctx context.Context, arg PlacementLocations
 	items := []PlacementLocationsRow{}
 	for rows.Next() {
 		var i PlacementLocationsRow
-		if err := rows.Scan(&i.EmployeeID, &i.WorkDate, &i.LocationID); err != nil {
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.LocationID,
+			&i.TimeZone,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3117,6 +3242,56 @@ func (q *Queries) RecomputeHolidayWork(ctx context.Context, arg RecomputeHoliday
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const recomputeHolidayWorkBatch = `-- name: RecomputeHolidayWorkBatch :many
+UPDATE overtime_holiday_work h
+SET reference_minutes = t.reference_minutes, worked_minutes = t.worked_minutes, proposed_units = t.proposed_units,
+    proposal_revision = h.proposal_revision + 1, updated_at = $1::timestamptz
+FROM (
+    SELECT unnest($2::text[]) AS id, unnest($3::int[]) AS reference_minutes,
+           unnest($4::int[]) AS worked_minutes, unnest($5::int[]) AS proposed_units
+) AS t
+WHERE h.id = t.id AND h.source = 'ORDER' AND h.status = 'PROPOSED'
+  AND (h.reference_minutes, h.worked_minutes, h.proposed_units)
+      IS DISTINCT FROM (t.reference_minutes, t.worked_minutes, t.proposed_units)
+RETURNING h.id
+`
+
+type RecomputeHolidayWorkBatchParams struct {
+	Now              pgtype.Timestamptz
+	Ids              []string
+	ReferenceMinutes []int32
+	WorkedMinutes    []int32
+	ProposedUnits    []int32
+}
+
+// The batch form of RecomputeHolidayWork (D09). The arrays have one entry for each record and the same length. It returns
+// the ids of the records that changed. Call it under LockHolidayWorkBatch.
+func (q *Queries) RecomputeHolidayWorkBatch(ctx context.Context, arg RecomputeHolidayWorkBatchParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, recomputeHolidayWorkBatch,
+		arg.Now,
+		arg.Ids,
+		arg.ReferenceMinutes,
+		arg.WorkedMinutes,
+		arg.ProposedUnits,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const rejectOrder = `-- name: RejectOrder :execrows
@@ -3392,6 +3567,37 @@ func (q *Queries) WorkZones(ctx context.Context, arg WorkZonesParams) ([]WorkZon
 	for rows.Next() {
 		var i WorkZonesRow
 		if err := rows.Scan(&i.EmployeeID, &i.WorkDate, &i.TimeZone); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const workflowEscalationKeys = `-- name: WorkflowEscalationKeys :many
+SELECT version_id, step_order, escalation_permission FROM workflow_steps WHERE version_id = ANY ($1::text[])
+`
+
+type WorkflowEscalationKeysRow struct {
+	VersionID            string
+	StepOrder            int32
+	EscalationPermission string
+}
+
+// The escalation key of every step of the listed workflow versions, read once for a batch of steps (D09).
+func (q *Queries) WorkflowEscalationKeys(ctx context.Context, versionIds []string) ([]WorkflowEscalationKeysRow, error) {
+	rows, err := q.db.Query(ctx, workflowEscalationKeys, versionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WorkflowEscalationKeysRow{}
+	for rows.Next() {
+		var i WorkflowEscalationKeysRow
+		if err := rows.Scan(&i.VersionID, &i.StepOrder, &i.EscalationPermission); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

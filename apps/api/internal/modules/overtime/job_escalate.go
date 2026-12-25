@@ -10,7 +10,6 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approval"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
-	dbstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 )
@@ -107,19 +106,45 @@ func (j *jobService) escalateBatch(ctx context.Context) (due, escalated int, err
 		for _, o := range orders {
 			orderOf[o.ID] = o
 		}
-		keys := newEscalationKeys(tx)
+		// The escalation keys of every version, and the holders of every (key, company) pair, come in two statements for the
+		// whole batch (D09, tobo-r2-r2-s1-F1). An unknown step has no key and no holder.
+		var versionIDs []string
+		seenVersion := map[string]bool{}
+		for _, s := range steps {
+			if v := orderOf[s.OrderID].WorkflowVersionID; movedSet[s.ID] && !seenVersion[v] {
+				seenVersion[v] = true
+				versionIDs = append(versionIDs, v)
+			}
+		}
+		keyOf, err := escalationKeysOf(ctx, q, versionIDs)
+		if err != nil {
+			return err
+		}
+		pairOf := make(map[string]approval.KeyCompany, len(steps))
+		var pairs []approval.KeyCompany
+		for _, s := range steps {
+			if !movedSet[s.ID] {
+				continue
+			}
+			o := orderOf[s.OrderID]
+			if key := keyOf[stepKey(o.WorkflowVersionID, int(s.StepOrder))]; key != "" {
+				pair := approval.KeyCompany{Permission: key, CompanyID: o.CompanyID}
+				pairOf[s.ID] = pair
+				pairs = append(pairs, pair)
+			}
+		}
+		holders, err := approval.HoldersForPairs(ctx, tx, pairs)
+		if err != nil {
+			return err
+		}
 		var notices []notify.Notice
 		for _, s := range steps {
 			if !movedSet[s.ID] {
 				continue
 			}
 			o := orderOf[s.OrderID]
-			recipients, err := keys.holders(ctx, o, int(s.StepOrder))
-			if err != nil {
-				return err
-			}
 			notices = append(notices, notify.Notice{
-				AccountIDs: recipients, Title: titleStepEscalated, Message: fmt.Sprintf(messageStepEscalated, o.Reference), Link: noticeLink + o.ID,
+				AccountIDs: holders[pairOf[s.ID]], Title: titleStepEscalated, Message: fmt.Sprintf(messageStepEscalated, o.Reference), Link: noticeLink + o.ID,
 			})
 			escalated++
 		}
@@ -128,46 +153,19 @@ func (j *jobService) escalateBatch(ctx context.Context) (due, escalated int, err
 	return due, escalated, err
 }
 
-// escalationKeys reads the escalation key of a step and the holders of that key. Both reads are cached for the batch (D09):
-// a workflow version is read once, and the holders of one key in one company are read once.
-type escalationKeys struct {
-	tx     pgx.Tx
-	steps  map[string][]dbstore.ListApprovalWorkflowStepsRow
-	holder map[string][]string
+func stepKey(versionID string, stepOrder int) string {
+	return fmt.Sprintf("%s|%d", versionID, stepOrder)
 }
 
-func newEscalationKeys(tx pgx.Tx) *escalationKeys {
-	return &escalationKeys{tx: tx, steps: map[string][]dbstore.ListApprovalWorkflowStepsRow{}, holder: map[string][]string{}}
-}
-
-// holders returns the accounts that hold the escalation key of the step inside the company of the order. The key comes from
-// the workflow version of the order. An unknown step has no key and no holder.
-func (k *escalationKeys) holders(ctx context.Context, o store.OvertimeOrder, stepOrder int) ([]string, error) {
-	rows, ok := k.steps[o.WorkflowVersionID]
-	if !ok {
-		var err error
-		if rows, err = dbstore.New(k.tx).ListApprovalWorkflowSteps(ctx, o.WorkflowVersionID); err != nil {
-			return nil, fmt.Errorf("overtime: read the workflow steps: %w", err)
-		}
-		k.steps[o.WorkflowVersionID] = rows
-	}
-	key := ""
-	for _, r := range rows {
-		if int(r.StepOrder) == stepOrder {
-			key = r.EscalationPermission
-		}
-	}
-	if key == "" {
-		return nil, nil
-	}
-	cacheKey := key + "|" + o.CompanyID
-	if got, ok := k.holder[cacheKey]; ok {
-		return got, nil
-	}
-	got, err := approval.Holders(ctx, k.tx, key, []string{o.CompanyID}, "")
+// escalationKeysOf reads the escalation key of every step of the workflow versions in one query. The map key is stepKey.
+func escalationKeysOf(ctx context.Context, q *store.Queries, versionIDs []string) (map[string]string, error) {
+	rows, err := q.WorkflowEscalationKeys(ctx, versionIDs)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("overtime: read the workflow steps: %w", err)
 	}
-	k.holder[cacheKey] = got
-	return got, nil
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[stepKey(r.VersionID, int(r.StepOrder))] = r.EscalationPermission
+	}
+	return out, nil
 }
