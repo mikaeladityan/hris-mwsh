@@ -76,6 +76,8 @@ const (
 	KindLeaveAnnualGrant = "leave_annual_grant"
 	// KindLeaveLotExpiry expires the free units of the lapsed leave lots and carries the allowed days, daily at 01:30 (leave BR4, BR5).
 	KindLeaveLotExpiry = "leave_lot_expiry"
+	// KindLeaveAdjustmentImport writes the valid rows of a previewed adjustment upload, one ADJUST per row (leave BR16, BR18).
+	KindLeaveAdjustmentImport = "leave_adjustment_import"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

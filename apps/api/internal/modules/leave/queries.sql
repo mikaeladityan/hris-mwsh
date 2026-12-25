@@ -348,3 +348,45 @@ JOIN LATERAL (
 ) e ON true
 WHERE l.employee_id = ANY(@employee_ids::text[]) AND l.bucket = 'ANNUAL' AND l.expires_on > @as_of::date AND e.units_left > 0
 GROUP BY l.employee_id;
+
+-- The adjustment upload execute (T82). The company of each employee of a chunk, so the job checks the company access
+-- list of the uploader again when it writes (S05). One read for the chunk (D09).
+-- name: ImportAdjustCompanies :many
+SELECT id, company_id
+FROM employees
+WHERE id = ANY(@employee_ids::text[]);
+
+-- The summary row of a run, created in the execute transaction (BR18). A second insert of the same import id is the
+-- second guard of a double execute (AB8): the unique key refuses it.
+-- name: InsertAdjustmentRun :one
+INSERT INTO leave_adjustment_runs (import_id, actor_account_id, reason, updated_at)
+VALUES (@import_id, @actor_account_id, @reason, @now)
+RETURNING id;
+
+-- The email of the account that uploaded the file: the job logs its activity lines under it (S02). The args hold the id only.
+-- name: ImportActorEmail :one
+SELECT email FROM accounts WHERE id = @id::text;
+
+-- The id of the summary row of a run, to link each upload operation to it.
+-- name: GetAdjustmentRunID :one
+SELECT id
+FROM leave_adjustment_runs
+WHERE import_id = @import_id AND actor_account_id = @actor_account_id;
+
+-- The job starts: QUEUED becomes ACTIVE. A retry that finds ACTIVE keeps it. A final run never moves back.
+-- name: StartAdjustmentRun :execrows
+UPDATE leave_adjustment_runs
+SET state = 'ACTIVE', updated_at = @now
+WHERE import_id = @import_id AND state IN ('QUEUED', 'ACTIVE');
+
+-- The job ends well: the final state and the two counts, in the transaction that completes the run record.
+-- name: CompleteAdjustmentRun :execrows
+UPDATE leave_adjustment_runs
+SET state = 'COMPLETED', applied_rows = @applied_rows, skipped_rows = @skipped_rows, updated_at = @now
+WHERE import_id = @import_id AND state IN ('QUEUED', 'ACTIVE');
+
+-- The run failed for good: the fixed code of the run record. A COMPLETED or FAILED row stays as it is.
+-- name: FailAdjustmentRun :execrows
+UPDATE leave_adjustment_runs
+SET state = 'FAILED', error_code = @error_code, updated_at = @now
+WHERE import_id = @import_id AND state IN ('QUEUED', 'ACTIVE');

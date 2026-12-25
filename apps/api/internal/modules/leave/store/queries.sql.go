@@ -77,6 +77,33 @@ func (q *Queries) BumpAdjustCounter(ctx context.Context, arg BumpAdjustCounterPa
 	return i, err
 }
 
+const completeAdjustmentRun = `-- name: CompleteAdjustmentRun :execrows
+UPDATE leave_adjustment_runs
+SET state = 'COMPLETED', applied_rows = $1, skipped_rows = $2, updated_at = $3
+WHERE import_id = $4 AND state IN ('QUEUED', 'ACTIVE')
+`
+
+type CompleteAdjustmentRunParams struct {
+	AppliedRows int32
+	SkippedRows int32
+	Now         pgtype.Timestamptz
+	ImportID    string
+}
+
+// The job ends well: the final state and the two counts, in the transaction that completes the run record.
+func (q *Queries) CompleteAdjustmentRun(ctx context.Context, arg CompleteAdjustmentRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeAdjustmentRun,
+		arg.AppliedRows,
+		arg.SkippedRows,
+		arg.Now,
+		arg.ImportID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const dueAnniversaries = `-- name: DueAnniversaries :many
 WITH latest AS (
     SELECT DISTINCT ON (m.employee_id) m.employee_id, m.next_due_on
@@ -197,6 +224,46 @@ type EnsureHeadParams struct {
 func (q *Queries) EnsureHead(ctx context.Context, arg EnsureHeadParams) error {
 	_, err := q.db.Exec(ctx, ensureHead, arg.EmployeeID, arg.Bucket)
 	return err
+}
+
+const failAdjustmentRun = `-- name: FailAdjustmentRun :execrows
+UPDATE leave_adjustment_runs
+SET state = 'FAILED', error_code = $1, updated_at = $2
+WHERE import_id = $3 AND state IN ('QUEUED', 'ACTIVE')
+`
+
+type FailAdjustmentRunParams struct {
+	ErrorCode pgtype.Text
+	Now       pgtype.Timestamptz
+	ImportID  string
+}
+
+// The run failed for good: the fixed code of the run record. A COMPLETED or FAILED row stays as it is.
+func (q *Queries) FailAdjustmentRun(ctx context.Context, arg FailAdjustmentRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, failAdjustmentRun, arg.ErrorCode, arg.Now, arg.ImportID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getAdjustmentRunID = `-- name: GetAdjustmentRunID :one
+SELECT id
+FROM leave_adjustment_runs
+WHERE import_id = $1 AND actor_account_id = $2
+`
+
+type GetAdjustmentRunIDParams struct {
+	ImportID       string
+	ActorAccountID string
+}
+
+// The id of the summary row of a run, to link each upload operation to it.
+func (q *Queries) GetAdjustmentRunID(ctx context.Context, arg GetAdjustmentRunIDParams) (string, error) {
+	row := q.db.QueryRow(ctx, getAdjustmentRunID, arg.ImportID, arg.ActorAccountID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getCommand = `-- name: GetCommand :one
@@ -588,6 +655,51 @@ func (q *Queries) GetOperation(ctx context.Context, arg GetOperationParams) (Lea
 	return i, err
 }
 
+const importActorEmail = `-- name: ImportActorEmail :one
+SELECT email FROM accounts WHERE id = $1::text
+`
+
+// The email of the account that uploaded the file: the job logs its activity lines under it (S02). The args hold the id only.
+func (q *Queries) ImportActorEmail(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, importActorEmail, id)
+	var email string
+	err := row.Scan(&email)
+	return email, err
+}
+
+const importAdjustCompanies = `-- name: ImportAdjustCompanies :many
+SELECT id, company_id
+FROM employees
+WHERE id = ANY($1::text[])
+`
+
+type ImportAdjustCompaniesRow struct {
+	ID        string
+	CompanyID string
+}
+
+// The adjustment upload execute (T82). The company of each employee of a chunk, so the job checks the company access
+// list of the uploader again when it writes (S05). One read for the chunk (D09).
+func (q *Queries) ImportAdjustCompanies(ctx context.Context, employeeIds []string) ([]ImportAdjustCompaniesRow, error) {
+	rows, err := q.db.Query(ctx, importAdjustCompanies, employeeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportAdjustCompaniesRow{}
+	for rows.Next() {
+		var i ImportAdjustCompaniesRow
+		if err := rows.Scan(&i.ID, &i.CompanyID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const importAdjustEmployees = `-- name: ImportAdjustEmployees :many
 SELECT id, employee_number, company_id, status::text AS status
 FROM employees
@@ -670,6 +782,33 @@ func (q *Queries) ImportAdjustUsable(ctx context.Context, arg ImportAdjustUsable
 		return nil, err
 	}
 	return items, nil
+}
+
+const insertAdjustmentRun = `-- name: InsertAdjustmentRun :one
+INSERT INTO leave_adjustment_runs (import_id, actor_account_id, reason, updated_at)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type InsertAdjustmentRunParams struct {
+	ImportID       string
+	ActorAccountID string
+	Reason         string
+	Now            pgtype.Timestamptz
+}
+
+// The summary row of a run, created in the execute transaction (BR18). A second insert of the same import id is the
+// second guard of a double execute (AB8): the unique key refuses it.
+func (q *Queries) InsertAdjustmentRun(ctx context.Context, arg InsertAdjustmentRunParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertAdjustmentRun,
+		arg.ImportID,
+		arg.ActorAccountID,
+		arg.Reason,
+		arg.Now,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertCommand = `-- name: InsertCommand :one
@@ -1317,6 +1456,26 @@ func (q *Queries) ReplayBalance(ctx context.Context, employeeID string) ([]Repla
 		return nil, err
 	}
 	return items, nil
+}
+
+const startAdjustmentRun = `-- name: StartAdjustmentRun :execrows
+UPDATE leave_adjustment_runs
+SET state = 'ACTIVE', updated_at = $1
+WHERE import_id = $2 AND state IN ('QUEUED', 'ACTIVE')
+`
+
+type StartAdjustmentRunParams struct {
+	Now      pgtype.Timestamptz
+	ImportID string
+}
+
+// The job starts: QUEUED becomes ACTIVE. A retry that finds ACTIVE keeps it. A final run never moves back.
+func (q *Queries) StartAdjustmentRun(ctx context.Context, arg StartAdjustmentRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, startAdjustmentRun, arg.Now, arg.ImportID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const sumCarryStored = `-- name: SumCarryStored :one

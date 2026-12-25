@@ -47,6 +47,8 @@ type AdjustInput struct {
 	Units          int32
 	Reason         string
 	Key            string
+	// RunID is the id of the `leave_adjustment_runs` row of an upload row. It is empty for a single adjustment.
+	RunID string
 }
 
 // AdjustResult is what one adjustment did. The caller writes the activity line of the adjustment (S02). When
@@ -223,6 +225,7 @@ func (l *Ledger) Adjust(ctx context.Context, tx timeoffports.DBTX, in AdjustInpu
 	op, err := newOperation(ctx, tx, store.InsertOperationParams{
 		OperationKind: opAdjust, EmployeeID: in.EmployeeID, ReferenceType: refAdjustKey, ReferenceID: in.Key,
 		RequestHash: hash, ActorAccountID: db.TextOrNull(in.ActorAccountID), AsOf: dateValue(today),
+		AdjustmentRunID: db.TextOrNull(in.RunID),
 	})
 	if err != nil {
 		return AdjustResult{}, err
