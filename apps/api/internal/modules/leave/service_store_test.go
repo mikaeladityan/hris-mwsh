@@ -298,6 +298,26 @@ func TestLeaveStoreLockOrderWithEqualHashes(t *testing.T) {
 	}
 }
 
+// s11-F1: the business date of a batch entry is its calendar date. One instant that reads as two dates is a mismatch, and
+// two instants of one date are not.
+func TestLeaveStoreBatchSharesTheBusinessDate(t *testing.T) {
+	jakarta := time.FixedZone("WIB", 7*60*60)
+	first := entryInput{EmployeeID: "e", OperationID: "o", ReferenceType: "SYSTEM", ReferenceID: "r", OccurredOn: time.Date(2026, 12, 24, 17, 0, 0, 0, time.UTC)}
+	next := first
+	next.OccurredOn = time.Date(2026, 12, 25, 0, 0, 0, 0, jakarta) // the same instant, the next calendar date
+	if !first.OccurredOn.Equal(next.OccurredOn) {
+		t.Fatal("setup: the two values are not one instant")
+	}
+	if sharesBatchFields(first, next) {
+		t.Fatal("two calendar dates of one instant count as one business date")
+	}
+	same := first
+	same.OccurredOn = time.Date(2026, 12, 24, 23, 59, 0, 0, time.UTC) // another instant of the same date
+	if !sharesBatchFields(first, same) {
+		t.Fatal("two instants of one calendar date count as two business dates")
+	}
+}
+
 // The id list is sorted and deduplicated before the lock statement runs.
 func TestLeaveStoreOrderedIDs(t *testing.T) {
 	got := orderedEmployeeIDs([]string{"c", "a", "b", "a", "c"})

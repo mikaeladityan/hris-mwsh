@@ -140,6 +140,15 @@ func sumHeadDeltas(ins []entryInput) []headDelta {
 	return out
 }
 
+// sharesBatchFields reports that an entry has the fields that one batch shares with its first entry. The business date
+// is the calendar date of each value, as dateValue stores it, so two instants of one date match and two instants of
+// two dates do not (s11-F1).
+func sharesBatchFields(first, in entryInput) bool {
+	return in.EmployeeID == first.EmployeeID && in.OperationID == first.OperationID && in.ReferenceType == first.ReferenceType &&
+		in.ReferenceID == first.ReferenceID && dateValue(in.OccurredOn).Time.Equal(dateValue(first.OccurredOn).Time) &&
+		in.ActorAccountID == first.ActorAccountID && in.Reason == first.Reason && in.TransferID == ""
+}
+
 // appendEntries inserts the entries of one operation in one statement and applies the summed delta to each balance
 // head once (AC26, D09). The query count does not grow with the number of lots or days. The caller holds the employee
 // lock. The entries share the employee, operation, reference, date, actor, and reason; the lot, bucket, kind, units,
@@ -156,9 +165,7 @@ func appendEntries(ctx context.Context, tx store.DBTX, ins []entryInput) ([]stor
 		Reason: db.TextOrNull(first.Reason),
 	}
 	for _, in := range ins {
-		if in.EmployeeID != first.EmployeeID || in.OperationID != first.OperationID || in.ReferenceType != first.ReferenceType ||
-			in.ReferenceID != first.ReferenceID || !in.OccurredOn.Equal(first.OccurredOn) || in.ActorAccountID != first.ActorAccountID ||
-			in.Reason != first.Reason || in.TransferID != "" {
+		if !sharesBatchFields(first, in) {
 			return nil, errBatchMismatch
 		}
 		p.LotIds = append(p.LotIds, in.LotID)
