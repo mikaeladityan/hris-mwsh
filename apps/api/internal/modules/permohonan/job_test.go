@@ -4,11 +4,31 @@ package permohonan
 // The tests that need the database are in job_expire_db_test.go and job_escalate_db_test.go.
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/riverqueue/river"
+
+	dbstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
+
+type noPlacement struct{}
+
+func (noPlacement) EffectivePlacement(context.Context, dbstore.DBTX, string, time.Time) (settings.Placement, bool, error) {
+	return settings.Placement{}, false, nil
+}
+
+// BR18, AC18 (tobp2-r1-r1-s7-F1): the registration fails at start when the settings reader is missing.
+func TestRegisterJobsRefusesNilSettings(t *testing.T) {
+	_, err := RegisterJobs(river.NewWorkers(), deps.Deps{}, JobPorts{Ledger: fakeLedger{}, Placement: noPlacement{}})
+	if err == nil {
+		t.Fatal("RegisterJobs accepted a nil Settings reader")
+	}
+}
 
 func TestEscalateJobKindAndSchedule(t *testing.T) {
 	args := EscalateArgs{}

@@ -64,7 +64,7 @@ func (s Services) validate() error {
 
 // UploadPaths are the routes with a multipart body above the default body limit of the process (internal/app).
 func UploadPaths() []string {
-	return []string{basePath + "/me/requests"}
+	return []string{basePath + "/me/requests", basePath + "/requests"}
 }
 
 // Register checks the wiring and mounts the routes of the module. A missing dependency panics at start.

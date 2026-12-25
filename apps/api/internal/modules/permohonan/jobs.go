@@ -139,6 +139,10 @@ func RegisterJobs(workers *river.Workers, d deps.Deps, p JobPorts) ([]*river.Per
 	if p.Ledger == nil || p.Placement == nil {
 		return nil, errors.New("permohonan: the jobs need a ledger and a placement source")
 	}
+	if p.Settings == nil {
+		// The expiry job reads permohonan.expire_after_days from Settings (BR18); a nil reader would fail at run time.
+		return nil, errors.New("permohonan: the jobs need the settings reader")
+	}
 	expireSchedule, err := ExpireSchedule(d.Config.BusinessTimeZone)
 	if err != nil {
 		return nil, err
