@@ -7,17 +7,509 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const placeholderPing = `-- name: PlaceholderPing :one
-
-SELECT 1
+const applyHead = `-- name: ApplyHead :one
+UPDATE leave_balance_heads
+SET balance_units = balance_units + $1::int,
+    held_units = held_units + $2::int
+WHERE employee_id = $3 AND bucket = $4
+RETURNING employee_id, bucket, balance_units, held_units
 `
 
-// Placeholder (plan T79). T32 replaces it with the real leave queries.
-func (q *Queries) PlaceholderPing(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, placeholderPing)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type ApplyHeadParams struct {
+	BalanceDelta int32
+	HeldDelta    int32
+	EmployeeID   string
+	Bucket       string
+}
+
+// The delta of one entry, applied in the same transaction as the entry. The CHECKs of the head are the second guard
+// of "held <= balance" and "balance >= 0" (BR7, D03).
+func (q *Queries) ApplyHead(ctx context.Context, arg ApplyHeadParams) (LeaveBalanceHead, error) {
+	row := q.db.QueryRow(ctx, applyHead,
+		arg.BalanceDelta,
+		arg.HeldDelta,
+		arg.EmployeeID,
+		arg.Bucket,
+	)
+	var i LeaveBalanceHead
+	err := row.Scan(
+		&i.EmployeeID,
+		&i.Bucket,
+		&i.BalanceUnits,
+		&i.HeldUnits,
+	)
+	return i, err
+}
+
+const ensureHead = `-- name: EnsureHead :exec
+INSERT INTO leave_balance_heads (employee_id, bucket)
+VALUES ($1, $2)
+ON CONFLICT (employee_id, bucket) DO NOTHING
+`
+
+type EnsureHeadParams struct {
+	EmployeeID string
+	Bucket     string
+}
+
+// The head is created on first use, then read under the employee lock.
+func (q *Queries) EnsureHead(ctx context.Context, arg EnsureHeadParams) error {
+	_, err := q.db.Exec(ctx, ensureHead, arg.EmployeeID, arg.Bucket)
+	return err
+}
+
+const getHeadForUpdate = `-- name: GetHeadForUpdate :one
+SELECT employee_id, bucket, balance_units, held_units
+FROM leave_balance_heads
+WHERE employee_id = $1 AND bucket = $2
+FOR UPDATE
+`
+
+type GetHeadForUpdateParams struct {
+	EmployeeID string
+	Bucket     string
+}
+
+func (q *Queries) GetHeadForUpdate(ctx context.Context, arg GetHeadForUpdateParams) (LeaveBalanceHead, error) {
+	row := q.db.QueryRow(ctx, getHeadForUpdate, arg.EmployeeID, arg.Bucket)
+	var i LeaveBalanceHead
+	err := row.Scan(
+		&i.EmployeeID,
+		&i.Bucket,
+		&i.BalanceUnits,
+		&i.HeldUnits,
+	)
+	return i, err
+}
+
+const getOperation = `-- name: GetOperation :one
+SELECT id, operation_kind, employee_id, reference_type, reference_id, request_hash, actor_account_id, as_of, adjustment_run_id, created_at
+FROM leave_operations
+WHERE reference_type = $1 AND reference_id = $2 AND operation_kind = $3
+`
+
+type GetOperationParams struct {
+	ReferenceType string
+	ReferenceID   string
+	OperationKind string
+}
+
+// Replay check under the lock: the operation by its unique key (BR7, S11).
+func (q *Queries) GetOperation(ctx context.Context, arg GetOperationParams) (LeaveOperation, error) {
+	row := q.db.QueryRow(ctx, getOperation, arg.ReferenceType, arg.ReferenceID, arg.OperationKind)
+	var i LeaveOperation
+	err := row.Scan(
+		&i.ID,
+		&i.OperationKind,
+		&i.EmployeeID,
+		&i.ReferenceType,
+		&i.ReferenceID,
+		&i.RequestHash,
+		&i.ActorAccountID,
+		&i.AsOf,
+		&i.AdjustmentRunID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertEntry = `-- name: InsertEntry :one
+INSERT INTO leave_ledger_entries (employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units,
+                                  reference_type, reference_id, reference_date, occurred_on, actor_account_id, reason, transfer_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8, $9, $10, $11, $12, $13, $14)
+RETURNING id, employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units, reference_type, reference_id,
+          reference_date, occurred_on, actor_account_id, reason, transfer_id, created_at
+`
+
+type InsertEntryParams struct {
+	EmployeeID     string
+	LotID          string
+	OperationID    string
+	Bucket         string
+	Kind           string
+	BalanceUnits   int32
+	HeldUnits      int32
+	ReferenceType  string
+	ReferenceID    string
+	ReferenceDate  pgtype.Date
+	OccurredOn     pgtype.Date
+	ActorAccountID pgtype.Text
+	Reason         pgtype.Text
+	TransferID     pgtype.Text
+}
+
+func (q *Queries) InsertEntry(ctx context.Context, arg InsertEntryParams) (LeaveLedgerEntry, error) {
+	row := q.db.QueryRow(ctx, insertEntry,
+		arg.EmployeeID,
+		arg.LotID,
+		arg.OperationID,
+		arg.Bucket,
+		arg.Kind,
+		arg.BalanceUnits,
+		arg.HeldUnits,
+		arg.ReferenceType,
+		arg.ReferenceID,
+		arg.ReferenceDate,
+		arg.OccurredOn,
+		arg.ActorAccountID,
+		arg.Reason,
+		arg.TransferID,
+	)
+	var i LeaveLedgerEntry
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.LotID,
+		&i.OperationID,
+		&i.Bucket,
+		&i.Kind,
+		&i.BalanceUnits,
+		&i.HeldUnits,
+		&i.ReferenceType,
+		&i.ReferenceID,
+		&i.ReferenceDate,
+		&i.OccurredOn,
+		&i.ActorAccountID,
+		&i.Reason,
+		&i.TransferID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertLot = `-- name: InsertLot :one
+INSERT INTO leave_lots (employee_id, bucket, source, granted_units, period_start, period_end, expires_on, period_no)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, employee_id, bucket, source, granted_units, period_start, period_end, expires_on, period_no, created_at
+`
+
+type InsertLotParams struct {
+	EmployeeID   string
+	Bucket       string
+	Source       string
+	GrantedUnits int32
+	PeriodStart  pgtype.Date
+	PeriodEnd    pgtype.Date
+	ExpiresOn    pgtype.Date
+	PeriodNo     pgtype.Int4
+}
+
+func (q *Queries) InsertLot(ctx context.Context, arg InsertLotParams) (LeaveLot, error) {
+	row := q.db.QueryRow(ctx, insertLot,
+		arg.EmployeeID,
+		arg.Bucket,
+		arg.Source,
+		arg.GrantedUnits,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+		arg.ExpiresOn,
+		arg.PeriodNo,
+	)
+	var i LeaveLot
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.Bucket,
+		&i.Source,
+		&i.GrantedUnits,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.ExpiresOn,
+		&i.PeriodNo,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertOperation = `-- name: InsertOperation :one
+INSERT INTO leave_operations (operation_kind, employee_id, reference_type, reference_id, request_hash, actor_account_id, as_of, adjustment_run_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, operation_kind, employee_id, reference_type, reference_id, request_hash, actor_account_id, as_of, adjustment_run_id, created_at
+`
+
+type InsertOperationParams struct {
+	OperationKind   string
+	EmployeeID      string
+	ReferenceType   string
+	ReferenceID     string
+	RequestHash     []byte
+	ActorAccountID  pgtype.Text
+	AsOf            pgtype.Date
+	AdjustmentRunID pgtype.Text
+}
+
+// The unique key of the operation is the second guard against a lost lock (D03): the service maps 23505.
+func (q *Queries) InsertOperation(ctx context.Context, arg InsertOperationParams) (LeaveOperation, error) {
+	row := q.db.QueryRow(ctx, insertOperation,
+		arg.OperationKind,
+		arg.EmployeeID,
+		arg.ReferenceType,
+		arg.ReferenceID,
+		arg.RequestHash,
+		arg.ActorAccountID,
+		arg.AsOf,
+		arg.AdjustmentRunID,
+	)
+	var i LeaveOperation
+	err := row.Scan(
+		&i.ID,
+		&i.OperationKind,
+		&i.EmployeeID,
+		&i.ReferenceType,
+		&i.ReferenceID,
+		&i.RequestHash,
+		&i.ActorAccountID,
+		&i.AsOf,
+		&i.AdjustmentRunID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const listHeads = `-- name: ListHeads :many
+SELECT employee_id, bucket, balance_units, held_units
+FROM leave_balance_heads
+WHERE employee_id = $1
+ORDER BY bucket
+`
+
+func (q *Queries) ListHeads(ctx context.Context, employeeID string) ([]LeaveBalanceHead, error) {
+	rows, err := q.db.Query(ctx, listHeads, employeeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LeaveBalanceHead{}
+	for rows.Next() {
+		var i LeaveBalanceHead
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.Bucket,
+			&i.BalanceUnits,
+			&i.HeldUnits,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenLots = `-- name: ListOpenLots :many
+SELECT l.id, l.employee_id, l.bucket, l.source, l.granted_units, l.period_start, l.period_end, l.expires_on, l.period_no,
+       e.units_left::int AS units_left,
+       e.held_in_lot::int AS held_in_lot
+FROM leave_lots l
+JOIN LATERAL (
+    SELECT COALESCE(SUM(x.balance_units), 0) AS units_left, COALESCE(SUM(x.held_units), 0) AS held_in_lot
+    FROM leave_ledger_entries x
+    WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket
+) e ON true
+WHERE l.employee_id = $1 AND l.bucket = $2 AND e.units_left > 0
+ORDER BY l.expires_on, l.id
+`
+
+type ListOpenLotsParams struct {
+	EmployeeID string
+	Bucket     string
+}
+
+type ListOpenLotsRow struct {
+	ID           string
+	EmployeeID   string
+	Bucket       string
+	Source       string
+	GrantedUnits int32
+	PeriodStart  pgtype.Date
+	PeriodEnd    pgtype.Date
+	ExpiresOn    pgtype.Date
+	PeriodNo     pgtype.Int4
+	UnitsLeft    int32
+	HeldInLot    int32
+}
+
+// Lots with units left, first-expiring-first (BR6). held_in_lot is the sum of held units of the entries of the lot
+// (data rule 3). A lot past its expires_on is listed too: the caller filters by the business date where it matters.
+func (q *Queries) ListOpenLots(ctx context.Context, arg ListOpenLotsParams) ([]ListOpenLotsRow, error) {
+	rows, err := q.db.Query(ctx, listOpenLots, arg.EmployeeID, arg.Bucket)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOpenLotsRow{}
+	for rows.Next() {
+		var i ListOpenLotsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.Bucket,
+			&i.Source,
+			&i.GrantedUnits,
+			&i.PeriodStart,
+			&i.PeriodEnd,
+			&i.ExpiresOn,
+			&i.PeriodNo,
+			&i.UnitsLeft,
+			&i.HeldInLot,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOperationEntries = `-- name: ListOperationEntries :many
+SELECT id, employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units, reference_type, reference_id,
+       reference_date, occurred_on, actor_account_id, reason, transfer_id, created_at
+FROM leave_ledger_entries
+WHERE operation_id = $1 AND employee_id = $2
+ORDER BY created_at, id
+`
+
+type ListOperationEntriesParams struct {
+	OperationID string
+	EmployeeID  string
+}
+
+// The entries of one operation as stored, for a replay. The order is stable: time, then id.
+func (q *Queries) ListOperationEntries(ctx context.Context, arg ListOperationEntriesParams) ([]LeaveLedgerEntry, error) {
+	rows, err := q.db.Query(ctx, listOperationEntries, arg.OperationID, arg.EmployeeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LeaveLedgerEntry{}
+	for rows.Next() {
+		var i LeaveLedgerEntry
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.LotID,
+			&i.OperationID,
+			&i.Bucket,
+			&i.Kind,
+			&i.BalanceUnits,
+			&i.HeldUnits,
+			&i.ReferenceType,
+			&i.ReferenceID,
+			&i.ReferenceDate,
+			&i.OccurredOn,
+			&i.ActorAccountID,
+			&i.Reason,
+			&i.TransferID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockEmployeeLedger = `-- name: LockEmployeeLedger :exec
+
+SELECT pg_advisory_xact_lock(7312001, hashtext($1::text))
+`
+
+// Leave store queries (docs/modules/leave/data.md → Queries; plan T32). This file replaces the placeholder of T79.
+// Later tasks of the track append their queries here: the ledger service (T83, T33, T34), the jobs (T35, T36),
+// the types (T37), the reads (T39), and the import (T82).
+// Units are half days (BR2). A lot has "units left" equal to the sum of its entries: the creating entry (GRANT,
+// COMP_CREDIT, CARRY in, ADJUST, OPENING) is positive, and USE, EXPIRE, and a negative ADJUST or CARRY out are negative.
+// The employee lock (D12). Every function that writes entries of one employee takes it first, in the transaction of the
+// write. The namespace 7_312_001 is "leave employee ledger" in the registry of
+// .agents/skills/backend-database/references/queries.md → Lock namespace registry.
+func (q *Queries) LockEmployeeLedger(ctx context.Context, employeeID string) error {
+	_, err := q.db.Exec(ctx, lockEmployeeLedger, employeeID)
+	return err
+}
+
+const lockEmployeesLedger = `-- name: LockEmployeesLedger :exec
+SELECT pg_advisory_xact_lock(7312001, hashtext(ordered.id))
+FROM (SELECT t.id FROM unnest($1::text[]) WITH ORDINALITY AS t(id, n) ORDER BY t.n) AS ordered
+`
+
+// Locks several employees in one statement, in the order of the array (the caller sorts it ascending, D14).
+// An import chunk uses it, so two uploads A-B and B-A never wait for each other.
+func (q *Queries) LockEmployeesLedger(ctx context.Context, employeeIds []string) error {
+	_, err := q.db.Exec(ctx, lockEmployeesLedger, employeeIds)
+	return err
+}
+
+const replayBalance = `-- name: ReplayBalance :many
+SELECT bucket,
+       COALESCE(SUM(balance_units), 0)::int AS balance_units,
+       COALESCE(SUM(held_units), 0)::int AS held_units
+FROM leave_ledger_entries
+WHERE employee_id = $1
+GROUP BY bucket
+ORDER BY bucket
+`
+
+type ReplayBalanceRow struct {
+	Bucket       string
+	BalanceUnits int32
+	HeldUnits    int32
+}
+
+// Test and audit read: the ledger summed from zero, to compare with the head (AC26).
+func (q *Queries) ReplayBalance(ctx context.Context, employeeID string) ([]ReplayBalanceRow, error) {
+	rows, err := q.db.Query(ctx, replayBalance, employeeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReplayBalanceRow{}
+	for rows.Next() {
+		var i ReplayBalanceRow
+		if err := rows.Scan(&i.Bucket, &i.BalanceUnits, &i.HeldUnits); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const usableBalance = `-- name: UsableBalance :one
+SELECT COALESCE(SUM(e.units_left - e.held_in_lot), 0)::int AS usable_units
+FROM leave_lots l
+JOIN LATERAL (
+    SELECT COALESCE(SUM(x.balance_units), 0) AS units_left, COALESCE(SUM(x.held_units), 0) AS held_in_lot
+    FROM leave_ledger_entries x
+    WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket
+) e ON true
+WHERE l.employee_id = $1 AND l.bucket = $2 AND l.expires_on > $3::date AND e.units_left > 0
+`
+
+type UsableBalanceParams struct {
+	EmployeeID string
+	Bucket     string
+	AsOf       pgtype.Date
+}
+
+// The usable units for a new hold on a business date (data rule 3a). A lot is usable when expires_on is after the
+// date. The value is net of held units, so the caller compares it with the requested units and subtracts nothing.
+func (q *Queries) UsableBalance(ctx context.Context, arg UsableBalanceParams) (int32, error) {
+	row := q.db.QueryRow(ctx, usableBalance, arg.EmployeeID, arg.Bucket, arg.AsOf)
+	var usable_units int32
+	err := row.Scan(&usable_units)
+	return usable_units, err
 }

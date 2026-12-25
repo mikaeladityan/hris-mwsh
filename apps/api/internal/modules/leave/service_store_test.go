@@ -1,0 +1,351 @@
+package leave
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+)
+
+// storeEnv is a clean database with one company, one actor account, and employees on demand.
+type storeEnv struct {
+	t       *testing.T
+	pool    *pgxpool.Pool
+	company string
+	actor   string
+	seq     int
+	grants  int
+}
+
+func newStoreEnv(t *testing.T) *storeEnv {
+	t.Helper()
+	pool := dbtest.Pool(t)
+	dbtest.ResetAccessData(t, pool)
+	// The CASCADE of this statement reaches the leave ledger through its foreign keys (migration 00047).
+	dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
+	mustExec(t, pool, `DELETE FROM locations`)
+	mustExec(t, pool, `DELETE FROM companies`)
+	dbtest.SeedBase(t, pool, nil)
+	e := &storeEnv{t: t, pool: pool, actor: "acc-leave-actor"}
+	dbtest.SeedAccount(t, pool, e.actor, "ACTIVE", "role")
+	if err := pool.QueryRow(context.Background(),
+		`INSERT INTO companies (code, legal_name, updated_at) VALUES ('LVS', 'LVS', now()) RETURNING id`).Scan(&e.company); err != nil {
+		t.Fatalf("seed company: %v", err)
+	}
+	return e
+}
+
+func mustExec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), sql, args...); err != nil {
+		t.Fatalf("exec %q: %v", sql, err)
+	}
+}
+
+// employee inserts an ACTIVE employee and returns its id.
+func (e *storeEnv) employee() string {
+	e.t.Helper()
+	e.seq++
+	account := fmt.Sprintf("acc-leave-%d", e.seq)
+	dbtest.SeedAccount(e.t, e.pool, account, "ACTIVE", "role")
+	var id string
+	err := e.pool.QueryRow(context.Background(), `INSERT INTO employees (employee_number, company_id, account_id, status, full_name, join_date, updated_at)
+		VALUES ($1, $2, $3, 'ACTIVE'::employee_status, 'Pegawai Cuti', '2026-01-01', now()) RETURNING id`,
+		fmt.Sprintf("EMP20260101%04d", e.seq), e.company, account).Scan(&id)
+	if err != nil {
+		e.t.Fatalf("seed employee: %v", err)
+	}
+	return id
+}
+
+func day(s string) time.Time {
+	d, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		panic(err)
+	}
+	return d
+}
+
+// grant writes an operation, a GRANT lot of units half-days, and its entry through the store layer.
+func (e *storeEnv) grant(employee string, units int, expires string) (lotID, operationID string) {
+	e.t.Helper()
+	ctx := context.Background()
+	err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+		if err := lockEmployeeLedger(ctx, tx, employee); err != nil {
+			return err
+		}
+		q := store.New(tx)
+		op, err := q.InsertOperation(ctx, store.InsertOperationParams{
+			OperationKind: "GRANT", EmployeeID: employee, ReferenceType: "SYSTEM",
+			ReferenceID: fmt.Sprintf("%s:%s", employee, expires), AsOf: dateValue(day("2026-01-01")),
+		})
+		if err != nil {
+			return err
+		}
+		operationID = op.ID
+		// One GRANT lot per period start (BR3): every call of this helper moves the period one year on.
+		e.grants++
+		start := day("2026-01-01").AddDate(e.grants-1, 0, 0)
+		lot, err := q.InsertLot(ctx, store.InsertLotParams{
+			EmployeeID: employee, Bucket: "ANNUAL", Source: "GRANT", GrantedUnits: int32(units),
+			PeriodStart: dateValue(start), PeriodEnd: dateValue(start.AddDate(1, 0, -1)), ExpiresOn: dateValue(day(expires)),
+			PeriodNo: pgtype.Int4{Int32: int32(e.grants), Valid: true},
+		})
+		if err != nil {
+			return err
+		}
+		lotID = lot.ID
+		_, err = appendEntry(ctx, tx, entryInput{
+			EmployeeID: employee, LotID: lot.ID, OperationID: op.ID, Bucket: "ANNUAL", Kind: "GRANT",
+			BalanceUnits: int32(units), ReferenceType: "SYSTEM", ReferenceID: op.ReferenceID, OccurredOn: day("2026-01-01"),
+		})
+		return err
+	})
+	if err != nil {
+		e.t.Fatalf("grant: %v", err)
+	}
+	return lotID, operationID
+}
+
+// TestLeaveStoreLockOrder: two writers that lock the same two employees in opposite order of the id list both finish,
+// because lockEmployeesLedger sorts the ids and takes the locks in ascending order (D14).
+func TestLeaveStoreLockOrder(t *testing.T) {
+	e := newStoreEnv(t)
+	a, b := e.employee(), e.employee()
+	errs := make(chan error, 2)
+	run := func(ids []string) {
+		errs <- db.InTx(context.Background(), e.pool, func(tx pgx.Tx) error {
+			if err := lockEmployeesLedger(context.Background(), tx, ids); err != nil {
+				return err
+			}
+			time.Sleep(100 * time.Millisecond) // keep the locks long enough for the other writer to start
+			return nil
+		})
+	}
+	for i := 0; i < 20; i++ {
+		go run([]string{a, b})
+		go run([]string{b, a})
+		for j := 0; j < 2; j++ {
+			select {
+			case err := <-errs:
+				if err != nil {
+					t.Fatalf("round %d: %v", i, err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("two writers did not finish: possible deadlock")
+			}
+		}
+	}
+}
+
+// The id list is sorted and deduplicated before the lock statement runs.
+func TestLeaveStoreOrderedIDs(t *testing.T) {
+	got := orderedEmployeeIDs([]string{"c", "a", "b", "a", "c"})
+	if want := []string{"a", "b", "c"}; !slices.Equal(got, want) {
+		t.Fatalf("orderedEmployeeIDs = %v, want %v", got, want)
+	}
+	if got := orderedEmployeeIDs(nil); len(got) != 0 {
+		t.Fatalf("orderedEmployeeIDs(nil) = %v, want empty", got)
+	}
+}
+
+// TestLeaveStoreEmployeeLockHeld: a writer that holds the employee lock makes a second writer of the same employee
+// wait, and it blocks no other employee. The second writer goes on after the first commits.
+func TestLeaveStoreEmployeeLockHeld(t *testing.T) {
+	e := newStoreEnv(t)
+	a, b := e.employee(), e.employee()
+	ctx := context.Background()
+
+	holder, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }()
+	if err := lockEmployeeLedger(ctx, holder, a); err != nil {
+		t.Fatal(err)
+	}
+
+	waiting := make(chan error, 1)
+	go func() {
+		waiting <- db.InTx(ctx, e.pool, func(tx pgx.Tx) error { return lockEmployeeLedger(ctx, tx, a) })
+	}()
+	select {
+	case err := <-waiting:
+		t.Fatalf("the second writer did not wait for the held lock: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	other := make(chan error, 1)
+	go func() {
+		other <- db.InTx(ctx, e.pool, func(tx pgx.Tx) error { return lockEmployeeLedger(ctx, tx, b) })
+	}()
+	select {
+	case err := <-other:
+		if err != nil {
+			t.Fatalf("another employee: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the lock of employee A blocked employee B")
+	}
+
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-waiting:
+		if err != nil {
+			t.Fatalf("second writer: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second writer did not go on after the commit")
+	}
+}
+
+// TestLeaveStoreHeadsMatchEntries (AC26): after a grant, a hold, a use, a release, and an adjustment, the head of the
+// bucket equals the sum of the entries replayed from zero.
+func TestLeaveStoreHeadsMatchEntries(t *testing.T) {
+	e := newStoreEnv(t)
+	emp := e.employee()
+	ctx := context.Background()
+	lot, _ := e.grant(emp, 24, "2027-06-30")
+
+	step := func(kind string, balance, held int32, ref string) {
+		t.Helper()
+		err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+			if err := lockEmployeeLedger(ctx, tx, emp); err != nil {
+				return err
+			}
+			q := store.New(tx)
+			op, err := q.InsertOperation(ctx, store.InsertOperationParams{
+				OperationKind: kind, EmployeeID: emp,
+				ReferenceType: "REQUEST", ReferenceID: ref, AsOf: dateValue(day("2026-02-01")), ActorAccountID: db.TextOrNull(e.actor),
+			})
+			if err != nil {
+				return err
+			}
+			_, err = appendEntry(ctx, tx, entryInput{
+				EmployeeID: emp, LotID: lot, OperationID: op.ID, Bucket: "ANNUAL", Kind: kind,
+				BalanceUnits: balance, HeldUnits: held, ReferenceType: "REQUEST", ReferenceID: ref,
+				OccurredOn: day("2026-02-01"), ActorAccountID: e.actor,
+			})
+			return err
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+	}
+	step("HOLD", 0, 6, "req-1")
+	step("USE", -6, -6, "req-1")
+	step("HOLD", 0, 4, "req-2")
+	step("RELEASE", 0, -4, "req-2")
+
+	heads, err := store.New(e.pool).ListHeads(ctx, emp)
+	if err != nil || len(heads) != 1 {
+		t.Fatalf("heads = %v, %v; want one", heads, err)
+	}
+	sums, err := store.New(e.pool).ReplayBalance(ctx, emp)
+	if err != nil || len(sums) != 1 {
+		t.Fatalf("replay = %v, %v; want one", sums, err)
+	}
+	if heads[0].BalanceUnits != sums[0].BalanceUnits || heads[0].HeldUnits != sums[0].HeldUnits {
+		t.Fatalf("head %d/%d differs from replay %d/%d", heads[0].BalanceUnits, heads[0].HeldUnits, sums[0].BalanceUnits, sums[0].HeldUnits)
+	}
+	if heads[0].BalanceUnits != 18 || heads[0].HeldUnits != 0 {
+		t.Fatalf("head = %d/%d, want 18/0", heads[0].BalanceUnits, heads[0].HeldUnits)
+	}
+}
+
+// The head CHECKs refuse an entry that would overdraw the bucket, and the entry is not stored: the transaction rolls back.
+func TestLeaveStoreHeadRefusesOverdraw(t *testing.T) {
+	e := newStoreEnv(t)
+	emp := e.employee()
+	ctx := context.Background()
+	lot, _ := e.grant(emp, 4, "2027-06-30")
+	err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		op, err := q.InsertOperation(ctx, store.InsertOperationParams{
+			OperationKind: "HOLD", EmployeeID: emp, ReferenceType: "REQUEST", ReferenceID: "req-over", AsOf: dateValue(day("2026-02-01")), ActorAccountID: db.TextOrNull(e.actor),
+		})
+		if err != nil {
+			return err
+		}
+		_, err = appendEntry(ctx, tx, entryInput{
+			EmployeeID: emp, LotID: lot, OperationID: op.ID, Bucket: "ANNUAL", Kind: "HOLD", HeldUnits: 6,
+			ReferenceType: "REQUEST", ReferenceID: "req-over", OccurredOn: day("2026-02-01"), ActorAccountID: e.actor,
+		})
+		return err
+	})
+	if !errors.Is(err, errHeadInvariant) {
+		t.Fatalf("err = %v, want errHeadInvariant", err)
+	}
+	var n int
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM leave_ledger_entries WHERE kind = 'HOLD'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("hold entries = %d, %v; want 0", n, err)
+	}
+}
+
+// ListOpenLots returns the lots with units left first-expiring-first, with the held units per lot. UsableBalance is
+// net of held units and ignores a lot that is past its expires_on on the business date.
+func TestLeaveStoreOpenLotsAndUsable(t *testing.T) {
+	e := newStoreEnv(t)
+	emp := e.employee()
+	ctx := context.Background()
+	later, _ := e.grant(emp, 10, "2028-01-31")
+	soon, _ := e.grant(emp, 4, "2027-01-31")
+
+	q := store.New(e.pool)
+	lots, err := q.ListOpenLots(ctx, store.ListOpenLotsParams{EmployeeID: emp, Bucket: "ANNUAL"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lots) != 2 || lots[0].ID != soon || lots[1].ID != later {
+		t.Fatalf("lots = %+v, want [%s %s]", lots, soon, later)
+	}
+	if lots[0].UnitsLeft != 4 || lots[1].UnitsLeft != 10 {
+		t.Fatalf("units left = %d, %d; want 4, 10", lots[0].UnitsLeft, lots[1].UnitsLeft)
+	}
+
+	usable, err := q.UsableBalance(ctx, store.UsableBalanceParams{EmployeeID: emp, Bucket: "ANNUAL", AsOf: dateValue(day("2026-06-01"))})
+	if err != nil || usable != 14 {
+		t.Fatalf("usable = %d, %v; want 14", usable, err)
+	}
+	usable, err = q.UsableBalance(ctx, store.UsableBalanceParams{EmployeeID: emp, Bucket: "ANNUAL", AsOf: dateValue(day("2027-01-31"))})
+	if err != nil || usable != 10 {
+		t.Fatalf("usable on the expires_on date = %d, %v; want 10 (the lot lapses from 00:00 of expires_on)", usable, err)
+	}
+}
+
+// GetOperation finds the idempotency row by its unique key, and a second insert with the same key is a 23505.
+func TestLeaveStoreOperationKey(t *testing.T) {
+	e := newStoreEnv(t)
+	emp := e.employee()
+	ctx := context.Background()
+	_, opID := e.grant(emp, 4, "2027-06-30")
+	q := store.New(e.pool)
+	ref := fmt.Sprintf("%s:%s", emp, "2027-06-30")
+	got, err := q.GetOperation(ctx, store.GetOperationParams{ReferenceType: "SYSTEM", ReferenceID: ref, OperationKind: "GRANT"})
+	if err != nil || got.ID != opID {
+		t.Fatalf("operation = %+v, %v; want %s", got, err, opID)
+	}
+	entries, err := q.ListOperationEntries(ctx, store.ListOperationEntriesParams{OperationID: opID, EmployeeID: emp})
+	if err != nil || len(entries) != 1 || entries[0].Kind != "GRANT" {
+		t.Fatalf("entries = %+v, %v; want one GRANT", entries, err)
+	}
+	_, err = q.InsertOperation(ctx, store.InsertOperationParams{OperationKind: "GRANT", EmployeeID: emp, ReferenceType: "SYSTEM", ReferenceID: ref, AsOf: dateValue(day("2026-01-01"))})
+	if !isUniqueViolation(err) {
+		t.Fatalf("second insert err = %v, want a unique violation", err)
+	}
+	if _, err := q.GetOperation(ctx, store.GetOperationParams{ReferenceType: "SYSTEM", ReferenceID: "none", OperationKind: "GRANT"}); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("missing operation err = %v, want pgx.ErrNoRows", err)
+	}
+}

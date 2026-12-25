@@ -1,4 +1,114 @@
--- Placeholder (plan T79). T32 replaces it with the real leave queries.
+-- Leave store queries (docs/modules/leave/data.md → Queries; plan T32). This file replaces the placeholder of T79.
+-- Later tasks of the track append their queries here: the ledger service (T83, T33, T34), the jobs (T35, T36),
+-- the types (T37), the reads (T39), and the import (T82).
+-- Units are half days (BR2). A lot has "units left" equal to the sum of its entries: the creating entry (GRANT,
+-- COMP_CREDIT, CARRY in, ADJUST, OPENING) is positive, and USE, EXPIRE, and a negative ADJUST or CARRY out are negative.
 
--- name: PlaceholderPing :one
-SELECT 1;
+-- The employee lock (D12). Every function that writes entries of one employee takes it first, in the transaction of the
+-- write. The namespace 7_312_001 is "leave employee ledger" in the registry of
+-- .agents/skills/backend-database/references/queries.md → Lock namespace registry.
+-- name: LockEmployeeLedger :exec
+SELECT pg_advisory_xact_lock(7312001, hashtext(@employee_id::text));
+
+-- Locks several employees in one statement, in the order of the array (the caller sorts it ascending, D14).
+-- An import chunk uses it, so two uploads A-B and B-A never wait for each other.
+-- name: LockEmployeesLedger :exec
+SELECT pg_advisory_xact_lock(7312001, hashtext(ordered.id))
+FROM (SELECT t.id FROM unnest(@employee_ids::text[]) WITH ORDINALITY AS t(id, n) ORDER BY t.n) AS ordered;
+
+-- The head is created on first use, then read under the employee lock.
+-- name: EnsureHead :exec
+INSERT INTO leave_balance_heads (employee_id, bucket)
+VALUES (@employee_id, @bucket)
+ON CONFLICT (employee_id, bucket) DO NOTHING;
+
+-- name: GetHeadForUpdate :one
+SELECT employee_id, bucket, balance_units, held_units
+FROM leave_balance_heads
+WHERE employee_id = @employee_id AND bucket = @bucket
+FOR UPDATE;
+
+-- The delta of one entry, applied in the same transaction as the entry. The CHECKs of the head are the second guard
+-- of "held <= balance" and "balance >= 0" (BR7, D03).
+-- name: ApplyHead :one
+UPDATE leave_balance_heads
+SET balance_units = balance_units + @balance_delta::int,
+    held_units = held_units + @held_delta::int
+WHERE employee_id = @employee_id AND bucket = @bucket
+RETURNING employee_id, bucket, balance_units, held_units;
+
+-- name: ListHeads :many
+SELECT employee_id, bucket, balance_units, held_units
+FROM leave_balance_heads
+WHERE employee_id = @employee_id
+ORDER BY bucket;
+
+-- Test and audit read: the ledger summed from zero, to compare with the head (AC26).
+-- name: ReplayBalance :many
+SELECT bucket,
+       COALESCE(SUM(balance_units), 0)::int AS balance_units,
+       COALESCE(SUM(held_units), 0)::int AS held_units
+FROM leave_ledger_entries
+WHERE employee_id = @employee_id
+GROUP BY bucket
+ORDER BY bucket;
+
+-- Lots with units left, first-expiring-first (BR6). held_in_lot is the sum of held units of the entries of the lot
+-- (data rule 3). A lot past its expires_on is listed too: the caller filters by the business date where it matters.
+-- name: ListOpenLots :many
+SELECT l.id, l.employee_id, l.bucket, l.source, l.granted_units, l.period_start, l.period_end, l.expires_on, l.period_no,
+       e.units_left::int AS units_left,
+       e.held_in_lot::int AS held_in_lot
+FROM leave_lots l
+JOIN LATERAL (
+    SELECT COALESCE(SUM(x.balance_units), 0) AS units_left, COALESCE(SUM(x.held_units), 0) AS held_in_lot
+    FROM leave_ledger_entries x
+    WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket
+) e ON true
+WHERE l.employee_id = @employee_id AND l.bucket = @bucket AND e.units_left > 0
+ORDER BY l.expires_on, l.id;
+
+-- The usable units for a new hold on a business date (data rule 3a). A lot is usable when expires_on is after the
+-- date. The value is net of held units, so the caller compares it with the requested units and subtracts nothing.
+-- name: UsableBalance :one
+SELECT COALESCE(SUM(e.units_left - e.held_in_lot), 0)::int AS usable_units
+FROM leave_lots l
+JOIN LATERAL (
+    SELECT COALESCE(SUM(x.balance_units), 0) AS units_left, COALESCE(SUM(x.held_units), 0) AS held_in_lot
+    FROM leave_ledger_entries x
+    WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket
+) e ON true
+WHERE l.employee_id = @employee_id AND l.bucket = @bucket AND l.expires_on > @as_of::date AND e.units_left > 0;
+
+-- name: InsertLot :one
+INSERT INTO leave_lots (employee_id, bucket, source, granted_units, period_start, period_end, expires_on, period_no)
+VALUES (@employee_id, @bucket, @source, @granted_units, sqlc.narg('period_start'), sqlc.narg('period_end'), @expires_on, sqlc.narg('period_no'))
+RETURNING id, employee_id, bucket, source, granted_units, period_start, period_end, expires_on, period_no, created_at;
+
+-- Replay check under the lock: the operation by its unique key (BR7, S11).
+-- name: GetOperation :one
+SELECT id, operation_kind, employee_id, reference_type, reference_id, request_hash, actor_account_id, as_of, adjustment_run_id, created_at
+FROM leave_operations
+WHERE reference_type = @reference_type AND reference_id = @reference_id AND operation_kind = @operation_kind;
+
+-- The entries of one operation as stored, for a replay. The order is stable: time, then id.
+-- name: ListOperationEntries :many
+SELECT id, employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units, reference_type, reference_id,
+       reference_date, occurred_on, actor_account_id, reason, transfer_id, created_at
+FROM leave_ledger_entries
+WHERE operation_id = @operation_id AND employee_id = @employee_id
+ORDER BY created_at, id;
+
+-- The unique key of the operation is the second guard against a lost lock (D03): the service maps 23505.
+-- name: InsertOperation :one
+INSERT INTO leave_operations (operation_kind, employee_id, reference_type, reference_id, request_hash, actor_account_id, as_of, adjustment_run_id)
+VALUES (@operation_kind, @employee_id, @reference_type, @reference_id, sqlc.narg('request_hash'), sqlc.narg('actor_account_id'), @as_of, sqlc.narg('adjustment_run_id'))
+RETURNING id, operation_kind, employee_id, reference_type, reference_id, request_hash, actor_account_id, as_of, adjustment_run_id, created_at;
+
+-- name: InsertEntry :one
+INSERT INTO leave_ledger_entries (employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units,
+                                  reference_type, reference_id, reference_date, occurred_on, actor_account_id, reason, transfer_id)
+VALUES (@employee_id, @lot_id, @operation_id, @bucket, @kind, @balance_units, @held_units,
+        @reference_type, @reference_id, sqlc.narg('reference_date'), @occurred_on, sqlc.narg('actor_account_id'), sqlc.narg('reason'), sqlc.narg('transfer_id'))
+RETURNING id, employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units, reference_type, reference_id,
+          reference_date, occurred_on, actor_account_id, reason, transfer_id, created_at;
