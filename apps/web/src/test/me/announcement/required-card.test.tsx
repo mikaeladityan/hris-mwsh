@@ -104,17 +104,22 @@ describe("AC54: the rows and the title badge", () => {
     });
 });
 
-describe("AC54: hidden states", () => {
-    it("renders no card when nothing is pending", () => {
+describe("AC58: the card always shows", () => {
+    it("shows a placeholder and 'Lihat semua', with no badge and no row, when nothing is pending", () => {
         state.result = answer([], null);
-        const { container } = render(<RequiredCard />);
-        expect(container.firstChild).toBeNull();
+        render(<RequiredCard />);
+        const card = within(screen.getByRole("region", { name: "Pengumuman" }));
+        expect(card.getByText("Tidak ada pengumuman yang perlu dikonfirmasi.")).toBeTruthy();
+        expect(card.getByRole("link", { name: "Lihat semua" }).getAttribute("href")).toBe("/me/announcements");
+        expect(card.queryByTestId("required-card-badge")).toBeNull();
+        expect(card.queryAllByRole("listitem")).toHaveLength(0);
     });
 
-    it("renders no card and no error when the fetch failed", () => {
+    it("says that the read failed, and never that nothing is pending", () => {
         state.result = { data: undefined, isLoading: false, isError: true };
-        const { container } = render(<RequiredCard />);
-        expect(container.firstChild).toBeNull();
+        render(<RequiredCard />);
+        expect(screen.getByText("Pengumuman gagal dimuat.")).toBeTruthy();
+        expect(screen.queryByText("Tidak ada pengumuman yang perlu dikonfirmasi.")).toBeNull();
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
@@ -124,14 +129,13 @@ describe("AC54: hidden states", () => {
         expect(screen.getByTestId("required-card-skeleton")).toBeTruthy();
     });
 
-    it("keeps the slot empty (hidden) when the card renders nothing", () => {
+    it("fills the slot of Beranda when nothing is pending", () => {
         state.result = answer([], null);
         render(
             <EmployeeCardSlot>
                 <RequiredCard />
             </EmployeeCardSlot>,
         );
-        expect(screen.getByTestId("employee-card-slot").className).toContain("empty:hidden");
-        expect(screen.getByTestId("employee-card-slot").childElementCount).toBe(0);
+        expect(screen.getByTestId("employee-card-slot").childElementCount).toBe(1);
     });
 });

@@ -366,6 +366,59 @@ describe("the punch flow (ui.md → Punch steps)", () => {
   });
 });
 
+describe("motion (schedule AC167, DESIGN.md → Motion)", () => {
+  const split = (second: Partial<AttendancePeriodDTO>) =>
+    todayOf({
+      periods: [period({ state: "DONE", effective_in_at: "2027-01-05T02:00:00Z", effective_out_at: "2027-01-05T03:00:00Z" }), period({ occurrence_no: 2, ...second })],
+      next_action: { kind: "CLOCK_IN", occurrence_no: 2, reason: null },
+    });
+  const freshMarks = () => [...document.querySelectorAll("[data-fresh]")].map((mark) => mark.closest("li, [data-testid=time-row]"));
+
+  it("a page load marks no record as fresh, so nothing moves", () => {
+    show(split({ effective_in_at: "2027-01-05T04:00:00Z" }));
+    expect(freshMarks()).toEqual([]);
+  });
+
+  it("after a punch only the period and the time of that punch are fresh", async () => {
+    vi.mocked(attendanceService.clockIn).mockImplementation(async () => {
+      state.result = { ...state.result, data: split({ state: "IN_PROGRESS", effective_in_at: "2027-01-05T04:00:00Z" }) };
+      return { punch_id: "p2", kind: "CLOCK_IN", occurrence_no: 2 } as never;
+    });
+    show(split({}));
+    await walkToConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Absen" }));
+    await waitFor(() => expect(document.querySelectorAll("[data-fresh]")).toHaveLength(2));
+    expect(freshMarks()).toEqual([screen.getAllByTestId("period-line")[1], screen.getAllByTestId("time-row")[1]]);
+    expect(document.querySelector("dd[data-fresh]")?.textContent).toBe("11:00");
+  });
+
+  it("the steps know their direction, and the first step has none", async () => {
+    show(todayOf());
+    fireEvent.click(screen.getByRole("button", { name: "Absen Masuk" }));
+    await screen.findByText(/Akurasi 12 m/);
+    const direction = () => screen.getByTestId("punch-steps").getAttribute("data-direction");
+    expect(direction()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    expect(direction()).toBe("forward");
+    fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+    expect(direction()).toBe("back");
+  });
+
+  it("a closed flow keeps nothing: the next one starts at Lokasi with a new challenge and no photo", async () => {
+    show(todayOf());
+    await walkToConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.click(screen.getByRole("button", { name: "Absen Masuk" }));
+    await screen.findByText(/Langkah 1 dari 3/);
+    await waitFor(() => expect(createChallengeCalls()).toBe(2));
+    await screen.findByText(/Akurasi 12 m/);
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    expect(await screen.findByRole("button", { name: "Ambil Foto" })).toBeTruthy();
+  });
+});
+
 describe("the note step (AC11, AC68, AC69, AC70)", () => {
   const noteRequired = new ApiClientError(422, "Catatan wajib", { code: "NOTE_REQUIRED" });
 

@@ -1,12 +1,16 @@
 import { CircleCheck, Info, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import type { AttendancePeriodStateDTO, ResponseAttendanceTodayDTO } from "@/lib/contract-types";
+import type { AttendancePeriodStateDTO, ResponseAttendancePunchDTO, ResponseAttendanceTodayDTO } from "@/lib/contract-types";
 import { cn } from "@/lib/utils";
-import { formatDateHeading, headerLines, periodLine, scheduleSummary } from "@/features/attendance/today.logic";
+import { formatDateHeading, headerLines, periodLine, scheduleSummary, showsStoredPunch } from "@/features/attendance/today.logic";
 import { FingerprintArcs } from "../fingerprint-arcs";
 import { ShiftBar } from "../shift-bar";
 
-type TodayHeaderProps = { today: ResponseAttendanceTodayDTO };
+type TodayHeaderProps = {
+  today: ResponseAttendanceTodayDTO;
+  /** The punch that the server has just stored. */
+  stored: ResponseAttendancePunchDTO | null;
+};
 
 const STATE_TONE: Record<AttendancePeriodStateDTO, string> = {
   DONE: "bg-muted text-muted-foreground",
@@ -18,7 +22,7 @@ const STATE_TONE: Record<AttendancePeriodStateDTO, string> = {
 };
 
 /** The hero panel and the section "Jadwal Hari Ini" (ui.md → Status header, Split shifts; DESIGN.md → Hero panel). Display only. */
-export function TodayHeader({ today }: TodayHeaderProps) {
+export function TodayHeader({ today, stored }: TodayHeaderProps) {
   const zone = today.time_zone;
   const { mode, place, zone: zoneText, zoneOk } = headerLines(today);
   const summary = scheduleSummary(today, zone);
@@ -73,7 +77,7 @@ export function TodayHeader({ today }: TodayHeaderProps) {
                     </div>
                     <Badge className={cn("px-2.5 py-1", STATE_TONE[period.state])}>{line.state}</Badge>
                   </div>
-                  <ShiftBar period={period} late={period.late_minutes > 0} />
+                  <ShiftBar period={period} late={period.late_minutes > 0} fresh={showsStoredPunch(period, stored)} />
                 </li>
               );
             })}

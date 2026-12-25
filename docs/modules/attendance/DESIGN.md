@@ -1,16 +1,34 @@
-# Attendance — visual design of the employee screens
+# Employee app — visual design
 
-Status: planned (2026-12-25, [plan](../../plans/2026-12-25-attendance-mobile-redesign.md)).
+Status: implemented (2026-12-25, plans [attendance](../../plans/2026-12-25-attendance-mobile-redesign.md) and
+[employee home](../../plans/2026-12-25-employee-home.md)). The file stays in this folder, because the look started with Absensi.
 
-This file owns the look of the employee attendance screens. [ui.md](ui.md) owns their behavior, data, and text.
+This file owns the look of the **employee app**: each page of the route group `(employee)`, under `/me`. The `ui.md` of
+each module owns the behavior, data, and text of its pages. Read this file before you add or change an employee page.
+
+## Which design file applies
+
+| Screen | Route group | File |
+|---|---|---|
+| Employee app: Beranda, Jadwal, Absensi, Pengumuman, Akun, and their pages | `(employee)`: `/me`, `/me/*` | This file, on top of [docs/DESIGN.md](../../DESIGN.md) |
+| Backoffice: each other page, with `/account` | `(application)` | [docs/DESIGN.md](../../DESIGN.md) only |
+
+A rule of this file never applies to the backoffice. A shared component gets its employee look from the two marks below,
+or from a prop such as `compact`. Do not change the default look of a shared component for the employee app.
+
+| Mark | Set by | Gives |
+|---|---|---|
+| `data-shell="employee"` | `EmployeeShell`, on its column and on `body` | The look of buttons and form fields, also in a dialog |
+| `.attendance-surface` | Each page in scope, and its `SheetContent` | The radius, the hero tokens, and the card look |
 
 ## Scope
 
 | In scope | Out of scope |
 |---|---|
-| `/me/home` (Beranda, schedule BR64) and `/me/attendance` (Absensi) | The backoffice screens under `/attendance/*` |
-| The punch flow: Lokasi, Foto, Konfirmasi, Catatan | The employee shell: top bar, bottom navigation, banner slot |
-| `/me/attendance/history` and the sheet Rincian Hari | Jadwal, Pengumuman, Akun |
+| `/me/home` (Beranda, schedule BR64), `/me/attendance` (Absensi), `/me` (Akun) and its pages (schedule BR65), `/me/schedule` (Jadwal), `/me/announcements` and its detail (Pengumuman), `/me/notifications`, `/me/privacy-notice` | The backoffice |
+| The punch flow: Lokasi, Foto, Konfirmasi, Catatan | The bottom navigation and the content of the shell alert: schedule `ui.md` |
+| `/me/attendance/history` and the sheet Rincian Hari | The bell popover of the backoffice, which has its own list component |
+| Buttons and form fields of each employee page | |
 
 **Authority.** [docs/DESIGN.md](../../DESIGN.md) stays the design system of HRIS, and this file does not change it.
 Every `DS-xxx` rule still binds these screens. The table "Differences" lists the only values that differ.
@@ -36,6 +54,9 @@ HRIS keeps its own blue palette, Poppins, and shadcn/ui. No color, logo, or illu
 | Smallest text | 9 px | 12 px (`text-xs`) | Utility classes |
 | Section title | Uppercase, 12 px | Sentence case, 16 px, semibold | Utility classes |
 | Touch height | 32 to 40 px | 44 px minimum, 48 px for the primary action | `min-h-11`, `h-12` |
+| Button | 4 px corners | 16 px corners | `data-shell="employee"` in `styles.css` |
+| Form field | 36 px high, 4 px corners, 14 px text | 48 px high, 12 px corners, 16 px text | `data-shell="employee"` in `styles.css` |
+| Field label | Uppercase, 10 px, extra bold, muted | Sentence case, 14 px, medium, `foreground` | `data-shell="employee"` in `styles.css` |
 
 The class `.attendance-surface` goes on the root element of each screen in scope. A sheet renders in a portal, so its
 `SheetContent` needs the class too. An element without the class keeps the backoffice values.
@@ -109,6 +130,19 @@ One line for one period. It is a drawing of values that the API sends. It never 
 - The bar is `aria-hidden`. The times beside it are the accessible content.
 - A shift over midnight works, because the bar uses instants and not clock hours.
 
+### Alert of the shell
+
+An alert of the shell floats over the page. It never pushes the page down and never changes the dark panel.
+
+- Place: `absolute` at the top of the column, 12 px from the edges, `bg-card shadow-elevated`. The slot takes no tap beside the alert.
+- It has an action link and a close button of 44 px, because it lies on the page head. One alert at a time.
+- A message about one screen stays in that screen, for example the reason line of the action bar.
+
+### Empty card on Beranda
+
+A card of Beranda keeps its place when it has no row. It shows an icon, one short sentence, and its link. A failed read has its own
+sentence, so an employee never reads "nothing" for data that did not load.
+
 ### Cards and rows
 
 - Card: `bg-card shadow-card rounded-md`. No card inside a card. Rows in one card use `divide-y divide-border`.
@@ -116,6 +150,59 @@ One line for one period. It is a drawing of values that the API sends. It never 
   columns for each period, with the label "Periode n".
 - `Mulai Istirahat` is a full-width secondary button in that card. `Riwayat` is a link beside the section title.
 - A tappable row is one button with a minimum height of 56 px.
+
+### Page head
+
+Transparent, with no border. It shows the title (`text-2xl font-semibold`), the bell, and a back link on a page below a menu
+item. It scrolls with the page. On Beranda the title is hidden and the bell sits on the hero panel.
+
+### Buttons
+
+Use `Button` of `@/components/ui/button`. The mark gives the corners and the touch height, so no page sets them.
+
+| Use | Variant | Size and place |
+|---|---|---|
+| The primary action of the page or dialog: Simpan, Tambah Alamat, Absen Masuk | `default` (blue) | `h-12 text-base`, full width |
+| A secondary action: Unggah Foto, Akhiri Sesi | `outline` | 44 px high, `text-sm` |
+| Batal in a dialog | `ghost` | Left of the primary action, `h-12 text-base` |
+| A destructive confirmation | `destructive` | In its confirm dialog only |
+
+- `success` (green) is not a save button here. Green names a state.
+- One form has one save button. Its label is `Simpan`, and `Menyimpan...` while it saves.
+- An icon-only button is 44 x 44 px and has an `aria-label`.
+
+### Form fields
+
+Use `InputForm` and the other wrappers of `@/components/ui/form`. The mark gives their look.
+
+- One column. Two short fields can share a row, as Kota and Provinsi do.
+- The gap between two fields is 16 px. The label is above the field. A required field has the red mark of the wrapper.
+- The field text is 16 px. iOS zooms the page into a field with smaller text.
+- The helper text is `text-xs text-muted-foreground` below the field. An error replaces nothing: it shows between the two.
+- Fields that belong together are one form, also when the API has more than one request. Profil Saya is the example: the
+  name, the phone numbers, and the username have one button (schedule BR65).
+- A field that is locked stays visible and disabled, and its helper text tells when it opens again.
+
+### Menu rows
+
+Akun is a list of links. Each row has an icon tile, a label, and a chevron, and is at least 52 px high (`MenuRow`). A form is never on
+the menu page. It has its own page.
+
+### Day cards (Jadwal)
+
+- Today is the hero panel. Each other day is one white card. A day off or a day without a plan is a `bg-muted` card with no shadow.
+- Order in a card: date and work mode chip, hours, then break and area. The hours are `HH:MM - HH:MM`, as on Beranda.
+- A planned day has no visible status badge: the hours say it. The status stays as `sr-only` text.
+- A split day shows the first start to the last end, then one line for each period.
+- The date strip shows seven days from today. Today is filled with `primary`. A dot marks a planned day. A tap moves to the card of the day.
+
+### Grouped list and reading page (Pengumuman, Pemberitahuan)
+
+- One section title and one card for each group. Rows use `divide-y`. An empty group has no title.
+- A row that waits for the employee has an icon tile and a semibold title. The count beside the title has a `+` while more rows can follow.
+- A state is an icon and text in one line: due date `warning`, overdue `destructive` with its badge, confirmed `success`.
+- Pemberitahuan is one card. An unread row has a dot, a semibold title, and the text in `foreground`. A chevron shows only on a row with a link.
+- A detail page (an announcement, the privacy notice) has one card for the title and facts and one card for the text. Its action is in the action bar.
 
 ### Action bar
 
@@ -143,9 +230,31 @@ layout does not jump.
 
 ## Motion
 
-- Press feedback: the existing `active:scale-[0.98]` of `Button`.
-- The pulse of the location rings runs only while the position loads. `motion-reduce` stops it.
-- No other animation.
+These rules are for the employee app only. The backoffice has no motion of this section.
+The values are the `--motion-*` properties of `[data-shell="employee"]` in `apps/web/src/styles.css`.
+
+A motion must do one job: show where a thing comes from, show a direction, or confirm an action. Add no other motion.
+
+| Motion | Job | Values |
+|---|---|---|
+| Panel from below, dialog, and overlay | Shows where the panel comes from and goes to | In 240 ms, out 180 ms |
+| Punch step | Shows the direction: forward from the right, back from the left | 180 ms, 16 px and fade |
+| Progress segment | Shows the progress | 240 ms |
+| Location result | Marks the end of the wait | 180 ms, once |
+| Stored punch | Confirms the record: the bar fills or the mark appears, and the time fades in | 500 ms, 240 ms, 180 ms |
+| Privacy alert | Shows that it lies over the page | In 180 ms, out 120 ms, 8 px and fade |
+| Press | Answers the touch | 120 ms: a button to 0.98, a shortcut icon to 0.94. A row changes its color only |
+| Location rings | Shows that the position loads | Pulse while it loads |
+
+Rules:
+
+- Animate only `opacity`, `translate`, `scale`, and `clip-path`. Never animate a size or a position of the layout.
+- Write each animation in CSS, inside `prefers-reduced-motion: no-preference`. With reduced motion, a state changes at once.
+- Code that waits for an exit must also work without an animation.
+- A leaving panel takes no tap. It keeps its content until it is gone.
+- The stored punch moves only after the server stored a punch in this page. A page load moves no record.
+- The camera, the send button, and a message never wait for an animation.
+- Do not animate a page change, the bottom navigation, a list, or a number that counts up. No bounce.
 
 ## Source of the rules
 
@@ -159,7 +268,9 @@ layout does not jump.
 
 - [ ] No `rounded-xl`, `rounded-[…]`, hex value, or named Tailwind color in a component.
 - [ ] `.attendance-surface` is on the page root and on each `SheetContent` in scope.
-- [ ] No backoffice screen changes.
+- [ ] No backoffice screen changes. `/account` looks the same as before.
+- [ ] Buttons and fields have no own radius or height class, except `h-12` on the primary action.
+- [ ] One form has one save button, blue and full width.
 - [ ] One primary action on each screen. Every touch target is 44 px or higher.
 - [ ] No time comes from the phone clock.
 - [ ] 360 px width and 200% text show no clipped text.

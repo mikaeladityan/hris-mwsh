@@ -11,17 +11,21 @@ import { usePunchFlow, type PunchStep } from "@/features/attendance/use.attendan
 import { ConfirmStep, LocationStep, NoteStep, PhotoStep } from "./punch-steps";
 
 type PunchFlowProps = {
+  open: boolean;
   kind: PunchKind;
   /** The attempt slot of the screen that stays mounted: a lost answer survives a close of the flow (FS12). */
   slot: PunchSlot;
   /** The accuracy limit that the server returns in `GET /me/today`. */
   maxAccuracyM: number | undefined;
   onClose: () => void;
+  /** The panel has left the screen. The parent unmounts the flow here. */
+  onClosed: () => void;
   onDone: (punch: ResponseAttendancePunchDTO) => void;
 };
 
 const TITLES: Record<PunchKind, string> = { "clock-in": "Absen Masuk", "clock-out": "Absen Pulang" };
 const STEP_NUMBER: Record<Exclude<PunchStep, "note">, number> = { location: 1, photo: 2, confirm: 3 };
+const STEP_ORDER: Record<PunchStep, number> = { ...STEP_NUMBER, note: 4 };
 const STEP_NAMES: Record<PunchStep, string> = { location: "Lokasi", photo: "Foto", confirm: "Konfirmasi", note: "Catatan Absen" };
 
 /**
@@ -29,11 +33,17 @@ const STEP_NAMES: Record<PunchStep, string> = { location: "Lokasi", photo: "Foto
  * server answers NOTE_REQUIRED. A step is a state, not a route: a reload starts again, and a challenge is never reused.
  * While the answer of a send is lost, a close asks the DS-M07 question and never drops the attempt silently.
  */
-export function PunchFlow({ kind, slot, maxAccuracyM, onClose, onDone }: PunchFlowProps) {
+export function PunchFlow({ open, kind, slot, maxAccuracyM, onClose, onClosed, onDone }: PunchFlowProps) {
   const flow = usePunchFlow({ kind, slot, onDone });
   const { begin, uncertain } = flow;
   const started = useRef(false);
   const [askClose, setAskClose] = useState(false);
+
+  // The side that a new step comes from. The first step has none: it arrives with the panel.
+  const [shown, setShown] = useState<{ step: PunchStep; direction?: "forward" | "back" }>({ step: flow.step });
+  if (shown.step !== flow.step) {
+    setShown({ step: flow.step, direction: STEP_ORDER[flow.step] > STEP_ORDER[shown.step] ? "forward" : "back" });
+  }
 
   // The challenge comes first, then the position (api.md). The flow asks once when it opens, unless it opens on a lost answer.
   useEffect(() => {
@@ -53,8 +63,15 @@ export function PunchFlow({ kind, slot, maxAccuracyM, onClose, onDone }: PunchFl
   const progress = flow.step === "note" ? "Langkah tambahan" : `Langkah ${STEP_NUMBER[flow.step]} dari 3`;
 
   return (
-    <Sheet open onOpenChange={(open) => !open && requestClose()}>
-      <SheetContent side="bottom" className="attendance-surface mx-auto h-dvh max-w-md gap-0 overflow-auto pb-[env(safe-area-inset-bottom)]" aria-describedby={undefined}>
+    <Sheet open={open} onOpenChange={(next) => !next && requestClose()}>
+      <SheetContent
+        side="bottom"
+        className="attendance-surface mx-auto h-dvh max-w-md gap-0 overflow-x-hidden overflow-y-auto pb-[env(safe-area-inset-bottom)]"
+        aria-describedby={undefined}
+        // A leaving panel takes no tap and no key: the punch is sent once.
+        inert={!open}
+        onCloseAutoFocus={onClosed}
+      >
         <SheetHeader>
           <SheetTitle className="text-xl">{TITLES[kind]}</SheetTitle>
           <SheetDescription>
@@ -62,11 +79,13 @@ export function PunchFlow({ kind, slot, maxAccuracyM, onClose, onDone }: PunchFl
           </SheetDescription>
           <div aria-hidden="true" className="mt-1 flex gap-1.5">
             {[1, 2, 3].map((segment) => (
-              <span key={segment} className={cn("h-1 flex-1 rounded-full", segment <= reached ? "bg-primary" : "bg-border")} />
+              <span key={segment} className="h-1 flex-1 overflow-hidden rounded-full bg-border">
+                <span className={cn("punch-progress block h-full origin-left bg-primary", segment > reached && "scale-x-0")} />
+              </span>
             ))}
           </div>
         </SheetHeader>
-        <div className="flex flex-1 flex-col gap-3 p-4">
+        <div data-testid="punch-steps" data-direction={shown.direction} className="flex flex-1 flex-col gap-3 p-4">
           {flow.notice && (
             <Alert variant={flow.notice.tone === "error" ? "destructive" : "warning"}>
               <AlertDescription className="flex flex-col items-start gap-2">

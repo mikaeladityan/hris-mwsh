@@ -1,6 +1,6 @@
 # Announcement — UI
 
-Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/announcement/` (HR) and `apps/web/src/features/me/announcement/` (employee: it pairs with `modules/me` by the parity rule; see the plan, N10). The Markdown renderer is shared by both: `apps/web/src/lib/markdown-lite` (BR28). Routes:
+Design rules: `docs/DESIGN.md`; for the employee pages (`/me/announcements`) also the [employee app design](../attendance/DESIGN.md). Feature code: `apps/web/src/features/announcement/` (HR) and `apps/web/src/features/me/announcement/` (employee: it pairs with `modules/me` by the parity rule; see the plan, N10). The Markdown renderer is shared by both: `apps/web/src/lib/markdown-lite` (BR28). Routes:
 `apps/web/src/app/(application)/announcement/` (HR) and `apps/web/src/app/(employee)/me/announcements/` (employee). The group `(employee)` is the employee shell route group of ADR 0039 (`feature/schedule`, `docs/architecture/0039-employee-shell-minimal.md`; not yet on staging). The final name comes from ADR 0039 when it lands; the plan task T34 confirms it. [changed 2026-12-23: was a placeholder]
 The HR screens use the backoffice shell. The two employee screens use the employee shell and are mobile-only: one column, no desktop layout
 (user decision 2026-12-23; README Q5 and Clarifications). The `schedule` pipeline owns the shell (see Dependency below). QA report (black box per AC):
@@ -200,19 +200,21 @@ acknowledge. The second says that employees no longer see it and HR still reads 
 
 ### My announcements `/me/announcements`
 
-Floorplan: list report, infinite scroll, one column, mobile-only. The employee shell gives the top bar and the bottom navigation. Each row is a card, not a table row.
+Floorplan: list report, infinite scroll, one column, mobile-only. The employee shell gives the page head and the bottom navigation. Two groups, "Perlu Konfirmasi" and "Lainnya", are one card each, not a table [changed 2026-12-25]. The look follows the [employee app design](../attendance/DESIGN.md) → Grouped list.
 
 ```wireframe
 Top bar | Pengumuman Saya @primary
-Judul pengumuman | Perlu Konfirmasi (badge) @table
-Diterbitkan 15 Mar 2027 | Tenggat 20 Mar 2027 @muted
+Perlu Konfirmasi | 2 (badge)
+Judul pengumuman | Diterbitkan 15 Mar 2027 | Tenggat 20/03/2027 | > @table
+Lainnya
+Judul pengumuman | Diterbitkan 7 Mar 2027 | Sudah Dikonfirmasi | > @table
 (sentinel: memuat saat terlihat) @muted
 Bottom nav | Jadwal | Pengumuman @primary | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row | `title`, `published_at`, `ack_required`, `acknowledged` (badge "Perlu Konfirmasi" or "Sudah Dikonfirmasi"), `due_date`, `overdue`, `status` (a PUBLISHED or an EXPIRED version) | `GET /api/app/me/announcements?cursor&take`; the row opens `/me/announcements/$id` | none: self-service | AC37, AC50 |
+| Row | `title`, `published_at`, `ack_required`, `pending` (the group "Perlu Konfirmasi" with its count), `acknowledged` ("Sudah Dikonfirmasi"), `due_date`, `overdue`, `status` (a PUBLISHED or an EXPIRED version) | `GET /api/app/me/announcements?cursor&take`; the row opens `/me/announcements/$id` | none: self-service | AC37, AC50, AC57 |
 
 The list shows the pending acknowledgements first, then the rest newest first. It shows no draft, scheduled, or archived version.
 
@@ -256,7 +258,7 @@ Bottom nav | Beranda @primary | Jadwal | Absensi | Pengumuman | Akun
 | Card rows | at most 5 rows: `title`, `due_date`, `overdue` (a badge "Lewat Tenggat"); the badge on the card title shows the number of rows that the fetch returned, and "5+" when `next_cursor` is not `null` ("5+" means at least 6; the badge never shows the total; the source is the number of returned rows and `next_cursor` of the one fetch, no extra count call) | `GET /api/app/me/announcements?filter=pending&take=5`; a row opens `/me/announcements/$id` | none: self-service | AC54 |
 | Lihat semua | – | → `/me/announcements` | none | AC54 |
 
-States: no card when the fetch returns no row (nothing to do); skeleton while it loads; on an error the card is hidden and does not block the landing page (the page of `schedule` must stay usable). After an acknowledgement the screen invalidates the card query and the feed query. The card shows no body text. The card query has `staleTime` 30 s and no paging (one fetch of `take` 5, no infinite scroll).
+States [changed 2026-12-25: the card was hidden without a row and on an error]: without a row the title is "Pengumuman" and the card shows "Tidak ada pengumuman yang perlu dikonfirmasi." (AC58). The text names the pending rows only, because the list can hold other announcements. Skeleton while it loads. On an error the card shows "Pengumuman gagal dimuat.", and the rest of the landing page stays usable. After an acknowledgement the screen invalidates the card query and the feed query. The card shows no body text. The card query has `staleTime` 30 s and no paging (one fetch of `take` 5, no infinite scroll).
 
 ## Dependency: the employee shell
 

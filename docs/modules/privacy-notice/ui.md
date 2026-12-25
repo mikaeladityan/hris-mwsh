@@ -12,7 +12,7 @@ The HR and reviewer screens are in the backoffice shell. The employee page `Pemb
 | Versi baru `/privacy-notice/new` | HR writes a new draft; a few times a year | Object page, create mode | Page: title, long body, audience; too large for a panel | Simpan (footer) | DS-F03, DS-F04 |
 | Detail versi `/privacy-notice/$id` | HR edits a draft and submits it; a reviewer reads and decides; anyone reads the history and the acknowledgement count | Object page. Draft: edit mode. Other statuses: display with a decision footer | Page | Ajukan (draft); Setujui (reviewer) | DS-F03, DS-B03 |
 | Pemberitahuan Privasi `/me/privacy-notice` (employee shell, mobile only) | An employee reads the required version on a phone and acknowledges it; once per material version | Single-column page, display, one action; the primary button sits in a sticky bottom bar; no table, no side panel | – | Saya Sudah Membaca dan Memahami | DS-F03 (mobile) |
-| Shell banner | An employee who must acknowledge sees a banner in the shell | `Alert` at the top of the content area, with a link | – | – | DS-M01 |
+| Shell banner | An employee who must acknowledge sees a banner in the shell | `Alert` that floats over the top of the page, with a link and `Tutup` [changed 2026-12-25] | – | – | DS-M01 |
 | Change categories (Data Master) | A master data administrator keeps the list `privacy_change_category`; rarely | The existing master-data list with a new `$list` value (Settings delta) | The existing side panel | + Tambah | DS-F02 |
 
 Recommendations and reasons:
@@ -133,7 +133,7 @@ Tolak | Setujui @primary
 
 ### Page `/me/privacy-notice`
 
-Floorplan: employee shell, mobile only, one column, no desktop layout. The text scrolls; the primary button sits in a sticky bottom bar above the bottom navigation. One action. No permission gate: any active account may open it (the server answers by the employee of the account).
+Floorplan: employee shell, mobile only, one column, no desktop layout. The text scrolls; the primary button sits in a sticky bottom bar above the bottom navigation. The look follows the [employee app design](../attendance/DESIGN.md) [changed 2026-12-25]. One action. No permission gate: any active account may open it (the server answers by the employee of the account).
 
 ```wireframe
 Header | Pemberitahuan Privasi
@@ -152,7 +152,7 @@ States: an account with no employee (`applicable` false) sees "Akun ini tidak te
 
 ### Employee shell banner
 
-The acknowledgement is a banner in the employee shell, not a blocking screen. Reason: the emergency attendance path must stay reachable (README Problem and impact), and the module only reports the status; attendance enforces it (BR15). An `Alert` at the top of the content of every employee page shows "Ada pemberitahuan privasi baru yang perlu Anda baca." with a link "Baca Sekarang" to `/me/privacy-notice`. It shows when `GET /api/app/me/privacy-notice` answers `required` true and `compliant` false. A dismiss action does not exist: the banner stays until the employee acknowledges. The banner is the one-line form; its link opens the full page. A backoffice user who is also an employee sees the page in the employee shell through the link or the shell switch that the shell pipeline defines.
+The acknowledgement is a banner in the employee shell, not a blocking screen. Reason: the emergency attendance path must stay reachable (README Problem and impact), and the module only reports the status; attendance enforces it (BR15). An `Alert` that floats over the top of every employee page [changed 2026-12-25: was in the content] shows "Ada pemberitahuan privasi baru yang perlu Anda baca." with a link "Baca Sekarang" to `/me/privacy-notice`. It shows when `GET /api/app/me/privacy-notice` answers `required` true and `compliant` false. The alert lies on the page head, so it has the action "Tutup" [changed 2026-12-25: had no dismiss action]. "Tutup" hides it until the app loads again or a newer version is required (schedule AC166). It records nothing, and attendance still refuses the punch until the employee acknowledges. The banner is the one-line form; its link opens the full page. A backoffice user who is also an employee sees the page in the employee shell through the link or the shell switch that the shell pipeline defines.
 
 ## Permission matrix
 

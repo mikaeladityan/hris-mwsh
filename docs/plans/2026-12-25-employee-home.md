@@ -23,7 +23,7 @@ Modules: [schedule](../modules/schedule/README.md) (owner of the employee shell)
 | `attendance` imports from `features/me`, so a home page inside `features/me` makes a cycle (FA03) | `punch-route.server.ts`. The page goes to `features/home` |
 
 Decisions of the user, 2026-12-25: content as the mockup; landing on Beranda; the action opens `/me/attendance`; this session builds.
-Coverage: BR26, BR27, BR29, BR63, BR64; AC50, AC60, AC151 to AC155 and AC157 to AC160 (AC156 is not in this change); announcement BR29, AC54.
+Coverage: BR26, BR27, BR29, BR63, BR64, BR65; AC50, AC60, AC61, AC151 to AC155 and AC157 to AC167 (AC156 is not in this change); announcement BR20, BR29, AC54, AC57, AC58.
 
 ## Tasks
 
@@ -35,6 +35,26 @@ Coverage: BR26, BR27, BR29, BR63, BR64; AC50, AC60, AC151 to AC155 and AC157 to 
 | T4 | docs | ARC | records | `docs/modules/schedule/{README,ui}.md` | `module-documentation` | – | The links resolve; BR64 and Beranda have the status `implemented`; committed before the CODE review | T3 |
 | T5 | qa | QA | black box, white box | `docs/qa/2026-12-25-employee-home.md` | `module-documentation` | – | One case for each AC and one row for each BR of the Coverage line | T4 |
 | T6 | qa | QA | self-review | – | none (QA checklist: `docs/qa/README.md`) | – | Ledger row `self-review QA` | T5 |
+| T7 | fe | FE | Page head of the shell | `apps/web/src/components/employee-shell/{employee-shell,top-bar,bell,bottom-nav.logic,back-link}`, `apps/web/src/app/(employee)/route.tsx`, `apps/web/src/features/home/components/home-page.tsx`, tests in `apps/web/src/test/{employee-shell,home}` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU03, FU05 | `test:logic` and `test:ui` of `src/test/employee-shell src/test/home` (fail first; AC161) | T6 |
+| T8 | fe | FE | Akun as a menu, three pages | `apps/web/src/features/me/components/*`, `apps/web/src/features/me/{address,change-password,sessions,signature}/components/*`, `apps/web/src/components/employee-shell/{menu-row,install-app-item}.tsx`, `apps/web/src/app/(employee)/me/{index,profile,signature,devices}.tsx`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/features/home/components/home-shortcuts.tsx`, tests in `apps/web/src/test/{me,home,employee-shell}` | `frontend-design`, `frontend-ui`, `frontend-route`, `frontend-testing` | FA01, FA03, FA08, FU01, FU05, FS01 | `test:ui src/test/me src/test/home src/test/employee-shell`; `typecheck` (fail first; AC162, AC163) | T7 |
+| T9 | qa | QA | security evidence, full verify, browser rows | `docs/reviews/2026-12-25-employee-home-fe-security.md`, `docs/qa/2026-12-25-employee-home.md` | `frontend-security-review`, `frontend-verify` | – | The full gate on the final commit; the browser at 360, 390, and 430 px and 200 percent text | T8 |
+| T10 | fe | FE | One profile form, controls of the employee app | `apps/web/src/features/me/{employee-profile.schema.ts,components/employee-profile-form.tsx,components/account-pages.tsx}`, `apps/web/src/features/me/{address,change-password}/components/*`, `apps/web/src/components/employee-shell/employee-shell.tsx`, `apps/web/src/styles.css`, `docs/modules/attendance/DESIGN.md`, tests in `apps/web/src/test/me` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | FF02, FU01, FU02, FU05 | `test:ui src/test/me src/test/employee-shell`; the browser (AC164) | T8 |
+| T11 | fe | FE | Look of Jadwal and Pengumuman, all periods of a split day | `apps/web/src/features/schedule/{my-schedule.format.ts,components/my-schedule-page.tsx}`, `apps/web/src/features/me/announcement/components/{own-announcement-list,own-announcement-detail,acknowledge-button}.tsx`, tests in `apps/web/src/test/{schedule,me/announcement}` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU02, FU04, FU05 | `test:ui` and `test:logic` of `src/test/schedule src/test/me` (fail first; AC165, announcement AC57); the browser | T10 |
+| T12 | fe | FE | Look of Pemberitahuan and Pemberitahuan Privasi | `apps/web/src/features/me/notification/components/notification-page.tsx`, `apps/web/src/features/privacy-notice/components/employee-notice-page.tsx`, `apps/web/src/features/me/announcement/components/acknowledge-button.tsx` | `frontend-design`, `frontend-ui` | FU02, FU04, FU05 | `test:ui` of `src/test/employee-shell src/test/privacy-notice`; the browser. Presentation only, so no new test | T11 |
+| T13 | fe | FE | Privacy alert floats over the page, with `Tutup` | `apps/web/src/components/employee-shell/employee-shell.tsx`, `apps/web/src/features/privacy-notice/components/employee-notice-banner.tsx`, tests in `apps/web/src/test/{employee-shell,privacy-notice}` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU04, FU05, FS01 | `test:ui` of `src/test/employee-shell src/test/privacy-notice` (fail first; AC166); the browser | T12 |
+| T14 | fe | FE | Home card "Pengumuman" with a placeholder | `apps/web/src/features/me/announcement/components/required-card.tsx`, tests in `apps/web/src/test/{me/announcement,home}` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU04 | `test:ui` of `src/test/me src/test/home` (fail first; announcement AC58); the browser | T13 |
+| T15 | fe | FE | Motion base of the employee app: tokens, reduced motion, sheets and dialogs, press feedback | `apps/web/src/styles.css`, `apps/web/src/features/home/components/home-shortcuts.tsx`, `apps/web/src/features/attendance/components/history/history-view.tsx`, `docs/modules/attendance/DESIGN.md` (Motion) | `frontend-design`, `frontend-ui` | FU02, FU05 | the browser: running animations in the shell, none in the backoffice, none with reduced motion | T14; approval |
+| T16 | fe | FE | Motion of the punch flow and of the recorded punch | `apps/web/src/features/attendance/components/{punch-flow/punch-flow.tsx,punch-flow/punch-steps.tsx,today/attendance-today-page.tsx,today/today-header.tsx,today/today-times.tsx,shift-bar.tsx}` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU05, FS12 | `test:ui` of `src/test/attendance` (fail first: the bar fills after a punch, and not on a page load); the browser: a full punch | T15 |
+| T17 | fe | FE | Privacy alert enters and leaves | `apps/web/src/features/privacy-notice/components/employee-notice-banner.tsx` | `frontend-ui`, `frontend-testing` | FU05 | `test:ui` of `src/test/privacy-notice` (AC166 stays green); the browser | T15 |
+
+The user approved T15 to T17 on 2026-12-25 ("Pasang keenamnya") after the demo. CSS only, no new package, and no change to `docs/DESIGN.md` or to a backoffice screen. The demo is
+`.design-board/motion/index.html` (gitignored).
+
+T7 to T9 come from the user message of 2026-12-25 after the draft PR: a transparent head as in the mockup, and Akun as in the mockup.
+T10 comes from the next user message of that day: the username in the profile form, one style for buttons and fields, and the rules in the design file.
+T11 is the choice "Rapikan Jadwal" of the user on that day: the cards of Jadwal and Pengumuman follow the mockups `6-jadwal` and `7-pengumuman`.
+T12 is the next choice, "Rapikan sisanya": the last two employee pages with the old look.
+T13 and T14 come from two user messages of that day: an alert must not change the shape of the page, and the announcement card always shows.
 
 The CODE review and `frontend-verify` follow T4. The browser check of T5 runs at 360, 390, and
 430 px and with 200 percent text on the real API. It covers the bottom navigation and the scroll to the signature card.
@@ -53,6 +73,7 @@ One track, one executor. T1 is the only writer of `scripts/parity/allowlist.ts`.
 ## Execution Context
 
 - Plan approved: user, 2026-12-25. The user approved the plan before the doc review, and chose that review in the same answer
+- Plan delta T7 to T14: ordered by the user, 2026-12-25, with the approved mockup as the target. No separate Plan stop
 - Execution mode: 1 (full execution)
 - Transport: inline
 - Orchestrator: none
@@ -62,7 +83,7 @@ One track, one executor. T1 is the only writer of `scripts/parity/allowlist.ts`.
 - Parallel executors: none
 - Code reviewer: agy:gemini-4-neon-high (same reason)
 - Review cap: 2 in total (Standard)
-- Finish: stop before push
+- Finish: draft PR #129 (user, 2026-12-25). No merge
 - GitHub tracking: no
 - Team mode: solo
 - Positions: solo (this developer holds every position)
@@ -73,7 +94,7 @@ One track, one executor. T1 is the only writer of `scripts/parity/allowlist.ts`.
 
 ## Record
 
-Lessons: L611, L612
+Lessons: L611, L612. T15 to T17: no new lesson (L076 already covers the closing panel). T11: no new lesson (the Elements map test caught the new `ui.md` rows as it should)
 
 ## Ledger
 
@@ -95,3 +116,12 @@ Format: `docs/ai-development-flow.md` §7.
 | verify | – | claude:opus-5.6 | `57150079` | `gate`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; `check:security` | 0 | 22 arch, 2852 logic, and 2281 UI tests. Security PASS |
 | QA | T5 | claude:opus-5.6 | `57150079` → this commit | browser harness on the real API | 0 | 37 assertions PASS. `docs/qa/2026-12-25-employee-home.md` |
 | self-review QA | T6 | claude:opus-5.6 | this commit | report read against the Coverage line | 0 | Each AC has a case. AC156 is not in this change. The black box sign-off is with the user |
+| build | T7 | claude:opus-5.6 | `71104e4a` → `9d63bc86` | `test:logic` and `test:ui` of employee-shell, home; browser | 0 | RED: 6 failures. GREEN. The announcement badge wraps at 200% text |
+| build | T8 | claude:opus-5.6 | `9d63bc86` → `a0b1bd34` | `test:ui` of me, home, employee-shell, layout, privacy-notice; browser | 0 | A shell test in `privacy-notice` was red in the full suite only: its router mock missed `useRouter` (L611) |
+| build | T10 | claude:opus-5.6 | `a0b1bd34` → `7a7d9355` | `test:ui src/test/me src/test/employee-shell`; `typecheck`; browser | 0 | 276 tests. `/account` is equal pixel by pixel |
+| review CODE | T7, T8, T10 | – | – | – | – | Not run: deferred by the user, 2026-12-25 |
+| verify, QA | T9 | claude:opus-5.6 | `7a7d9355` → this commit | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | 22 arch, 2853 logic, and 2308 UI tests. Security PASS (addendum). BB26 to BB31 PASS |
+| build, QA | T11 | claude:opus-5.6 | `b1269aad` → `ba4f4df6` | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | RED: 8 UI and 3 logic failures. GREEN: 2856 logic and 2314 UI tests. BB32 to BB35 PASS. The CODE review is still deferred |
+| build, QA | T12 | claude:opus-5.6 | `7b1a9948` → `5a06a77e` | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | 2856 logic and 2314 UI tests. BB36 to BB38 PASS; the first run of BB37 failed on test data, no lesson. The CODE review is still deferred |
+| build, QA | T13, T14 | claude:opus-5.6 | `c01eace1` → `74d18c13` | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | RED: 4 and 3 UI failures. GREEN: 2856 logic and 2317 UI tests. UI shard 1 failed once under host load and passed alone (L534), no new lesson. BB39 to BB43 PASS. The CODE review is still deferred |
+| build, QA | T15, T16, T17 | claude:opus-5.6 | `e7326771` → `3cb80bf2` | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | RED: 3 UI failures and 1 missing module. GREEN: 2858 logic and 2323 UI tests. The self-review found that a closing panel took a second tap; fixed before the commit (L076). BB44 to BB50 PASS. The CODE review is still deferred |

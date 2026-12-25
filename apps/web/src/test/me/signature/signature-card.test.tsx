@@ -54,11 +54,6 @@ function pickFile(file: File) {
 const png = (name = "ttd.png", size = 10) => new File([new Uint8Array(size)], name, { type: "image/png" });
 
 describe("SignatureCard states", () => {
-    it("holds the anchor of the Beranda shortcut /me#tanda-tangan (schedule AC160)", () => {
-        const { container } = renderCard();
-        expect(container.querySelector("#tanda-tangan")?.textContent).toContain("Tanda Tangan");
-    });
-
     it("shows the empty state with an Upload button and no delete action (criterion 1)", async () => {
         getSignatureMock.mockResolvedValue(null);
         renderCard();

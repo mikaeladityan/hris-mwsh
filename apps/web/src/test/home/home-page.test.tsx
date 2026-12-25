@@ -170,10 +170,11 @@ describe("AC159: each part loads and fails alone", () => {
     expect(screen.getByText("Aturan jam masuk gudang")).toBeTruthy();
   });
 
-  it("no pending announcement leaves no card", () => {
+  it("no pending announcement leaves the card with its placeholder (announcement AC58)", () => {
     state.required = { data: { items: [], next_cursor: null }, isLoading: false, isError: false };
     show();
     expect(screen.queryByText("Pengumuman Wajib Dibaca")).toBeNull();
+    expect(screen.getByText("Tidak ada pengumuman yang perlu dikonfirmasi.")).toBeTruthy();
   });
 });
 
@@ -184,7 +185,7 @@ describe("AC160: the shortcuts and the route", () => {
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Riwayat Absensi", "/me/attendance/history"],
       ["Alamat", "/me/address"],
-      ["Tanda Tangan", "/me#tanda-tangan"],
+      ["Tanda Tangan", "/me/signature"],
       ["Privasi", "/me/privacy-notice"],
     ]);
   });

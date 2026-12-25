@@ -4,19 +4,26 @@ import { Coffee } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ApiClientError } from "@/lib/api-error";
-import type { ResponseAttendanceTodayDTO } from "@/lib/contract-types";
+import type { AttendancePeriodDTO, ResponseAttendancePunchDTO, ResponseAttendanceTodayDTO } from "@/lib/contract-types";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
-import { formatClock } from "@/features/attendance/today.logic";
+import { formatClock, showsStoredPunch } from "@/features/attendance/today.logic";
 import { useFormAttendanceBreak, type BreakSlot } from "@/features/attendance/use.attendance-commands";
 
-type TodayTimesProps = { today: ResponseAttendanceTodayDTO; slot: BreakSlot };
+type TodayTimesProps = {
+  today: ResponseAttendanceTodayDTO;
+  slot: BreakSlot;
+  /** The punch that the server has just stored. */
+  stored: ResponseAttendancePunchDTO | null;
+};
 
 /** One label with its value, as a column of the card. */
-function TimeCell({ label, value }: { label: string; value: string }) {
+function TimeCell({ label, value, fresh = false }: { label: string; value: string; fresh?: boolean }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-xl font-semibold tabular-nums">{value}</dd>
+      <dd data-fresh={fresh || undefined} className="text-xl font-semibold tabular-nums">
+        {value}
+      </dd>
     </div>
   );
 }
@@ -41,7 +48,7 @@ function BreakCell({ rest }: { rest: NonNullable<ResponseAttendanceTodayDTO["bre
 const BREAK_UNKNOWN_TEXT = "Istirahat belum terkirim. Periksa jaringan lalu coba lagi.";
 
 /** The section "Waktu Hari Ini": times of each period, the break total, and the two break buttons (A12, BR14). */
-export function TodayTimes({ today, slot }: TodayTimesProps) {
+export function TodayTimes({ today, slot, stored }: TodayTimesProps) {
   const zone = today.time_zone;
   // A break is a command on the shared outcome layer: one key for each attempt, kept while the answer is lost (BR4, FS12).
   const write = useFormAttendanceBreak(slot);
@@ -66,6 +73,8 @@ export function TodayTimes({ today, slot }: TodayTimesProps) {
     }
   };
 
+  const freshKind = (period: AttendancePeriodDTO) => (showsStoredPunch(period, stored) ? stored?.kind : undefined);
+
   const split = today.periods.length > 1;
   const canBreak = atWork || write.uncertain;
   const rest = today.break;
@@ -86,8 +95,8 @@ export function TodayTimes({ today, slot }: TodayTimesProps) {
             <div key={period.occurrence_no} data-testid="time-row" className="flex flex-col gap-1 p-4">
               {split && <span className="text-sm font-semibold">Periode {period.occurrence_no}</span>}
               <dl className="grid grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))] gap-4">
-                <TimeCell label="Masuk" value={formatClock(period.effective_in_at, zone)} />
-                <TimeCell label="Pulang" value={formatClock(period.effective_out_at, zone)} />
+                <TimeCell label="Masuk" value={formatClock(period.effective_in_at, zone)} fresh={freshKind(period) === "CLOCK_IN"} />
+                <TimeCell label="Pulang" value={formatClock(period.effective_out_at, zone)} fresh={freshKind(period) === "CLOCK_OUT"} />
                 {!split && rest && <BreakCell rest={rest} />}
               </dl>
               {period.late_minutes > 0 && <span className="text-sm font-medium text-warning">Terlambat {period.late_minutes} menit</span>}

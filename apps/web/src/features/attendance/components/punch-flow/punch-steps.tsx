@@ -14,7 +14,7 @@ import { accuracyVerdict, noteStepText } from "@/features/attendance/today.logic
 import { cn } from "@/lib/utils";
 
 // The layout of a step: the content, then its actions at the bottom in reach of the thumb (DESIGN.md → Punch flow).
-const STEP = "flex flex-1 flex-col gap-5";
+const STEP = "punch-step flex flex-1 flex-col gap-5";
 const ACTIONS = "mt-auto flex flex-wrap gap-3";
 const SECONDARY = "h-12 flex-1 rounded-md";
 const PRIMARY = "h-12 flex-2 rounded-md text-base";
@@ -46,11 +46,18 @@ type LocationStepProps = {
 /** The limit is the Settings value that the server returns: the screen never hard-codes it (BR6, BR36). */
 export function LocationStep({ position, locating, maxAccuracyM, onRetry, onNext }: LocationStepProps) {
   const verdict = position ? accuracyVerdict(position.accuracy_m, maxAccuracyM) : null;
+  // The result comes in once, after a wait on this step. A step that opens on a known position shows it at once.
+  const [waited, setWaited] = useState(locating);
+  if (locating && !waited) setWaited(true);
   const VerdictIcon = verdict?.ok ? CircleCheck : TriangleAlert;
   return (
     <div className={STEP}>
       <LocationRings active={locating} />
-      <p className="flex items-center justify-center gap-2 text-center text-base font-semibold text-foreground" aria-live="polite" data-testid="location-status">
+      <p
+        className={cn("flex items-center justify-center gap-2 text-center text-base font-semibold text-foreground", waited && !locating && "punch-result")}
+        aria-live="polite"
+        data-testid="location-status"
+      >
         {!locating && verdict && <VerdictIcon className={cn("size-5 shrink-0", verdict.ok ? "text-success" : "text-warning")} aria-hidden="true" />}
         {locating ? "Membaca lokasi..." : (verdict?.text ?? "Lokasi belum terbaca.")}
       </p>
