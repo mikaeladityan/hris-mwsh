@@ -1,8 +1,11 @@
 package placement_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,6 +69,58 @@ func TestSubordinateTree_AC26(t *testing.T) {
 					t.Fatalf("root %s appears in its own tree: %+v", root, got)
 				}
 			}
+		}
+	})
+
+	// s4-F1 (permohonan flow.md:104): the statement reports the closing edge of a cycle, and the reader logs one
+	// error. A plain chain logs nothing.
+	t.Run("a cycle logs one error and a chain logs none", func(t *testing.T) {
+		var buf bytes.Buffer
+		prev := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+		t.Cleanup(func() { slog.SetDefault(prev) })
+
+		e := newEnv(t)
+		ids := buildChain(t, e, 3)
+		if _, err := placement.SubordinateTree(ctx, e.pool, ids[0], date("2026-06-01")); err != nil {
+			t.Fatal(err)
+		}
+		if buf.Len() != 0 {
+			t.Fatalf("a chain must not log, got %q", buf.String())
+		}
+
+		mustExec(t, e.pool, `UPDATE employee_assignments SET manager_id = $1 WHERE employee_id = $2`, ids[2], ids[0])
+		got, err := placement.SubordinateTree(ctx, e.pool, ids[0], date("2026-06-01"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 2 {
+			t.Fatalf("tree size = %d, want 2", len(got))
+		}
+		if n := strings.Count(buf.String(), "level=ERROR"); n != 1 {
+			t.Fatalf("logged %d errors, want 1: %q", n, buf.String())
+		}
+	})
+
+	// s4-F2: the result is the same when the date picks a lower priority row for an employee outside the tree.
+	t.Run("a higher priority row of another employee does not enter the tree", func(t *testing.T) {
+		e := newEnvAt(t, date("2026-05-15").Add(12*time.Hour), defaultPolicy())
+		boss, other, emp := e.employee(e.companyA), e.employee(e.companyA), e.employee(e.companyA)
+		base := e.input(emp, "2026-01-01")
+		base.ManagerID = ptr(boss)
+		e.mustAdd(base)
+		temp := e.input(emp, "2026-05-01")
+		temp.AssignmentTypeID = e.typeTemporary
+		temp.ManagerID = ptr(other)
+		temp.EndsOn = ptr(date("2026-06-01"))
+		e.mustAdd(temp)
+
+		got, err := placement.SubordinateTree(ctx, e.pool, boss, date("2026-05-10"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 0 {
+			t.Fatalf("the outranked row must not give a report: %+v", got)
 		}
 	})
 

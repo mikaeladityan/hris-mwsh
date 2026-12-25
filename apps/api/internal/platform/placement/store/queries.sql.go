@@ -537,36 +537,48 @@ func (q *Queries) SetAccountRole(ctx context.Context, arg SetAccountRoleParams) 
 }
 
 const subordinateTree = `-- name: SubordinateTree :many
-WITH RECURSIVE effective(employee_id, manager_id) AS (
-    SELECT DISTINCT ON (employee_id) employee_id, manager_id
-    FROM employee_assignments
-    WHERE cancelled_at IS NULL
-      AND period @> $1::date
-    ORDER BY employee_id, priority DESC, lower(period) DESC
-),
-tree(employee_id, depth, path) AS (
-    SELECT f.employee_id, 1, ARRAY[$2::text, f.employee_id]
-    FROM effective f
-    WHERE f.manager_id = $2::text
+WITH RECURSIVE tree(employee_id, depth, path, is_cycle) AS (
+    SELECT c.employee_id, 1, ARRAY[$1::text, c.employee_id], c.employee_id = $1::text
+    FROM employee_assignments c
+    WHERE c.manager_id = $1::text
+      AND c.cancelled_at IS NULL
+      AND c.period @> $2::date
+      AND NOT EXISTS (
+          SELECT 1 FROM employee_assignments o
+          WHERE o.employee_id = c.employee_id
+            AND o.cancelled_at IS NULL
+            AND o.period @> $2::date
+            AND (o.priority, lower(o.period)) > (c.priority, lower(c.period))
+      )
     UNION ALL
-    SELECT f.employee_id, t.depth + 1, t.path || f.employee_id
+    SELECT c.employee_id, t.depth + 1, t.path || c.employee_id, c.employee_id = ANY(t.path)
     FROM tree t
-    JOIN effective f ON f.manager_id = t.employee_id
-    WHERE NOT f.employee_id = ANY(t.path)
+    JOIN employee_assignments c ON c.manager_id = t.employee_id
+    WHERE NOT t.is_cycle
+      AND c.cancelled_at IS NULL
+      AND c.period @> $2::date
+      AND NOT EXISTS (
+          SELECT 1 FROM employee_assignments o
+          WHERE o.employee_id = c.employee_id
+            AND o.cancelled_at IS NULL
+            AND o.period @> $2::date
+            AND (o.priority, lower(o.period)) > (c.priority, lower(c.period))
+      )
 )
-SELECT employee_id::text AS employee_id, depth::int AS depth
+SELECT employee_id::text AS employee_id, depth::int AS depth, is_cycle::bool AS is_cycle
 FROM tree
 ORDER BY depth, employee_id
 `
 
 type SubordinateTreeParams struct {
-	BusinessDate pgtype.Date
 	ManagerID    string
+	BusinessDate pgtype.Date
 }
 
 type SubordinateTreeRow struct {
 	EmployeeID string
 	Depth      int32
+	IsCycle    bool
 }
 
 // T18: every direct and indirect report of the manager on the date, to the leaf. The effective row of each employee
@@ -574,8 +586,13 @@ type SubordinateTreeRow struct {
 // Q12): the path check ends a cycle in old data, and each level adds an employee that is not on the path yet, so the
 // recursion ends. The root is on its own path, so it never appears in its own tree. A module copies this CTE
 // (sqlc has no shared fragment) and joins `tree` to its own tables.
+// O8: each level reads only the candidates of the manager being walked, through the partial index
+// (manager_id, employee_id) WHERE cancelled_at IS NULL. A candidate row counts only when no other live row of the same
+// employee outranks it on the date (the rule of GetManagerOfOnDate; the no-overlap constraint makes priority unique
+// on a date, so the order is total). A row whose employee is already on the path is the closing edge of a cycle: it
+// is returned with is_cycle = true and the walk stops there. The caller logs it and drops it from the tree.
 func (q *Queries) SubordinateTree(ctx context.Context, arg SubordinateTreeParams) ([]SubordinateTreeRow, error) {
-	rows, err := q.db.Query(ctx, subordinateTree, arg.BusinessDate, arg.ManagerID)
+	rows, err := q.db.Query(ctx, subordinateTree, arg.ManagerID, arg.BusinessDate)
 	if err != nil {
 		return nil, err
 	}
@@ -583,7 +600,7 @@ func (q *Queries) SubordinateTree(ctx context.Context, arg SubordinateTreeParams
 	items := []SubordinateTreeRow{}
 	for rows.Next() {
 		var i SubordinateTreeRow
-		if err := rows.Scan(&i.EmployeeID, &i.Depth); err != nil {
+		if err := rows.Scan(&i.EmployeeID, &i.Depth, &i.IsCycle); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

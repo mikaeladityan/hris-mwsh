@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -55,9 +56,19 @@ func SubordinateTree(ctx context.Context, d DBTX, managerID string, businessDate
 	if err != nil {
 		return nil, fmt.Errorf("placement: read subordinate tree: %w", err)
 	}
-	out := make([]Subordinate, len(rows))
-	for i, r := range rows {
-		out[i] = Subordinate{EmployeeID: r.EmployeeID, Depth: int(r.Depth)}
+	out := make([]Subordinate, 0, len(rows))
+	cycles := 0
+	for _, r := range rows {
+		if r.IsCycle {
+			cycles++
+			continue
+		}
+		out = append(out, Subordinate{EmployeeID: r.EmployeeID, Depth: int(r.Depth)})
+	}
+	if cycles > 0 {
+		// P-BR20: a cycle is bad data that ManagerChainCycle should have refused. One error per read.
+		slog.ErrorContext(ctx, "placement: manager cycle found in the subordinate tree",
+			"manager_id", managerID, "business_date", businessDate.Format("2006-01-02"), "closing_edges", cycles)
 	}
 	return out, nil
 }
