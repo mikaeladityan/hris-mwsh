@@ -1,0 +1,141 @@
+# Security review: time off contract phase, T10 transitional commit (be and fe)
+
+Branch: `feature/time-off`. Plan: `docs/plans/2026-12-24-time-off.md` (T92, reads T10). Reviewed commit: `c615a211` (`git show c615a211`). Check base: `fa0847e5`.
+Reviewer: claude:claude-sonnet-5-5 (the worker that built the change; self-review). The CODE gate is a separate review by another model family.
+T14 adds its own `Re-review:` entry for the lock diff before it commits. This file covers T10 only.
+
+Scope: apps/api (internal/app/catalog.go, internal/modules/settings, internal/platform/approval, internal/platform/db/store, regenerated store/ and internal/contract files), apps/web (src/features/attendance, src/features/settings/approval, src/features/settings/workflow, src/features/settings/parameter), packages/contract/openapi (components/settings, attendance, schedule), packages/shared/src/settings
+Skill: backend-security-review, frontend-security-review
+Findings: none (no must-fix and no should-fix finding); 2 observations (O1, O2), not defects. T10 point checks: (1) the null guards add no new read of data: pass. (2) A PERMISSION step keeps its permission check: pass. (3) No `modules/` path is in T14: not testable yet, T14 is not written; the rule is recorded as a check for the T14 re-review (see O2). Open note "an ATASAN step stores an empty string in `settings_change_steps` until T25": judged not a security or integrity risk before T25 (see below).
+Remediation: none needed. O1 and O2 are accepted residuals with an owner (T25, T14).
+Re-review: the evidence is committed with this file. Scan: see the last scan line recorded below.
+Status: PASS
+
+## Entry points reviewed: 5
+
+All five are existing routes. T10 adds no route, no route chain change, no permission key, no migration, no dependency.
+
+- `GET /api/app/settings/workflows/{key}/versions/{id}` → `workflowVersionDetail` (now `textPtr(st.ApproverPermission)`).
+- `GET /api/app/settings/changes` and `/changes/{id}` → `toStep`, `workflowStepValues` (now `&st.ApproverPermission`).
+- `POST /api/app/settings/.../changes` (submit) → `submit`, `startStep`, `notifyHolders` (now `.String`).
+- `POST /api/app/settings/changes/{id}/decide` → `advanceToStep`, `holdsStep` (unchanged; the `ApproverPermission` of `ListChangeStepsRow` stays a `string`).
+- Workflow apply → `applyWorkflow` (now `text(st.ApproverPermission)`), and the startup catalog sync `syncProcesses` (now `pgtype.Text{..., Valid: true}`).
+
+Web entry points: `approval-detail.tsx` (steps table), `workflow-version-columns.tsx` (steps table), `attendance.labels.ts`, `history.logic.ts`, `parameter.labels.ts`. No server function changed.
+
+## What changed (read from the diff)
+
+- sqlc output for migrations 00042 to 00048 (`store/models.go` of every module, `queries.sql.go` of settings and `platform/db`). `approver_permission` of `workflow_steps` became `pgtype.Text`. `store/` files are generated; they hold no hand-written logic.
+- Seven Go readers compile with a null guard or a wrap: `.String` for reads that feed a check or a copy, `pgtype.Text{Valid: true}` or `text(...)` for writes, `textPtr(...)` or `&st.ApproverPermission` for the wire.
+- OpenAPI: `approver_permission` is `[string, "null"]` on two response schemas; new optional `approver_kind`, `allows_atasan`, `leave_type` scope level, two attendance enum values, `ScheduleTimeOffClaim`, `time_off` on the board, `exception_id` and `source` on planned work.
+- Web: three display fallbacks `?? "Atasan Langsung"`, three label additions, two Zod scope lists (`leave_type`), one logic test.
+- Tests: `TestWorkflowResponsePermissionShapeUnchanged_H06` and `workflow-step-null-permission.test.ts`. They run in CI only (user decision 2026-12-23, temporary deviation).
+
+## Point 1: the null guards add no new read of data
+
+Every changed line maps a column that the same query already selected (`approver_permission` in `GetEffectiveWorkflowSteps`, `ListWorkflowSteps`, `ListApprovalWorkflowSteps`, `InsertWorkflowStep`, `InsertSeedWorkflowStep`). Only the Go type changed (`string` to `pgtype.Text`). No `queries.sql` file changed, so no new `SELECT`, no new join, no new column, and no new field reaches a response that did not reach it before. The response fields `approver_kind` and `allows_atasan` are in the spec but the Go handlers do not fill them yet (T25 owns that). The wire answer for a PERMISSION step is the old one, and the H06 test proves it.
+
+## Point 2: a PERMISSION step keeps its permission check
+
+- `holdsStep` (`service_change.go:319`) reads `step.ApproverPermission` from `ListChangeStepsRow`, which is the `settings_change_steps` column. That column is still `string` and `NOT NULL`. T10 did not touch this check. The maker rule (`row.MakerID != user.ID`), the `user.Act` refusal, the company scope, and `company:access:all` stay as before.
+- `submit` copies `p.row.ApproverPermission.String` into `settings_change_steps`. For a PERMISSION step the value is valid and equal to the old value, so the stored key is unchanged.
+- `workflow_steps_approver_kind_permission_check` (migration 00042) makes `approver_kind = 'PERMISSION'` equal to `approver_permission IS NOT NULL`. A PERMISSION row cannot lose its key in the database.
+- `checkWorkflowSteps` (`service_workflow.go:42`) still requires each submitted key to be in the process catalog `ApproverPermissions`.
+- `platform/approval.EffectiveWorkflow` returns `.String` and the readers in `calendar` and `privacynotice` use their own tables, so they are not affected.
+
+## Open note: an ATASAN step stores an empty string in `settings_change_steps` until T25
+
+Answer: **[Certain]** this is not a security or integrity risk before T25. Reasons:
+
+1. **No code path creates an ATASAN row before T25.** `InsertWorkflowStep` and `InsertSeedWorkflowStep` do not name `approver_kind`, so the database default `PERMISSION` applies. `applyWorkflow` and `checkWorkflowSteps` accept only keys from the catalog. The only way to get an ATASAN row now is a direct database write or a migration. The `leave` and `permohonan` seeds that would use it belong to later tasks.
+2. **An empty permission cannot pass a check.** `rbac.HasPerm(user, "")` is `u.IsSystem || slices.Contains(u.Perms, "")`. A role holds keys from the catalog only, so no normal account holds `""`. The `IsSystem` account passes every key, with an empty or a real one, so the empty string adds no new bypass. In `ListStepHolders`, `'' = ANY(r.permissions)` is false for every non-system role. A change with an empty step would notify only system accounts, and no ordinary holder could decide it. That fails closed (no approver), not open.
+3. **The escalation path is separate.** `holdsStep` also accepts `EscalationPermission` after the time limit, and that column is never empty (`catalog.go:247` and the NOT NULL column). A stuck step would escalate to `company:access:all` holders. It would not become decidable by anyone without a key.
+4. **The database still guards the shape.** The workflow row keeps the ATASAN and NULL pair by CHECK. The `settings_change_steps` copy is a snapshot with no CHECK on the empty string; it is a display value until T25 replaces it with a real kind. Rollback of 00042 refuses when an ATASAN step exists.
+
+Residual (O2): the snapshot row of such a step would show `approver_permission: ""` (not null) in `GET /changes`. T25 must copy the kind and write NULL, and must add a test that an ATASAN change step has no permission holder fallback. No action in T10.
+
+## Backend checklist (backend-security-review)
+
+### 0. Business rules
+No rule changes. The H06 test names the one contract promise of T10 (the old shape of a PERMISSION step). Rules of the new modules belong to later tasks.
+
+### 1. Authorization (S01, S05)
+No route added or changed. The chain of every settings route stays Authenticate, RequireActive, RequirePerm, Validate. `holdsStep`, `canDecide`, and the maker rule are unchanged. The actor comes from `auth.UserFrom(ctx)` as before (S10).
+
+### 2. SQL (D04, D05, D09)
+No `queries.sql` change. sqlc output only. No string-built SQL, no loop query added. Page size limits are not touched.
+
+### 3. Input (H02, H03, S06)
+No request schema changed except the Zod and spec scope list that gains `leave_type`. The value is a closed enum in the spec and in the form schema. The server still validates the scope against the catalog.
+
+### 4. Data exposure (H04, E04, S03)
+No new column read, no new response field filled. `approver_permission` is a permission key name, not a secret. No log change.
+
+### 5. Configuration (S04, S07, S08)
+No config, secret, or dependency change.
+
+### 6. Jobs and integrations (J04, J06, C04)
+n/a. `insertEscalationJob` and `notifyHolders` keep their arguments. The `permission` argument is now `.String`, same value for a PERMISSION step.
+
+### 7. Organization scope (S09)
+No organization boundary added.
+
+### 8. Fraud and integrity (S10 to S19, D12 to D14)
+No write path gains a field from the client. `applyWorkflow` writes the key that the catalog check accepted. No balance, money, or status change. The workflow version writes keep their transaction and their activity log.
+
+### 9. Identity, outbound calls, cost, surface (S20 to S26)
+No credential, route group, or outbound call changes. `ScheduleTimeOffClaim` and `time_off` are response schema additions with no route yet (the board fills them in a later task). The board list is bounded by the visible employees and the period when T25 or later wires it; record this for that task (S22).
+
+## Abuse-case walk
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
+|---|---|---|---|---|---|---|---|
+| Settings workflow version create (apply) | ok: key checked against the catalog (S10) | ok: unchanged (S11) | ok: `RequirePerm` unchanged | ok: unchanged | n/a | n/a | n/a |
+| Settings change submit and decide | ok: the step key comes from the stored version, not the body | ok: unchanged | ok: `holdsStep` unchanged; an empty key matches no role | ok: company scope unchanged | n/a | ok: decided step is refused as before | n/a |
+| GET workflow detail, GET changes | n/a (read) | n/a | ok: read key unchanged | ok: unchanged | n/a | n/a | n/a |
+
+## Coverage (owasp.md)
+
+- Idempotency: not found. No write path changed; no new request carries money or a document.
+- Race conditions: not found. No check-then-act added or changed.
+- N+1: not found. No query added; the callers keep their loops over steps without a query inside.
+- API1 object level authorization: not found. No lookup changed.
+- API2 authentication: n/a. No credential change.
+- API3 object property level authorization: not found. Property `approver_permission` is already in the response; it can now be null.
+- API4 resource consumption: not found. No new query or list. The new `time_off` list has no producer yet (see section 9).
+- API5 function level authorization: not found. No route added; `holdsStep` unchanged.
+- API6 sensitive business flows: found, accepted (O2 for the empty snapshot value until T25).
+- API7 SSRF, API8 misconfiguration, API9 inventory, API10 unsafe consumption: n/a. No outbound call, no config, no route.
+- A01 access control, A03 injection, A04 insecure design, A09 logging: not found.
+- A02 crypto, A05 misconfiguration, A06 components, A07 authentication, A08 integrity, A10 exceptional conditions: n/a. No change.
+
+## Frontend checklist (frontend-security-review)
+
+### 1. Authorization (FS01)
+No new screen, route, or sidebar entry. Route guards, `<Can>`, and `perm:` stay as before. The Go API stays the authority.
+
+### 2. Session, cookie, and tokens (FS02, FA07)
+No token, cookie, or storage code changed.
+
+### 3. BFF boundary and request middleware (FS07, FS08, FD03)
+No server function, server route, or middleware changed. The workflow service reads the contract type through the existing server function.
+
+### 4. Env and bundle (FS05)
+No `VITE_*` value or env read.
+
+### 5. Rendering untrusted content (FS03)
+`approver_permission ?? "Atasan Langsung"` renders a string in a React text node (escaped). The fallback is a fixed Indonesian string. No `dangerouslySetInnerHTML`. The labels are fixed strings.
+
+### 6. Redirects (FS04) and 7. Errors (FS06)
+No redirect, no `console.*`, no error rendering change.
+
+### 8. Client trust and integrity (FF05, FS09 to FS12)
+The new Zod scope value `leave_type` is a filter and form value only. The server still checks it. No authority field, no idempotency key change, no personal data in a URL.
+
+### 9. Uploads and downloads and 10. Dependencies
+No change.
+
+## Observations
+
+- O1: the generated `store/models.go` files grow in every module (about 600 lines each). They carry types of the new tables and no logic. A reader of the diff cannot review them by hand. Disposition: accepted. `sqlc diff` in CI (sop-gate) proves they match the migrations.
+- O2: until T25, an ATASAN step would copy an empty string into `settings_change_steps.approver_permission`, and the response would show `""` and no `approver_kind`. No code path creates such a step now. Disposition: accepted, owner T25 (write NULL or the kind, add the test). T14 re-review also checks that its diff holds no `apps/api/internal/modules/` path (plan track table, T14 rule); T10 itself is the named exception for the null-guard fixes.
