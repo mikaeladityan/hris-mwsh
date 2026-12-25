@@ -78,8 +78,9 @@ func carryLimitLeft(limitUnits, stored int32) int32 { return max(0, limitUnits-s
 // carryTargetStart is the start date of the period that a carry from the lot moves into. A GRANT lot knows the end of its
 // period, so the target starts the day after. An ADJUST lot stores the period start that it was dated for, so a later change
 // of the expiry months moves nothing (s06-F1). Only a lot with neither date (an adjustment lot made before the fix) was
-// dated from the next anniversary plus the expiry months of its creation day, so the target is expires_on minus those
-// months. The caller reads them on the creation day (s2-F1).
+// dated from the next anniversary plus the expiry months of its creation day, so the target is one of the candidates of
+// legacyStartCandidates. The caller reads the months on the creation day (s2-F1) and picks among several candidates
+// with the grant marks (s0-F2).
 func carryTargetStart(s lotExpiryState, expiryMonths int) time.Time {
 	if s.PeriodEnd != nil {
 		return s.PeriodEnd.AddDate(0, 0, 1)
@@ -87,7 +88,43 @@ func carryTargetStart(s lotExpiryState, expiryMonths int) time.Time {
 	if s.PeriodStart != nil {
 		return *s.PeriodStart
 	}
-	return addMonths(s.ExpiresOn, -expiryMonths)
+	return legacyStartCandidates(s.ExpiresOn, expiryMonths)[0]
+}
+
+// legacyStartCandidates holds every start date that gives expiresOn when it gets the expiry months. Month addition does
+// not invert at a month end: 31 August plus six months is 28 February, and 28 February minus six months is 28 August
+// (s0-F2). Every day from the day of expiresOn to the end of the start month is tested with addMonths. When no date
+// fits, the clamped subtraction is the only candidate. The result is never empty and is in date order.
+func legacyStartCandidates(expiresOn time.Time, expiryMonths int) []time.Time {
+	base := addMonths(expiresOn, -expiryMonths)
+	var out []time.Time
+	for d := expiresOn.Day(); d <= daysInMonth(base); d++ {
+		c := time.Date(base.Year(), base.Month(), d, 0, 0, 0, 0, base.Location())
+		if addMonths(c, expiryMonths).Equal(expiresOn) {
+			out = append(out, c)
+		}
+	}
+	if len(out) == 0 {
+		return []time.Time{base}
+	}
+	return out
+}
+
+// daysInMonth is the number of days in the month of t.
+func daysInMonth(t time.Time) int {
+	return time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, t.Location()).Day()
+}
+
+// pickLegacyStart takes the candidate that is a period start of the employee. With no match, it takes the first candidate.
+func pickLegacyStart(candidates, known []time.Time) time.Time {
+	for _, c := range candidates {
+		for _, k := range known {
+			if c.Equal(k) {
+				return c
+			}
+		}
+	}
+	return candidates[0]
 }
 
 // carryLotExpiresOn is the expires_on that the grant lot of the target period has or would have: the next anniversary plus

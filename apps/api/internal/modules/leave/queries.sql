@@ -637,3 +637,16 @@ SELECT count(*)::bigint
 FROM leave_adjustment_runs r
 JOIN accounts ac ON ac.id = r.actor_account_id
 WHERE r.actor_account_id = @actor_account_id;
+
+-- The period starts of one employee that match a list of dates. The grant marks hold every real period start and next
+-- start of the employee. The expiry job uses it to find the start of a legacy adjustment lot that has no period dates,
+-- where month subtraction from expires_on gives more than one date (s0-F2).
+-- name: ListKnownPeriodStarts :many
+SELECT m.period_start AS known_start
+FROM leave_grant_marks m
+WHERE m.employee_id = @employee_id AND m.period_start = ANY(@candidates::date[])
+UNION
+SELECT m.next_due_on AS known_start
+FROM leave_grant_marks m
+WHERE m.employee_id = @employee_id AND m.next_due_on = ANY(@candidates::date[])
+ORDER BY known_start;

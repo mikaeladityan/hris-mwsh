@@ -101,6 +101,13 @@ func (e *expiryEnv) adjustLot(employee string, units int32, expires string) stri
 // an old adjustment, with no period.
 func (e *expiryEnv) adjustLotFor(employee string, units int32, periodStart, expires string) string {
 	e.t.Helper()
+	return e.adjustLotAt(employee, units, periodStart, expires, "")
+}
+
+// adjustLotAt is adjustLotFor with a fixed creation day. The creation day is the fixture clock of the test (s1-F1): the
+// lots table is append-only, so only the insert can set created_at. An empty day keeps the database default.
+func (e *expiryEnv) adjustLotAt(employee string, units int32, periodStart, expires, created string) string {
+	e.t.Helper()
 	ctx := context.Background()
 	var lotID string
 	err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
@@ -122,7 +129,14 @@ func (e *expiryEnv) adjustLotFor(employee string, units int32, periodStart, expi
 		if periodStart != "" {
 			params.PeriodStart = dateValue(day(periodStart))
 		}
-		lot, err := store.New(tx).InsertLot(ctx, params)
+		var lot store.LeaveLot
+		if created == "" {
+			lot, err = store.New(tx).InsertLot(ctx, params)
+		} else {
+			err = tx.QueryRow(ctx, `INSERT INTO leave_lots (employee_id, bucket, source, granted_units, period_start, expires_on, created_at)
+				VALUES ($1, $2, 'ADJUST', $3, $4, $5, ($6::date + time '12:00')::timestamptz) RETURNING id`,
+				employee, bucketAnnual, units, params.PeriodStart, params.ExpiresOn, created).Scan(&lot.ID)
+		}
 		if err != nil {
 			return err
 		}
@@ -140,9 +154,9 @@ func (e *expiryEnv) adjustLotFor(employee string, units int32, periodStart, expi
 	return lotID
 }
 
-// madeToday is true for the creation day of a lot that a test makes now. The lots table is append-only, so a test cannot
-// move created_at; an old ADJUST lot with no period dates its carry target from that day (s2-F1).
-func madeToday(on time.Time) bool { return !on.After(time.Now()) }
+// legacyLotDay is the fixed creation day of the old ADJUST lots of the tests. It is before every date of the tests, so the
+// expiry months of the creation day and the expiry months of the lapse day are two different reads (s1-F1).
+const legacyLotDay = "2026-06-01"
 
 // grantPeriod makes a GRANT lot for a period of 12 months that starts on periodStart.
 func (e *expiryEnv) grantPeriod(employee string, units int32, periodStart, expires string) string {
@@ -403,7 +417,7 @@ func TestCarryLimitTwoLots_AC32(t *testing.T) {
 			terms.CarryOverUnits = 2
 		}
 		// The old lot L2 was made with 7 expiry months (s2-F1: the target follows the months of the day it was made).
-		if madeToday(on) {
+		if on.Equal(day(legacyLotDay)) {
 			terms.ExpiryMonths = 7
 		}
 		return terms
@@ -411,7 +425,7 @@ func TestCarryLimitTwoLots_AC32(t *testing.T) {
 	emp := e.employee()
 	// L1 is the grant lot of the period 2026-03-10 to 2027-03-09, so its carry target starts on 2027-03-10 as in the AC.
 	l1 := e.grantPeriod(emp, 6, "2026-03-10", "2027-09-10")
-	l2 := e.adjustLot(emp, 4, "2027-10-10")
+	l2 := e.adjustLotAt(emp, 4, "", "2027-10-10", legacyLotDay)
 	e.post(emp, l1, kindHold, 0, 2, "2027-09-01")
 
 	e.run("2027-09-10")
@@ -543,6 +557,32 @@ func TestCarryAdjustLotKeepsItsTarget(t *testing.T) {
 	e.replayMatchesHead(emp)
 }
 
+// s0-F2 (BR5, AC32): an old ADJUST lot has no period start. The anniversary is 31 August 2027, so the lot lapses on
+// 29 February 2028 (31 August plus 6 months). Subtracting 6 months from the lapse date gives 29 August, a date that is no
+// period start. The lot finds 31 August in the grant marks of the employee, so the 4 units that the 31 August target
+// already holds reach the limit, and the old lot carries nothing.
+func TestCarryOldAdjustLotAtAMonthEndFindsItsAnniversary(t *testing.T) {
+	e := newExpiryEnv(t, 4)
+	emp := e.employee()
+	mustExec(t, e.pool, `INSERT INTO leave_grant_marks (employee_id, period_start, period_no, period_months, next_due_on, granted_units)
+		VALUES ($1, '2027-08-31', 0, 12, '2028-08-31', 0)`, emp)
+	first := e.adjustLotFor(emp, 4, "2027-08-31", "2027-09-01")
+	old := e.adjustLotAt(emp, 4, "", "2028-02-29", legacyLotDay)
+	e.run("2027-09-01")
+	if e.sum(first, kindCarry) != -4 {
+		t.Fatalf("the first lot carried %d, want -4", e.sum(first, kindCarry))
+	}
+
+	e.run("2028-02-29")
+	if e.sum(old, kindCarry) != 0 || e.sum(old, kindExpire) != -4 {
+		t.Fatalf("old lot carry %d, expire %d; want 0 and -4", e.sum(old, kindCarry), e.sum(old, kindExpire))
+	}
+	if carry := e.carryLots(emp); len(carry) != 1 || carry[0].PeriodStart != "2027-08-31" || carry[0].Units != 4 {
+		t.Fatalf("carry lots = %+v, want one lot of 4 units for the period 2027-08-31", carry)
+	}
+	e.replayMatchesHead(emp)
+}
+
 // s2-F1 (BR5, AC32): an old ADJUST lot has no period start. Its target follows the expiry months of the day the lot was
 // made (6), not the months in force on its lapse date (3). The January transfer already reached the limit of 4 units, so
 // the old lot carries nothing.
@@ -550,14 +590,14 @@ func TestCarryOldAdjustLotUsesTheExpiryMonthsOfItsDay(t *testing.T) {
 	e := newExpiryEnv(t, 4)
 	e.terms = func(_ string, on time.Time) ExpiryTerms {
 		terms := ExpiryTerms{CarryOverUnits: 4, PeriodMonths: 12, ExpiryMonths: 6}
-		if !madeToday(on) && !on.Before(day("2027-07-01")) {
+		if !on.Equal(day(legacyLotDay)) && !on.Before(day("2027-07-01")) {
 			terms.ExpiryMonths = 3
 		}
 		return terms
 	}
 	emp := e.employee()
 	january := e.adjustLotFor(emp, 4, "2027-01-01", "2027-01-15")
-	old := e.adjustLot(emp, 4, "2027-07-01")
+	old := e.adjustLotAt(emp, 4, "", "2027-07-01", legacyLotDay)
 	e.run("2027-01-15")
 	if e.sum(january, kindCarry) != -4 {
 		t.Fatalf("the January lot carried %d, want -4", e.sum(january, kindCarry))

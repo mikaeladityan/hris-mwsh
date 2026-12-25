@@ -85,6 +85,44 @@ func TestCarryTargetStart(t *testing.T) {
 	}
 }
 
+// s0-F2 (BR5): month addition does not invert at a month end. An anniversary on 31 August plus six months is 28 February,
+// and 28 February minus six months is 28 August. The candidates hold every start date that gives the lapse date.
+func TestLegacyStartCandidates_MonthEnd(t *testing.T) {
+	got := legacyStartCandidates(day("2028-02-29"), 6)
+	want := []time.Time{day("2027-08-29"), day("2027-08-30"), day("2027-08-31")}
+	if len(got) != len(want) {
+		t.Fatalf("candidates = %v, want %v", got, want)
+	}
+	for i := range want {
+		if !got[i].Equal(want[i]) {
+			t.Fatalf("candidate %d = %s, want %s", i, got[i].Format(time.DateOnly), want[i].Format(time.DateOnly))
+		}
+		if back := addMonths(got[i], 6); !back.Equal(day("2028-02-29")) {
+			t.Fatalf("candidate %s plus 6 months = %s, want 2028-02-29", got[i].Format(time.DateOnly), back.Format(time.DateOnly))
+		}
+	}
+	// A lapse date that is not a month end has one start date.
+	if one := legacyStartCandidates(day("2027-09-10"), 6); len(one) != 1 || !one[0].Equal(day("2027-03-10")) {
+		t.Fatalf("mid-month candidates = %v, want 2027-03-10 only", one)
+	}
+	// A lapse date with no exact inverse gives the clamped date of the subtraction as the only candidate.
+	if none := legacyStartCandidates(day("2027-03-31"), 1); len(none) != 1 || !none[0].Equal(day("2027-02-28")) {
+		t.Fatalf("candidates = %v, want 2027-02-28", none)
+	}
+}
+
+// s0-F2: a legacy lot takes the candidate that is a real period start of the employee, so a 31 August anniversary does
+// not become 28 August.
+func TestPickLegacyStart(t *testing.T) {
+	c := []time.Time{day("2027-08-28"), day("2027-08-29"), day("2027-08-30"), day("2027-08-31")}
+	if got := pickLegacyStart(c, []time.Time{day("2027-08-31")}); !got.Equal(day("2027-08-31")) {
+		t.Fatalf("known start = %s, want 2027-08-31", got.Format(time.DateOnly))
+	}
+	if got := pickLegacyStart(c, nil); !got.Equal(day("2027-08-28")) {
+		t.Fatalf("no known start = %s, want the first candidate 2027-08-28", got.Format(time.DateOnly))
+	}
+}
+
 // s06-F2 (J02): one notification per employee and run date, written when the expired total reaches one day (two units).
 func TestLapseNotificationDue(t *testing.T) {
 	cases := []struct {

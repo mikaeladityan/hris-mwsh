@@ -1882,6 +1882,45 @@ func (q *Queries) ListHeldLots(ctx context.Context, arg ListHeldLotsParams) ([]L
 	return items, nil
 }
 
+const listKnownPeriodStarts = `-- name: ListKnownPeriodStarts :many
+SELECT m.period_start AS known_start
+FROM leave_grant_marks m
+WHERE m.employee_id = $1 AND m.period_start = ANY($2::date[])
+UNION
+SELECT m.next_due_on AS known_start
+FROM leave_grant_marks m
+WHERE m.employee_id = $1 AND m.next_due_on = ANY($2::date[])
+ORDER BY known_start
+`
+
+type ListKnownPeriodStartsParams struct {
+	EmployeeID string
+	Candidates []pgtype.Date
+}
+
+// The period starts of one employee that match a list of dates. The grant marks hold every real period start and next
+// start of the employee. The expiry job uses it to find the start of a legacy adjustment lot that has no period dates,
+// where month subtraction from expires_on gives more than one date (s0-F2).
+func (q *Queries) ListKnownPeriodStarts(ctx context.Context, arg ListKnownPeriodStartsParams) ([]pgtype.Date, error) {
+	rows, err := q.db.Query(ctx, listKnownPeriodStarts, arg.EmployeeID, arg.Candidates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.Date{}
+	for rows.Next() {
+		var known_start pgtype.Date
+		if err := rows.Scan(&known_start); err != nil {
+			return nil, err
+		}
+		items = append(items, known_start)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLeaveTypes = `-- name: ListLeaveTypes :many
 SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.paid, t.document_rule, t.count_basis, t.allows_half_day,
        t.excuses_attendance, t.eligible_gender, count(*) OVER ()::bigint AS total

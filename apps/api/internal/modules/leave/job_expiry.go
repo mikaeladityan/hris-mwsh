@@ -328,6 +328,25 @@ func (j *ExpiryJob) planLot(ctx context.Context, tx pgx.Tx, s lotExpiryState) (e
 		expiryMonths = created.ExpiryMonths
 	}
 	start := carryTargetStart(s, expiryMonths)
+	if s.PeriodEnd == nil && s.PeriodStart == nil {
+		// Month subtraction can give several dates at a month end. The grant marks of the employee name the real start (s0-F2).
+		candidates := legacyStartCandidates(s.ExpiresOn, expiryMonths)
+		if len(candidates) > 1 {
+			values := make([]pgtype.Date, len(candidates))
+			for i, c := range candidates {
+				values[i] = dateValue(c)
+			}
+			known, err := store.New(tx).ListKnownPeriodStarts(ctx, store.ListKnownPeriodStartsParams{EmployeeID: s.EmployeeID, Candidates: values})
+			if err != nil {
+				return expiryPlan{}, carryTarget{}, fmt.Errorf("leave: list the known period starts: %w", err)
+			}
+			dates := make([]time.Time, len(known))
+			for i, k := range known {
+				dates[i] = k.Time
+			}
+			start = pickLegacyStart(candidates, dates)
+		}
+	}
 	stored, err := store.New(tx).SumCarryStored(ctx, store.SumCarryStoredParams{EmployeeID: s.EmployeeID, TargetStart: dateValue(start)})
 	if err != nil {
 		return expiryPlan{}, carryTarget{}, fmt.Errorf("leave: sum the stored carry: %w", err)
