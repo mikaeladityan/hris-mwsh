@@ -9,6 +9,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
@@ -70,7 +71,8 @@ func UploadPaths() []string {
 //
 // Each route chains Authenticate, RequireActive, RequirePerm, the body limit where the route has one, and Validate, in
 // this order, so 401 comes before 403, and 403 before 413 and 422 (S01). The eight /me/ routes drop RequirePerm only:
-// the handler reads the employee from the token (api.md). The routes of the HR and approver readers arrive with T51.
+// the handler reads the employee from the token (api.md). The nine HR and approver routes (T51) keep RequirePerm or
+// RequireAnyPerm with their own key list. The two overtime inbox routes wait for the port extension (see mount).
 func Register(mux *http.ServeMux, d deps.Deps, services Services) {
 	if err := services.validate(); err != nil {
 		panic(err)
@@ -113,4 +115,29 @@ func mount(mux *http.ServeMux, d deps.Deps, svc *service) {
 	route("POST "+basePath+"/me/requests/{id}/cancel", h.meCancel, self, rate, limit)
 	route("POST "+basePath+"/me/requests/{id}/cancellations", h.meCancellation, self, rate, limit)
 	route("GET "+basePath+"/me/requests/{id}/attachments/{aid}", h.meAttachmentURL, noPerm)
+
+	// The HR and approver routes. Each one has its own key list (S01, api.md). A route with several keys uses
+	// RequireAnyPerm: the service then cuts the rows or checks the step by the key that the data needs (BR20, AC37).
+	// A write route also refuses an act-as token, after the key check. The routes of the overtime order items arrive
+	// when the port approvalinbox carries the order fields (the report of T51).
+	read := middleware.RequirePerm(rbac.PermohonanRead)
+	onBehalf := middleware.RequirePerm(rbac.PermohonanCreateOnbehalf)
+	inboxKeys := middleware.RequireAnyPerm(rbac.PermohonanApprove, rbac.PermohonanHrStepApprove, rbac.OvertimeOrderApprove, rbac.OvertimeHrStepApprove)
+	readKeys := middleware.RequireAnyPerm(rbac.PermohonanRead, rbac.PermohonanApprove, rbac.PermohonanHrStepApprove)
+	decideKeys := middleware.RequireAnyPerm(rbac.PermohonanApprove, rbac.PermohonanHrStepApprove)
+	chain := func(keys httpx.Middleware, more ...httpx.Middleware) httpx.Middleware {
+		return func(next http.Handler) http.Handler {
+			return httpx.Chain(next, append([]httpx.Middleware{keys}, more...)...)
+		}
+	}
+
+	route("GET "+basePath+"/inbox", h.inboxList, inboxKeys)
+	route("GET "+basePath+"/requests", h.hrList, read)
+	route("POST "+basePath+"/requests", h.hrCreate, chain(onBehalf, self), rate, createLimit)
+	route("POST "+basePath+"/requests/preview", h.hrPreview, onBehalf, rate, limit)
+	route("GET "+basePath+"/requests/{id}", h.hrGet, readKeys)
+	route("GET "+basePath+"/requests/{id}/attachments/{aid}", h.hrAttachmentURL, readKeys)
+	route("POST "+basePath+"/requests/{id}/decisions", h.decide, chain(decideKeys, self), rate, limit)
+	route("GET "+basePath+"/form-options", h.hrFormOptions, onBehalf)
+	route("GET "+basePath+"/lookups/employees", h.hrLookupEmployees, onBehalf)
 }

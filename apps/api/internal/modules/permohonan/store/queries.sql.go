@@ -213,6 +213,46 @@ func (q *Queries) CountOwnRequests(ctx context.Context, arg CountOwnRequestsPara
 	return total, err
 }
 
+const countRequestsHR = `-- name: CountRequestsHR :one
+SELECT count(*)::int AS total
+FROM permohonan_requests r
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+WHERE ($1::boolean OR r.company_id = ANY ($2::text[]))
+  AND ($3::permohonan_status IS NULL OR r.status = $3::permohonan_status)
+  AND ($4::permohonan_kind IS NULL OR r.kind = $4::permohonan_kind)
+  AND ($5::text IS NULL OR r.employee_id = $5::text)
+  AND ($6::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= $6::date)
+  AND ($7::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= $7::date)
+`
+
+type CountRequestsHRParams struct {
+	AllCompanies     bool
+	CompanyIds       []string
+	Status           NullPermohonanStatus
+	Kind             NullPermohonanKind
+	FilterEmployeeID pgtype.Text
+	FromDate         pgtype.Date
+	ToDate           pgtype.Date
+}
+
+// The same rows as ListRequestsHR without the page.
+func (q *Queries) CountRequestsHR(ctx context.Context, arg CountRequestsHRParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countRequestsHR,
+		arg.AllCompanies,
+		arg.CompanyIds,
+		arg.Status,
+		arg.Kind,
+		arg.FilterEmployeeID,
+		arg.FromDate,
+		arg.ToDate,
+	)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
 const decideCurrentStep = `-- name: DecideCurrentStep :one
 UPDATE permohonan_steps s
 SET status = $1::permohonan_step_status,
@@ -1647,6 +1687,58 @@ func (q *Queries) ListLiveClaimSlots(ctx context.Context, arg ListLiveClaimSlots
 	return items, nil
 }
 
+const listLookupEmployees = `-- name: ListLookupEmployees :many
+SELECT e.id, e.employee_number, e.full_name
+FROM employees e
+WHERE e.status = 'ACTIVE'
+  AND ($1::boolean OR e.company_id = ANY ($2::text[]))
+  AND ($3::text IS NULL
+       OR e.full_name ILIKE '%' || $3::text || '%'
+       OR e.employee_number ILIKE '%' || $3::text || '%')
+ORDER BY e.full_name, e.id
+LIMIT $4
+`
+
+type ListLookupEmployeesParams struct {
+	AllCompanies bool
+	CompanyIds   []string
+	Search       pgtype.Text
+	RowLimit     int32
+}
+
+type ListLookupEmployeesRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+}
+
+// The employee picker of the HR create form: the id, the number, and the name of ACTIVE employees inside the company
+// access list. The search matches the name or the number. It is not a global lookup.
+func (q *Queries) ListLookupEmployees(ctx context.Context, arg ListLookupEmployeesParams) ([]ListLookupEmployeesRow, error) {
+	rows, err := q.db.Query(ctx, listLookupEmployees,
+		arg.AllCompanies,
+		arg.CompanyIds,
+		arg.Search,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLookupEmployeesRow{}
+	for rows.Next() {
+		var i ListLookupEmployeesRow
+		if err := rows.Scan(&i.ID, &i.EmployeeNumber, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOwnRequests = `-- name: ListOwnRequests :many
 SELECT r.id, r.reference, r.employee_id, e.full_name AS employee_name, r.kind, r.status, r.submitted_at,
        COALESCE(t.type_snapshot ->> 'name', '')::text AS type_name,
@@ -1716,6 +1808,132 @@ func (q *Queries) ListOwnRequests(ctx context.Context, arg ListOwnRequestsParams
 	items := []ListOwnRequestsRow{}
 	for rows.Next() {
 		var i ListOwnRequestsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.EmployeeID,
+			&i.EmployeeName,
+			&i.Kind,
+			&i.Status,
+			&i.SubmittedAt,
+			&i.TypeName,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Units,
+			&i.StepOrder,
+			&i.StepKind,
+			&i.StepApproverName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRequestsHR = `-- name: ListRequestsHR :many
+
+SELECT q.id, q.reference, q.employee_id, q.employee_name, q.kind, q.status, q.submitted_at, q.type_name,
+       q.start_date, q.end_date, q.units, q.step_order, q.step_kind, q.step_approver_name
+FROM (
+    SELECT r.id, r.reference, r.employee_id, e.full_name AS employee_name, r.kind, r.status, r.submitted_at,
+           COALESCE(t.type_snapshot ->> 'name', '')::text AS type_name,
+           COALESCE(t.start_date, dc.work_date, a.work_date,
+                    (SELECT c.work_date
+                     FROM permohonan_cancellation_days cd
+                     JOIN permohonan_day_claims c ON c.id = cd.claim_id
+                     WHERE cd.request_id = r.id
+                     ORDER BY c.work_date
+                     LIMIT 1)) AS start_date,
+           COALESCE(t.end_date, dc.work_date, a.work_date) AS end_date,
+           t.units AS units,
+           s.step_order AS step_order,
+           s.approver_kind AS step_kind,
+           ae.full_name AS step_approver_name,
+           r.submit_date AS submit_date
+    FROM permohonan_requests r
+    JOIN employees e ON e.id = r.employee_id
+    LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+    LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+    LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+    LEFT JOIN permohonan_steps s
+      ON s.request_id = r.id AND s.step_order = r.current_step_order AND s.status = 'WAITING'
+    LEFT JOIN employees ae ON ae.id = s.resolved_approver_employee_id
+    WHERE ($1::boolean OR r.company_id = ANY ($2::text[]))
+      AND ($3::permohonan_status IS NULL OR r.status = $3::permohonan_status)
+      AND ($4::permohonan_kind IS NULL OR r.kind = $4::permohonan_kind)
+      AND ($5::text IS NULL OR r.employee_id = $5::text)
+      AND ($6::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= $6::date)
+      AND ($7::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= $7::date)
+) q
+ORDER BY
+    CASE WHEN $8::text = 'submitted_at' AND $9::text = 'asc' THEN q.submitted_at END ASC,
+    CASE WHEN $8::text = 'submitted_at' AND $9::text = 'desc' THEN q.submitted_at END DESC,
+    CASE WHEN $8::text = 'start_date' AND $9::text = 'asc' THEN COALESCE(q.start_date, q.submit_date) END ASC,
+    CASE WHEN $8::text = 'start_date' AND $9::text = 'desc' THEN COALESCE(q.start_date, q.submit_date) END DESC,
+    q.id ASC
+LIMIT $11 OFFSET $10
+`
+
+type ListRequestsHRParams struct {
+	AllCompanies     bool
+	CompanyIds       []string
+	Status           NullPermohonanStatus
+	Kind             NullPermohonanKind
+	FilterEmployeeID pgtype.Text
+	FromDate         pgtype.Date
+	ToDate           pgtype.Date
+	SortBy           string
+	SortOrder        string
+	RowOffset        int32
+	RowLimit         int32
+}
+
+type ListRequestsHRRow struct {
+	ID               string
+	Reference        string
+	EmployeeID       string
+	EmployeeName     string
+	Kind             PermohonanKind
+	Status           PermohonanStatus
+	SubmittedAt      pgtype.Timestamptz
+	TypeName         string
+	StartDate        pgtype.Date
+	EndDate          pgtype.Date
+	Units            pgtype.Int4
+	StepOrder        pgtype.Int4
+	StepKind         NullPermohonanApproverKind
+	StepApproverName pgtype.Text
+}
+
+// The reads of the HR routes (plan T51). None of them writes. Every statement cuts by the company access list now.
+// The HR list inside the company access list. The sort key and the order come from two closed lists of the contract and
+// pick a fixed ORDER BY branch (D05); the tie-break is the id. The dates filter as the queue does: a request overlaps
+// the range when it ends on or after "from" and starts on or before "to".
+func (q *Queries) ListRequestsHR(ctx context.Context, arg ListRequestsHRParams) ([]ListRequestsHRRow, error) {
+	rows, err := q.db.Query(ctx, listRequestsHR,
+		arg.AllCompanies,
+		arg.CompanyIds,
+		arg.Status,
+		arg.Kind,
+		arg.FilterEmployeeID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.SortBy,
+		arg.SortOrder,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRequestsHRRow{}
+	for rows.Next() {
+		var i ListRequestsHRRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Reference,

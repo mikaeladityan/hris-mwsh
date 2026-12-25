@@ -84,20 +84,9 @@ func (h handler) meCreate(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var (
-		body  createBody
-		files []attachmentInput
-	)
-	if isMultipart(r) {
-		payload, uploaded, err := readCreateMultipart(r)
-		if err != nil {
-			return err
-		}
-		if err := decodeStrict(strings.NewReader(string(payload)), &body); err != nil {
-			return err
-		}
-		files = uploaded
-	} else if err := decodeStrict(r.Body, &body); err != nil {
+	var body createBody
+	files, err := readCreateRequest(r, &body)
+	if err != nil {
 		return err
 	}
 	if err := checkKey(body.IdempotencyKey); err != nil {

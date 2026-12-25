@@ -140,13 +140,7 @@ var timeOffPendingOperations = []string{
 	"GET /api/app/overtime/orders/{id}",
 	"GET /api/app/overtime/realizations",
 	"GET /api/app/overtime/realizations/{id}",
-	"GET /api/app/permohonan/form-options",
-	"GET /api/app/permohonan/inbox",
 	"GET /api/app/permohonan/inbox/overtime-orders/{id}",
-	"GET /api/app/permohonan/lookups/employees",
-	"GET /api/app/permohonan/requests",
-	"GET /api/app/permohonan/requests/{id}",
-	"GET /api/app/permohonan/requests/{id}/attachments/{aid}",
 	"PATCH /api/app/leave/types/{id}",
 	"POST /api/app/leave/adjustment-imports/execute",
 	"POST /api/app/leave/adjustment-imports/preview",
@@ -162,9 +156,6 @@ var timeOffPendingOperations = []string{
 	"POST /api/app/overtime/orders/{id}/cancel",
 	"POST /api/app/overtime/realizations/{id}/verifications",
 	"POST /api/app/permohonan/inbox/overtime-orders/{id}/decisions",
-	"POST /api/app/permohonan/requests",
-	"POST /api/app/permohonan/requests/preview",
-	"POST /api/app/permohonan/requests/{id}/decisions",
 }
 
 // isTimeOffPending reports whether the operation is in timeOffPendingOperations. The tests that send a request to

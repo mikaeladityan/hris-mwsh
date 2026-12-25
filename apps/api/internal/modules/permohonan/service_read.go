@@ -208,28 +208,47 @@ func (s *service) ListOwn(ctx context.Context, d dbtx, accountID string, status 
 		Items: make([]contract.PermohonanRequestRow, len(rows)), Page: pageNo, Take: pageTake, Total: int(total),
 	}
 	for i, r := range rows {
-		row := contract.PermohonanRequestRow{
-			Id: r.ID, Reference: r.Reference, EmployeeId: r.EmployeeID, EmployeeName: r.EmployeeName,
-			Kind: contract.PermohonanKind(r.Kind), Status: contract.PermohonanStatus(r.Status),
-			SubmittedAt: requiredInstant(r.SubmittedAt), StartDate: optionalDate(r.StartDate), EndDate: optionalDate(r.EndDate),
-		}
-		if r.TypeName != "" {
-			name := r.TypeName
-			row.TypeName = &name
-		}
-		if r.Units.Valid {
-			units := int(r.Units.Int32)
-			row.Units = &units
-		}
-		if r.StepOrder.Valid && r.StepKind.Valid {
-			row.CurrentStep = &contract.PermohonanCurrentStep{
-				ApproverKind: contract.PermohonanApproverKind(r.StepKind.PermohonanApproverKind),
-				ApproverName: textPtr(r.StepApproverName), StepOrder: int(r.StepOrder.Int32),
-			}
-		}
-		out.Items[i] = row
+		out.Items[i] = requestRowFields(r).view()
 	}
 	return out, nil
+}
+
+// requestRowFields is the row of a request list, shared by the own list and the HR list: both statements select the
+// same columns, so a row converts into it directly.
+type requestRowFields struct {
+	ID, Reference, EmployeeID, EmployeeName string
+	Kind                                    store.PermohonanKind
+	Status                                  store.PermohonanStatus
+	SubmittedAt                             pgtype.Timestamptz
+	TypeName                                string
+	StartDate, EndDate                      pgtype.Date
+	Units, StepOrder                        pgtype.Int4
+	StepKind                                store.NullPermohonanApproverKind
+	StepApproverName                        pgtype.Text
+}
+
+// view maps a list row to the wire row.
+func (r requestRowFields) view() contract.PermohonanRequestRow {
+	row := contract.PermohonanRequestRow{
+		Id: r.ID, Reference: r.Reference, EmployeeId: r.EmployeeID, EmployeeName: r.EmployeeName,
+		Kind: contract.PermohonanKind(r.Kind), Status: contract.PermohonanStatus(r.Status),
+		SubmittedAt: requiredInstant(r.SubmittedAt), StartDate: optionalDate(r.StartDate), EndDate: optionalDate(r.EndDate),
+	}
+	if r.TypeName != "" {
+		name := r.TypeName
+		row.TypeName = &name
+	}
+	if r.Units.Valid {
+		units := int(r.Units.Int32)
+		row.Units = &units
+	}
+	if r.StepOrder.Valid && r.StepKind.Valid {
+		row.CurrentStep = &contract.PermohonanCurrentStep{
+			ApproverKind: contract.PermohonanApproverKind(r.StepKind.PermohonanApproverKind),
+			ApproverName: textPtr(r.StepApproverName), StepOrder: int(r.StepOrder.Int32),
+		}
+	}
+	return row
 }
 
 // OwnDetail reads one own request. A request of another employee and a missing one give the same 404 (S05).

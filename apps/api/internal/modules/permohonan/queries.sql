@@ -517,3 +517,77 @@ ORDER BY c.work_date, lower(c.slot);
 -- name: HasResubmit :one
 -- True when a request already names this one as its parent (BR9).
 SELECT EXISTS (SELECT 1 FROM permohonan_requests WHERE previous_request_id = @id) AS has_resubmit;
+
+-- The reads of the HR routes (plan T51). None of them writes. Every statement cuts by the company access list now.
+
+-- name: ListRequestsHR :many
+-- The HR list inside the company access list. The sort key and the order come from two closed lists of the contract and
+-- pick a fixed ORDER BY branch (D05); the tie-break is the id. The dates filter as the queue does: a request overlaps
+-- the range when it ends on or after "from" and starts on or before "to".
+SELECT q.id, q.reference, q.employee_id, q.employee_name, q.kind, q.status, q.submitted_at, q.type_name,
+       q.start_date, q.end_date, q.units, q.step_order, q.step_kind, q.step_approver_name
+FROM (
+    SELECT r.id, r.reference, r.employee_id, e.full_name AS employee_name, r.kind, r.status, r.submitted_at,
+           COALESCE(t.type_snapshot ->> 'name', '')::text AS type_name,
+           COALESCE(t.start_date, dc.work_date, a.work_date,
+                    (SELECT c.work_date
+                     FROM permohonan_cancellation_days cd
+                     JOIN permohonan_day_claims c ON c.id = cd.claim_id
+                     WHERE cd.request_id = r.id
+                     ORDER BY c.work_date
+                     LIMIT 1)) AS start_date,
+           COALESCE(t.end_date, dc.work_date, a.work_date) AS end_date,
+           t.units AS units,
+           s.step_order AS step_order,
+           s.approver_kind AS step_kind,
+           ae.full_name AS step_approver_name,
+           r.submit_date AS submit_date
+    FROM permohonan_requests r
+    JOIN employees e ON e.id = r.employee_id
+    LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+    LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+    LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+    LEFT JOIN permohonan_steps s
+      ON s.request_id = r.id AND s.step_order = r.current_step_order AND s.status = 'WAITING'
+    LEFT JOIN employees ae ON ae.id = s.resolved_approver_employee_id
+    WHERE (@all_companies::boolean OR r.company_id = ANY (@company_ids::text[]))
+      AND (sqlc.narg('status')::permohonan_status IS NULL OR r.status = sqlc.narg('status')::permohonan_status)
+      AND (sqlc.narg('kind')::permohonan_kind IS NULL OR r.kind = sqlc.narg('kind')::permohonan_kind)
+      AND (sqlc.narg('filter_employee_id')::text IS NULL OR r.employee_id = sqlc.narg('filter_employee_id')::text)
+      AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= sqlc.narg('from_date')::date)
+      AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= sqlc.narg('to_date')::date)
+) q
+ORDER BY
+    CASE WHEN @sort_by::text = 'submitted_at' AND @sort_order::text = 'asc' THEN q.submitted_at END ASC,
+    CASE WHEN @sort_by::text = 'submitted_at' AND @sort_order::text = 'desc' THEN q.submitted_at END DESC,
+    CASE WHEN @sort_by::text = 'start_date' AND @sort_order::text = 'asc' THEN COALESCE(q.start_date, q.submit_date) END ASC,
+    CASE WHEN @sort_by::text = 'start_date' AND @sort_order::text = 'desc' THEN COALESCE(q.start_date, q.submit_date) END DESC,
+    q.id ASC
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountRequestsHR :one
+-- The same rows as ListRequestsHR without the page.
+SELECT count(*)::int AS total
+FROM permohonan_requests r
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+WHERE (@all_companies::boolean OR r.company_id = ANY (@company_ids::text[]))
+  AND (sqlc.narg('status')::permohonan_status IS NULL OR r.status = sqlc.narg('status')::permohonan_status)
+  AND (sqlc.narg('kind')::permohonan_kind IS NULL OR r.kind = sqlc.narg('kind')::permohonan_kind)
+  AND (sqlc.narg('filter_employee_id')::text IS NULL OR r.employee_id = sqlc.narg('filter_employee_id')::text)
+  AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= sqlc.narg('from_date')::date)
+  AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= sqlc.narg('to_date')::date);
+
+-- name: ListLookupEmployees :many
+-- The employee picker of the HR create form: the id, the number, and the name of ACTIVE employees inside the company
+-- access list. The search matches the name or the number. It is not a global lookup.
+SELECT e.id, e.employee_number, e.full_name
+FROM employees e
+WHERE e.status = 'ACTIVE'
+  AND (@all_companies::boolean OR e.company_id = ANY (@company_ids::text[]))
+  AND (sqlc.narg('search')::text IS NULL
+       OR e.full_name ILIKE '%' || sqlc.narg('search')::text || '%'
+       OR e.employee_number ILIKE '%' || sqlc.narg('search')::text || '%')
+ORDER BY e.full_name, e.id
+LIMIT @row_limit;

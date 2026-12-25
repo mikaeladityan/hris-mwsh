@@ -219,6 +219,22 @@ func readPart(h *multipart.FileHeader) ([]byte, error) {
 	return data, nil
 }
 
+// readCreateRequest reads the body of a create route into dst, as plain JSON or as a multipart form, and returns the
+// files of the form. Both create routes (own and on behalf) use it.
+func readCreateRequest(r *http.Request, dst any) ([]attachmentInput, error) {
+	if !isMultipart(r) {
+		return nil, decodeStrict(r.Body, dst)
+	}
+	payload, files, err := readCreateMultipart(r)
+	if err != nil {
+		return nil, err
+	}
+	if err := decodeStrict(strings.NewReader(string(payload)), dst); err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
 // isMultipart reports whether the request is a multipart form. The create route also takes plain JSON.
 func isMultipart(r *http.Request) bool {
 	return strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data")

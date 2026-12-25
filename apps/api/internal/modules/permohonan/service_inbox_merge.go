@@ -166,13 +166,8 @@ func newInboxQuery(in inboxInput) (queueRequest, error) {
 	if in.Page < 0 {
 		return queueRequest{}, errValidation("PAGE", "Halaman harus 1 atau lebih", "page")
 	}
-	if in.From != nil && in.To != nil {
-		if in.From.After(*in.To) {
-			return queueRequest{}, errValidation("RANGE", "Tanggal awal harus sebelum tanggal akhir", "from")
-		}
-		if in.To.Sub(*in.From) > maxInboxDays*24*time.Hour {
-			return queueRequest{}, errValidation("RANGE", "Rentang tanggal paling lama 366 hari", "to")
-		}
+	if err := checkDateRange(in.From, in.To); err != nil {
+		return queueRequest{}, err
 	}
 	if in.Cursor != "" {
 		if in.Page != 0 {
@@ -189,6 +184,21 @@ func newInboxQuery(in inboxInput) (queueRequest, error) {
 		return queueRequest{}, domainError(CodePageTooDeep, "Halaman terlalu dalam: gunakan kursor untuk melanjutkan")
 	}
 	return queueRequest{Page: page, Take: take}, nil
+}
+
+// checkDateRange refuses a range whose start is after its end, or that is longer than 366 days. The queue and the HR
+// list share it. A missing end leaves the range open.
+func checkDateRange(from, to *time.Time) error {
+	if from == nil || to == nil {
+		return nil
+	}
+	if from.After(*to) {
+		return errValidation("RANGE", "Tanggal awal harus sebelum tanggal akhir", "from")
+	}
+	if to.Sub(*from) > maxInboxDays*24*time.Hour {
+		return errValidation("RANGE", "Rentang tanggal paling lama 366 hari", "to")
+	}
+	return nil
 }
 
 var errBadCursor = errors.New("permohonan: bad queue cursor")
