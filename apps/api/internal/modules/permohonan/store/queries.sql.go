@@ -305,6 +305,35 @@ func (q *Queries) GetDayChange(ctx context.Context, requestID string) (Permohona
 	return i, err
 }
 
+const getEmployeeAccount = `-- name: GetEmployeeAccount :one
+SELECT account_id, full_name FROM employees WHERE id = $1
+`
+
+type GetEmployeeAccountRow struct {
+	AccountID pgtype.Text
+	FullName  string
+}
+
+// The account and the name of an employee. account_id is null only for a CANCELLED employee.
+func (q *Queries) GetEmployeeAccount(ctx context.Context, id string) (GetEmployeeAccountRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeAccount, id)
+	var i GetEmployeeAccountRow
+	err := row.Scan(&i.AccountID, &i.FullName)
+	return i, err
+}
+
+const getEmployeeIDByAccount = `-- name: GetEmployeeIDByAccount :one
+SELECT id FROM employees WHERE account_id = $1
+`
+
+// The employee of an account, for the creator of a request. An account with no employee (an admin) has no row.
+func (q *Queries) GetEmployeeIDByAccount(ctx context.Context, accountID pgtype.Text) (string, error) {
+	row := q.db.QueryRow(ctx, getEmployeeIDByAccount, accountID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getLocationTimeZone = `-- name: GetLocationTimeZone :one
 SELECT time_zone FROM locations WHERE id = $1
 `
@@ -1115,6 +1144,19 @@ func (q *Queries) LockCancellationClaims(ctx context.Context, requestID string) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockEmployeeRequests = `-- name: LockEmployeeRequests :exec
+SELECT pg_advisory_xact_lock(7312003::int, hashtext($1::text))
+`
+
+// The employee lock of permohonan (plan T84). A submit takes it before any read of its checks, so two submits of one
+// employee run one after the other (overlap BR15, hold BR16, sick chain BR13). Lock order: after the idempotency
+// check of the route, before the lock of leave (7_312_001) that Hold takes.
+// Advisory lock namespace 7_312_003: see the lock namespace registry (backend-database).
+func (q *Queries) LockEmployeeRequests(ctx context.Context, employeeID string) error {
+	_, err := q.db.Exec(ctx, lockEmployeeRequests, employeeID)
+	return err
 }
 
 const lockPendingRequest = `-- name: LockPendingRequest :one

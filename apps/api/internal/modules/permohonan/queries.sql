@@ -203,6 +203,21 @@ RETURNING *;
 SELECT * FROM permohonan_commands
 WHERE account_id = @account_id AND scope = @scope AND idempotency_key = @idempotency_key;
 
+-- name: LockEmployeeRequests :exec
+-- The employee lock of permohonan (plan T84). A submit takes it before any read of its checks, so two submits of one
+-- employee run one after the other (overlap BR15, hold BR16, sick chain BR13). Lock order: after the idempotency
+-- check of the route, before the lock of leave (7_312_001) that Hold takes.
+-- Advisory lock namespace 7_312_003: see the lock namespace registry (backend-database).
+SELECT pg_advisory_xact_lock(7312003::int, hashtext(sqlc.arg(employee_id)::text));
+
+-- name: GetEmployeeAccount :one
+-- The account and the name of an employee. account_id is null only for a CANCELLED employee.
+SELECT account_id, full_name FROM employees WHERE id = @id;
+
+-- name: GetEmployeeIDByAccount :one
+-- The employee of an account, for the creator of a request. An account with no employee (an admin) has no row.
+SELECT id FROM employees WHERE account_id = @account_id;
+
 -- The reads of the validation and the preview (plan T44). None of them writes.
 
 -- name: ReadEmployeeFacts :one

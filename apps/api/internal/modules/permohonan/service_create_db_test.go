@@ -1,0 +1,668 @@
+package permohonan
+
+// DB tests of the submit transaction (plan T84, CI probe C5). The tables, the locks, the workflow, the activity log,
+// and the notifications are real. The ports (leave, work calendar, leave types), the validation reads, and the Atasan
+// reader are fakes, so each test names its own rule. Dates: today is Wednesday 2027-01-13 (service_validate_test.go).
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approval"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
+)
+
+const (
+	creatorKey  = "key-1"
+	hrStepKey   = "permohonan:hr-step:approve"
+	stepLimitHr = 72
+)
+
+// holdLedger is a ledger whose Hold reads the available units, waits, and then writes them back. Only the employee
+// lock of the submit keeps two parallel holds from both passing (AC16).
+type holdLedger struct {
+	timeoffports.UnwiredLedger
+	available atomic.Int64
+	err       error
+	mu        sync.Mutex
+	holds     []timeoffports.HoldInput
+}
+
+func (l *holdLedger) Hold(_ context.Context, _ timeoffports.DBTX, in timeoffports.HoldInput) ([]timeoffports.LedgerEntry, error) {
+	if l.err != nil {
+		return nil, l.err
+	}
+	have := l.available.Load()
+	time.Sleep(30 * time.Millisecond)
+	if int64(in.Units) > have {
+		return nil, &httpx.AppError{Status: 422, Class: "ValidationError", Code: "INSUFFICIENT_BALANCE", Message: "Saldo cuti tidak cukup"}
+	}
+	l.available.Store(have - int64(in.Units))
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.holds = append(l.holds, in)
+	return []timeoffports.LedgerEntry{{Kind: "HOLD", Bucket: in.Bucket, Units: in.Units}}, nil
+}
+
+func (l *holdLedger) holdCount() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.holds)
+}
+
+// memStorage is the object storage of a test.
+type memStorage struct {
+	mu      sync.Mutex
+	objects map[string][]byte
+	putErr  error
+	deleted []string
+}
+
+func (s *memStorage) Put(_ context.Context, key string, body []byte, _ string) error {
+	if s.putErr != nil {
+		return s.putErr
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.objects == nil {
+		s.objects = map[string][]byte{}
+	}
+	s.objects[key] = body
+	return nil
+}
+
+func (s *memStorage) Delete(_ context.Context, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.objects, key)
+	s.deleted = append(s.deleted, key)
+	return nil
+}
+
+func (s *memStorage) PresignGet(context.Context, string, time.Duration) (string, error) {
+	return "", nil
+}
+
+type createEnv struct {
+	*fixture
+	svc     *service
+	ledger  *holdLedger
+	storage *memStorage
+	// atasan maps an employee to the Atasan that the reader returns.
+	atasan map[string]string
+	ctx    context.Context
+}
+
+type wfStep struct {
+	kind  string
+	perm  string
+	hours int
+}
+
+// workflow inserts a version of a process for company co1 and its steps, and returns the version id.
+func (e *createEnv) workflow(t *testing.T, process, from string, to any, steps ...wfStep) string {
+	t.Helper()
+	execSQL(t, e.pool, `INSERT INTO workflow_processes (key, name, approver_permissions, allows_atasan, updated_at)
+		VALUES ($1, $1, '{}', true, now()) ON CONFLICT (key) DO UPDATE SET allows_atasan = true`, process)
+	var id string
+	if err := e.pool.QueryRow(context.Background(), `INSERT INTO workflow_versions (process_key, company_id, effective_from, effective_to, updated_at)
+		VALUES ($1, 'co1', $2, $3, now()) RETURNING id`, process, from, to).Scan(&id); err != nil {
+		t.Fatalf("workflow version: %v", err)
+	}
+	for i, s := range steps {
+		var perm any
+		if s.kind == "PERMISSION" {
+			perm = s.perm
+		}
+		execSQL(t, e.pool, `INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours)
+			VALUES ($1, $2, $3, $4, 'company:access:all', $5)`, id, i+1, s.kind, perm, s.hours)
+	}
+	return id
+}
+
+func newCreateEnv(t *testing.T) *createEnv {
+	t.Helper()
+	f := newFixture(t)
+	base := newEnv(t)
+	base.reads.employee = employeeFacts{ID: f.emp1, CompanyID: f.company, Active: true, Gender: "FEMALE"}
+
+	// The HR holders and the Atasan (an employee with an account).
+	dbtest.SeedRole(t, f.pool, "role-hr", "div", "pos", []string{hrStepKey, "company:access:all"})
+	dbtest.SeedAccount(t, f.pool, "acc-hr", "ACTIVE", "role-hr")
+	dbtest.SeedAccount(t, f.pool, "acc-mgr", "ACTIVE", "role-hr")
+	execSQL(t, f.pool, `INSERT INTO employees (id, employee_number, company_id, account_id, status, full_name, join_date, updated_at)
+		VALUES ('mgr', 'PMH202601011003', 'co1', 'acc-mgr', 'ACTIVE', 'Manager', '2026-01-01', now())`)
+
+	e := &createEnv{
+		fixture: f, svc: base.svc, ledger: &holdLedger{}, storage: &memStorage{},
+		atasan: map[string]string{f.emp1: "mgr"},
+		ctx:    auth.WithUser(context.Background(), auth.User{ID: "acc-emp1", Email: "acc-emp1@example.test"}),
+	}
+	e.ledger.available.Store(100)
+	e.svc.Pool = f.pool
+	e.svc.Ledger = e.ledger
+	e.svc.Storage = e.storage
+	e.svc.Activity = activity.New(f.pool, nil)
+	e.svc.Managers = func(dbtx) approval.ManagerFunc {
+		return func(_ context.Context, employeeID string, _ time.Time) (string, bool, error) {
+			m, ok := e.atasan[employeeID]
+			return m, ok, nil
+		}
+	}
+	e.workflow(t, "permohonan.time_off", "2026-01-01", nil,
+		wfStep{"ATASAN", "", stepLimitHr}, wfStep{"PERMISSION", hrStepKey, stepLimitHr})
+	e.workflow(t, "permohonan.day_change", "2026-01-01", nil, wfStep{"ATASAN", "", stepLimitHr})
+	e.workflow(t, "permohonan.attendance", "2026-01-01", nil, wfStep{"ATASAN", "", stepLimitHr})
+	return e
+}
+
+func (e *createEnv) in(key string, f formInput) createInput {
+	return createInput{Form: f, CreatorAccountID: "acc-emp1", IdempotencyKey: key}
+}
+
+func (e *createEnv) count(t *testing.T, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := e.pool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	return n
+}
+
+func (e *createEnv) steps(t *testing.T, id string) []store.PermohonanStep {
+	t.Helper()
+	rows, err := e.q.ListSteps(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+func (e *createEnv) noticeAccounts(t *testing.T) []string {
+	t.Helper()
+	rows, err := e.pool.Query(context.Background(), `SELECT account_id FROM notifications ORDER BY account_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+func annualThreeDays() formInput {
+	return timeOff(typeAnnual, day(2027, time.January, 18), day(2027, time.January, 20), store.PermohonanDayPartFULL)
+}
+
+func (e *createEnv) fixedForm(f formInput) formInput {
+	f.EmployeeID = e.emp1
+	return f
+}
+
+func appError(t *testing.T, err error, status int, code string) {
+	t.Helper()
+	var app *httpx.AppError
+	if !errors.As(err, &app) || app.Status != status || (code != "" && app.Code != code) {
+		t.Fatalf("error %v, want %d %s", err, status, code)
+	}
+}
+
+// AC1: 3 work days of annual leave give a PENDING request, 6 units held, claims, and the two steps.
+func TestCreateTimeOff_AC1(t *testing.T) {
+	e := newCreateEnv(t)
+	got, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := got.Request
+	if got.Replayed || r.Status != store.PermohonanStatusPENDING || r.Kind != store.PermohonanKindTIMEOFF || !referencePattern.MatchString(r.Reference) {
+		t.Fatalf("request %+v, want a new PENDING TIME_OFF with a reference", r)
+	}
+	if r.CreatedByAccountID != "acc-emp1" || r.CreatedOnBehalfBy.Valid || !r.CurrentStepOrder.Valid || r.CurrentStepOrder.Int32 != 1 {
+		t.Fatalf("request %+v, want the creator, no on-behalf, current step 1", r)
+	}
+	if len(e.ledger.holds) != 1 || e.ledger.holds[0].Units != 6 || e.ledger.holds[0].Bucket != "ANNUAL" || e.ledger.holds[0].RequestID != r.ID || e.ledger.holds[0].EmployeeID != e.emp1 {
+		t.Fatalf("holds %+v, want one hold of 6 ANNUAL units for the request", e.ledger.holds)
+	}
+	if !e.ledger.holds[0].AsOf.Equal(today) {
+		t.Fatalf("hold as of %v, want the business date %v", e.ledger.holds[0].AsOf, today)
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_day_claims WHERE request_id = $1 AND released_at IS NULL`, r.ID); n != 3 {
+		t.Fatalf("%d claims, want 3", n)
+	}
+	detail, err := e.q.GetTimeOff(context.Background(), r.ID)
+	if err != nil || detail.Units != 6 || detail.LeaveTypeID != typeAnnual || detail.DayPart != store.PermohonanDayPartFULL {
+		t.Fatalf("detail %+v, %v, want 6 units of the annual type", detail, err)
+	}
+	steps := e.steps(t, r.ID)
+	if len(steps) != 2 || steps[0].Status != store.PermohonanStepStatusWAITING || steps[0].ApproverKind != store.PermohonanApproverKindATASAN ||
+		steps[0].ResolvedApproverEmployeeID.String != "mgr" || steps[1].ApproverPermission.String != hrStepKey {
+		t.Fatalf("steps %+v, want ATASAN (mgr) then the HR key", steps)
+	}
+	if !steps[0].DueAt.Valid || !steps[0].ActivatedAt.Valid || steps[1].DueAt.Valid {
+		t.Fatalf("steps %+v, want only the current step activated with a due time", steps)
+	}
+}
+
+// AC16: 2 available units, two requests of 1 day for different dates in parallel: one 201, one 422.
+func TestCreateOverdrawParallel_AC16(t *testing.T) {
+	e := newCreateEnv(t)
+	e.ledger.available.Store(2)
+	forms := []formInput{
+		e.fixedForm(timeOff(typeAnnual, day(2027, time.January, 18), time.Time{}, store.PermohonanDayPartFULL)),
+		e.fixedForm(timeOff(typeAnnual, day(2027, time.January, 19), time.Time{}, store.PermohonanDayPartFULL)),
+	}
+	errs := make([]error, 2)
+	var wg sync.WaitGroup
+	for i := range forms {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = e.svc.Create(e.ctx, e.in("key-parallel-"+string(rune('a'+i)), forms[i]))
+		}()
+	}
+	wg.Wait()
+	ok, refused := 0, 0
+	for _, err := range errs {
+		if err == nil {
+			ok++
+			continue
+		}
+		appError(t, err, 422, "INSUFFICIENT_BALANCE")
+		refused++
+	}
+	if ok != 1 || refused != 1 {
+		t.Fatalf("%d created and %d refused, want 1 and 1 (errors %v)", ok, refused, errs)
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_requests`); n != 1 {
+		t.Fatalf("%d requests, want 1: the refused submit leaves no row", n)
+	}
+	if e.ledger.available.Load() != 0 {
+		t.Fatalf("available %d, want 0, never negative", e.ledger.available.Load())
+	}
+}
+
+// AC4: no Atasan: step 1 is SKIPPED and the HR step decides. A process with only the ATASAN step gets the HR step.
+func TestCreateNoAtasanSkips_AC4(t *testing.T) {
+	e := newCreateEnv(t)
+	delete(e.atasan, e.emp1)
+	got, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := e.steps(t, got.Request.ID)
+	if len(steps) != 2 || steps[0].Status != store.PermohonanStepStatusSKIPPED || steps[1].Status != store.PermohonanStepStatusWAITING ||
+		!got.Request.CurrentStepOrder.Valid || got.Request.CurrentStepOrder.Int32 != 2 {
+		t.Fatalf("steps %+v current %v, want step 1 SKIPPED and step 2 current", steps, got.Request.CurrentStepOrder)
+	}
+
+	// day_change holds only the ATASAN step: the system adds the HR step (BR4).
+	change := formInput{EmployeeID: e.emp1, Kind: store.PermohonanKindDAYCHANGE, WorkDate: day(2027, time.January, 19), ChangeKind: dayChangeOff}
+	got, err = e.svc.Create(e.ctx, e.in("key-2", change))
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps = e.steps(t, got.Request.ID)
+	if len(steps) != 2 || steps[0].Status != store.PermohonanStepStatusSKIPPED || steps[1].ApproverKind != store.PermohonanApproverKindKEY ||
+		steps[1].ApproverPermission.String != hrStepKey || steps[1].Status != store.PermohonanStepStatusWAITING {
+		t.Fatalf("steps %+v, want the SKIPPED ATASAN step and the added HR step", steps)
+	}
+	if got.Request.Status != store.PermohonanStatusPENDING {
+		t.Fatalf("status %s, want PENDING: the submit never approves by itself", got.Request.Status)
+	}
+}
+
+func onBehalf(f formInput) formInput {
+	f.OnBehalf, f.OnBehalfReason = true, "Karyawan sedang dirawat di rumah sakit"
+	return f
+}
+
+// AC35: the Atasan of the employee creates on behalf. Step 1 is SKIPPED and keeps that Atasan, the HR step runs, and
+// the creator does not get the notice.
+func TestCreateOnBehalfAtasanIsHR_AC35(t *testing.T) {
+	e := newCreateEnv(t)
+	in := createInput{Form: onBehalf(e.fixedForm(annualThreeDays())), CreatorAccountID: "acc-mgr", IdempotencyKey: creatorKey}
+	ctx := auth.WithUser(context.Background(), auth.User{ID: "acc-mgr", Email: "acc-mgr@example.test"})
+	got, err := e.svc.Create(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Request.CreatedOnBehalfBy.Valid || got.Request.CreatedOnBehalfBy.String != "acc-mgr" || !got.Request.OnBehalfReason.Valid {
+		t.Fatalf("request %+v, want the on-behalf account and reason", got.Request)
+	}
+	steps := e.steps(t, got.Request.ID)
+	if steps[0].Status != store.PermohonanStepStatusSKIPPED || steps[0].ResolvedApproverEmployeeID.String != "mgr" ||
+		steps[1].Status != store.PermohonanStepStatusWAITING || got.Request.CurrentStepOrder.Int32 != 2 {
+		t.Fatalf("steps %+v, want step 1 SKIPPED with mgr kept and the HR step current", steps)
+	}
+	if ids := e.noticeAccounts(t); len(ids) != 1 || ids[0] != "acc-hr" {
+		t.Fatalf("notices to %v, want only acc-hr: the creator and the requester are excluded (BR5)", ids)
+	}
+}
+
+// S05: HR creates for emp1. The first step belongs to the Atasan of the requester, not of the creator.
+func TestCreateOnBehalfSubjectAtasan_S05(t *testing.T) {
+	e := newCreateEnv(t)
+	e.atasan[e.emp2] = "mgr-of-the-creator"
+	in := createInput{Form: onBehalf(e.fixedForm(annualThreeDays())), CreatorAccountID: "acc-" + e.emp2, IdempotencyKey: creatorKey}
+	got, err := e.svc.Create(e.ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := e.steps(t, got.Request.ID)
+	if steps[0].Status != store.PermohonanStepStatusWAITING || steps[0].ResolvedApproverEmployeeID.String != "mgr" {
+		t.Fatalf("step 1 %+v, want WAITING for mgr, the Atasan of the requester", steps[0])
+	}
+	if got.Request.EmployeeID != e.emp1 || got.Request.CreatedByAccountID != "acc-"+e.emp2 {
+		t.Fatalf("request %+v, want requester emp1 and creator emp2", got.Request)
+	}
+}
+
+// S05: an own request names the own employee; HR on behalf never files for the own account.
+func TestCreateOwnRowScope_S05(t *testing.T) {
+	e := newCreateEnv(t)
+	other := createInput{Form: e.fixedForm(annualThreeDays()), CreatorAccountID: "acc-" + e.emp2, IdempotencyKey: creatorKey}
+	_, err := e.svc.Create(e.ctx, other)
+	appError(t, err, 404, "NOT_FOUND")
+	own := createInput{Form: onBehalf(e.fixedForm(annualThreeDays())), CreatorAccountID: "acc-emp1", IdempotencyKey: "key-own"}
+	_, err = e.svc.Create(e.ctx, own)
+	appError(t, err, 403, "FORBIDDEN")
+	if n := e.count(t, `SELECT count(*) FROM permohonan_requests`); n != 0 {
+		t.Fatalf("%d requests, want none", n)
+	}
+}
+
+// AC23: the version that is effective on the submit date is pinned. A later version does not change the request.
+func TestWorkflowVersionPinnedOnSubmit_AC23(t *testing.T) {
+	e := newCreateEnv(t)
+	execSQL(t, e.pool, `DELETE FROM workflow_versions WHERE process_key = 'permohonan.time_off'`)
+	w1 := e.workflow(t, "permohonan.time_off", "2026-01-01", "2027-02-01",
+		wfStep{"ATASAN", "", stepLimitHr}, wfStep{"PERMISSION", hrStepKey, stepLimitHr})
+	w2 := e.workflow(t, "permohonan.time_off", "2027-02-01", nil, wfStep{"ATASAN", "", stepLimitHr})
+	got, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Request.WorkflowVersionID != w1 || got.Request.WorkflowVersionID == w2 {
+		t.Fatalf("version %s, want W1 %s", got.Request.WorkflowVersionID, w1)
+	}
+	if n := len(e.steps(t, got.Request.ID)); n != 2 {
+		t.Fatalf("%d steps, want the 2 of W1", n)
+	}
+}
+
+func TestCreateNoWorkflowIs422(t *testing.T) {
+	e := newCreateEnv(t)
+	execSQL(t, e.pool, `DELETE FROM workflow_versions WHERE process_key = 'permohonan.time_off'`)
+	_, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays())))
+	appError(t, err, 422, "NO_APPROVAL_FLOW")
+	if e.ledger.holdCount() != 0 {
+		t.Fatal("a hold was made for a request that has no workflow")
+	}
+}
+
+// A failed hold rolls the whole submit back: no header, claim, step, activity row, notice, or object.
+func TestCreateHoldFailure(t *testing.T) {
+	e := newCreateEnv(t)
+	e.ledger.err = errors.New("leave: database down")
+	_, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays())))
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	for _, table := range []string{"permohonan_requests", "permohonan_steps", "permohonan_day_claims", "permohonan_time_off", "permohonan_attachments", "notifications"} {
+		if n := e.count(t, `SELECT count(*) FROM `+table); n != 0 {
+			t.Errorf("%s has %d rows, want 0", table, n)
+		}
+	}
+}
+
+// The same key and the same form return the first request with Replayed. The ledger, the activity log, and the
+// notices run once. The same key with another form is 409.
+func TestCreateReplay(t *testing.T) {
+	e := newCreateEnv(t)
+	first, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.Replayed || again.Request.ID != first.Request.ID || len(again.Steps) != 2 {
+		t.Fatalf("replay %+v, want the first request with its steps", again)
+	}
+	if e.ledger.holdCount() != 1 || e.count(t, `SELECT count(*) FROM permohonan_requests`) != 1 {
+		t.Fatal("the replay wrote a second request or a second hold")
+	}
+	other := timeOff(typeAnnual, day(2027, time.January, 25), time.Time{}, store.PermohonanDayPartFULL)
+	_, err = e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(other)))
+	appError(t, err, 409, "IDEMPOTENCY_CONFLICT")
+}
+
+func (e *createEnv) createActivities(t *testing.T) int {
+	return e.count(t, `SELECT count(*) FROM logging_activities WHERE activity = 'CREATE' AND email = 'acc-emp1@example.test'`)
+}
+
+// AC22: one activity row after the commit, none after a rollback.
+func TestCreateActivityRow_AC22(t *testing.T) {
+	e := newCreateEnv(t)
+	before := e.createActivities(t)
+	e.ledger.err = errors.New("leave: down")
+	if _, err := e.svc.Create(e.ctx, e.in("key-fail", e.fixedForm(annualThreeDays()))); err == nil {
+		t.Fatal("want an error")
+	}
+	if n := e.createActivities(t) - before; n != 0 {
+		t.Fatalf("%d activity rows after a rollback, want 0", n)
+	}
+	e.ledger.err = nil
+	if _, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays()))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays()))); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.createActivities(t) - before; n != 1 {
+		t.Fatalf("%d activity rows after a commit and a replay, want 1", n)
+	}
+}
+
+// AC2: the first approver gets one notice, the second approver none. A retry adds none.
+func TestCreateNotifiesFirstApprover_AC2(t *testing.T) {
+	e := newCreateEnv(t)
+	before := time.Now()
+	got, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := e.noticeAccounts(t); len(ids) != 1 || ids[0] != "acc-mgr" {
+		t.Fatalf("notices to %v, want only the Atasan acc-mgr", ids)
+	}
+	var link string
+	if err := e.pool.QueryRow(context.Background(), `SELECT link FROM notifications`).Scan(&link); err != nil || link != "/permohonan/persetujuan/"+got.Request.ID {
+		t.Fatalf("link %q, %v, want the screen of the request", link, err)
+	}
+	step := e.steps(t, got.Request.ID)[0]
+	wantDue := today.Add(10 * time.Hour).Add(stepLimitHr * time.Hour)
+	if !step.DueAt.Valid || !step.DueAt.Time.Equal(wantDue) {
+		t.Fatalf("due %v, want the clock plus 72 hours %v", step.DueAt.Time, wantDue)
+	}
+	if !step.ActivatedAt.Valid || step.ActivatedAt.Time.Before(before.Add(-time.Minute)) {
+		t.Fatalf("activated %v, want a time of this run", step.ActivatedAt.Time)
+	}
+	if _, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays()))); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM notifications`); n != 1 {
+		t.Fatalf("%d notices after a retry, want 1", n)
+	}
+}
+
+// An HR step notifies the holders of the key, never the requester.
+func TestCreateNotifiesKeyHolders(t *testing.T) {
+	e := newCreateEnv(t)
+	delete(e.atasan, e.emp1)
+	if _, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays()))); err != nil {
+		t.Fatal(err)
+	}
+	ids := e.noticeAccounts(t)
+	if len(ids) != 2 || ids[0] != "acc-hr" || ids[1] != "acc-mgr" {
+		t.Fatalf("notices to %v, want the two holders of the HR key", ids)
+	}
+}
+
+// BR15: the exclusion constraint answers when the read of the preview saw nothing (the race window). The hold of the
+// failed submit is released by the rollback of the whole transaction.
+func TestCreateOverlapIs422(t *testing.T) {
+	e := newCreateEnv(t)
+	if _, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays()))); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.svc.Create(e.ctx, e.in("key-2", e.fixedForm(annualThreeDays())))
+	appError(t, err, 422, "OVERLAP")
+	if n := e.count(t, `SELECT count(*) FROM permohonan_requests`); n != 1 {
+		t.Fatalf("%d requests, want 1", n)
+	}
+}
+
+func pdfFile() attachmentInput {
+	return attachmentInput{Name: "../surat dokter.pdf", ContentType: "application/pdf", Data: []byte("%PDF-1.4 test")}
+}
+
+// BR13: a file is stored under a random key of the request, the row names it, and the name is cleaned.
+func TestCreateAttachmentStored(t *testing.T) {
+	e := newCreateEnv(t)
+	form := e.fixedForm(timeOff(typeSick, day(2027, time.January, 11), day(2027, time.January, 12), store.PermohonanDayPartFULL))
+	form.Attachments = []attachmentInput{pdfFile()}
+	got, err := e.svc.Create(e.ctx, e.in(creatorKey, form))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := e.q.ListAttachments(context.Background(), got.Request.ID)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("attachments %+v, %v, want 1", rows, err)
+	}
+	row := rows[0]
+	if row.Position != 1 || row.Name != "surat dokter.pdf" || row.Mime != "application/pdf" || int(row.SizeBytes) != len(pdfFile().Data) {
+		t.Fatalf("attachment %+v, want position 1, the cleaned name, the mime, and the size", row)
+	}
+	if _, ok := e.storage.objects[row.StorageKey]; !ok {
+		t.Fatalf("object %q is not stored", row.StorageKey)
+	}
+	if want := "permohonan/" + got.Request.ID + "/"; len(row.StorageKey) <= len(want) || row.StorageKey[:len(want)] != want {
+		t.Fatalf("key %q, want the prefix %q", row.StorageKey, want)
+	}
+}
+
+// S19: a failed upload leaves no row. An object that was stored before a later failure is deleted.
+func TestCreateAttachmentStorageFailure(t *testing.T) {
+	e := newCreateEnv(t)
+	e.storage.putErr = errors.New("s3 down")
+	form := e.fixedForm(timeOff(typeSick, day(2027, time.January, 11), day(2027, time.January, 12), store.PermohonanDayPartFULL))
+	form.Attachments = []attachmentInput{pdfFile()}
+	if _, err := e.svc.Create(e.ctx, e.in(creatorKey, form)); err == nil {
+		t.Fatal("want an error")
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_requests`); n != 0 {
+		t.Fatalf("%d requests, want 0", n)
+	}
+}
+
+func TestCreateAttachmentRequiredIsChecked(t *testing.T) {
+	e := newCreateEnv(t)
+	form := e.fixedForm(timeOff(typeSick, day(2027, time.January, 11), day(2027, time.January, 12), store.PermohonanDayPartFULL))
+	_, err := e.svc.Create(e.ctx, e.in(creatorKey, form))
+	appError(t, err, 422, CodeAttachmentRequired)
+}
+
+// The submit waits for the employee lock of permohonan (namespace 7_312_003) and goes on when it is free.
+func TestCreateEmployeeLockHeld(t *testing.T) {
+	e := newCreateEnv(t)
+	ctx := context.Background()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7312003::int, hashtext($1::text))`, e.emp1); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays())))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the submit ended while the lock was held: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if e.ledger.holdCount() != 0 {
+		t.Fatal("the hold ran before the lock was free")
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the submit did not go on after the lock was free")
+	}
+}
+
+// DAY_CHANGE and ATTENDANCE write their detail and no ledger call (BR16).
+func TestCreateOtherKindsMakeNoHold(t *testing.T) {
+	e := newCreateEnv(t)
+	change := formInput{EmployeeID: e.emp1, Kind: store.PermohonanKindDAYCHANGE, WorkDate: day(2027, time.January, 19), ChangeKind: dayChangeCustom, CustomStart: "10:00", CustomEnd: "18:00"}
+	got, err := e.svc.Create(e.ctx, e.in("key-dc", change))
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, err := e.q.GetDayChange(context.Background(), got.Request.ID)
+	if err != nil || detail.ChangeKind != dayChangeCustom || !detail.CustomStart.Valid || detail.CustomStart.Microseconds != 10*3600*1_000_000 {
+		t.Fatalf("day change %+v, %v, want custom hours from 10:00", detail, err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_day_claims WHERE request_id = $1`, got.Request.ID); n != 1 {
+		t.Fatalf("%d claims, want 1 for the day", n)
+	}
+	proposed := time.Date(2027, 1, 12, 8, 0, 0, 0, time.UTC)
+	att := formInput{EmployeeID: e.emp1, Kind: store.PermohonanKindATTENDANCE, WorkDate: day(2027, time.January, 12), AttendanceKind: attendanceports.RequestForgotClockIn, ProposedIn: &proposed}
+	got, err = e.svc.Create(e.ctx, e.in("key-att", att))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := e.q.GetAttendance(context.Background(), got.Request.ID)
+	if err != nil || row.OccurrenceNo != 1 || !row.Open || !row.ProposedIn.Valid {
+		t.Fatalf("attendance %+v, %v, want an open row with the proposed time", row, err)
+	}
+	if e.ledger.holdCount() != 0 {
+		t.Fatal("a kind that deducts nothing made a hold")
+	}
+}
+
+// A type that deducts nothing makes no ledger call.
+func TestCreateSickMakesNoHold(t *testing.T) {
+	e := newCreateEnv(t)
+	form := e.fixedForm(timeOff(typeSick, day(2027, time.January, 13), time.Time{}, store.PermohonanDayPartFULL))
+	if _, err := e.svc.Create(e.ctx, e.in(creatorKey, form)); err != nil {
+		t.Fatal(err)
+	}
+	if e.ledger.holdCount() != 0 {
+		t.Fatal("a sick request made a hold")
+	}
+}

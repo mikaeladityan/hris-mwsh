@@ -59,8 +59,10 @@ func newFixture(t *testing.T) *fixture {
 	execSQL(t, pool, `INSERT INTO workflow_versions (id, process_key, company_id, effective_from, updated_at) VALUES ('wf1', $1, 'co1', '2026-01-01', now())`, testProcess)
 	dbtest.SeedBase(t, pool, nil)
 	for i, id := range []string{"emp1", "emp2"} {
-		execSQL(t, pool, `INSERT INTO employees (id, employee_number, company_id, status, full_name, join_date, updated_at)
-			VALUES ($1, $2, 'co1', 'ACTIVE', 'Employee', '2026-01-01', now())`, id, "PMH20260101"+strconv.Itoa(1000+i))
+		// An ACTIVE employee needs an account (employees_account_required_check of 00006).
+		dbtest.SeedAccount(t, pool, "acc-"+id, "ACTIVE", "role")
+		execSQL(t, pool, `INSERT INTO employees (id, employee_number, company_id, account_id, status, full_name, join_date, updated_at)
+			VALUES ($1, $2, 'co1', $3, 'ACTIVE', 'Employee', '2026-01-01', now())`, id, "PMH20260101"+strconv.Itoa(1000+i), "acc-"+id)
 	}
 	return &fixture{pool: pool, q: store.New(pool), company: "co1", version: "wf1", account: "acc", emp1: "emp1", emp2: "emp2"}
 }

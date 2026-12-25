@@ -15,10 +15,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approval"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	dbstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
@@ -79,6 +83,14 @@ type service struct {
 	Now func() time.Time
 	// readsFor builds the reads over a pool or a transaction. nil means the SQL reads.
 	readsFor func(d dbtx) validationReads
+
+	// The fields below belong to the submit (plan T84).
+	Pool    *pgxpool.Pool
+	Storage deps.Storage
+	// Activity writes the activity log line inside the submit transaction (S02).
+	Activity *activity.Writer
+	// Managers reads the Atasan of the subject employee. nil means the effective placement (approval.PlacementManagers).
+	Managers func(d dbtx) approval.ManagerFunc
 }
 
 func (s *service) reads(d dbtx) validationReads {

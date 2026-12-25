@@ -23,6 +23,11 @@ const (
 	CodeEmployeeInactive    = "EMPLOYEE_INACTIVE"
 	CodeFileTooLarge        = "FILE_TOO_LARGE"
 	CodeNotFound            = "NOT_FOUND"
+	// CodeNoWorkflow means that no version of the process of the kind applies on the submit date. It is a Settings
+	// gap, not a client error, but the client can do nothing else than ask HR to set the process.
+	CodeNoWorkflow = "NO_APPROVAL_FLOW"
+	// CodeIdempotencyConflict is the same create key with another body (S11).
+	CodeIdempotencyConflict = "IDEMPOTENCY_CONFLICT"
 )
 
 // issue is one field problem of a 422 (the details of httpx.Validation).
@@ -59,6 +64,8 @@ var domainStatus = map[string]struct {
 	CodeEmployeeInactive:    {http.StatusUnprocessableEntity, "ValidationError"},
 	CodeFileTooLarge:        {http.StatusRequestEntityTooLarge, "PayloadTooLargeError"},
 	CodeNotFound:            {http.StatusNotFound, "NotFoundError"},
+	CodeNoWorkflow:          {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeIdempotencyConflict: {http.StatusConflict, "ConflictError"},
 }
 
 // domainError returns the AppError of a documented code. A code that is not in the table is a programming error, so

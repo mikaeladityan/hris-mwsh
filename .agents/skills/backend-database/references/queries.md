@@ -178,6 +178,7 @@ other holders in a code comment.
 | `7_309_003` | `modules/schedule` | Roster chain of one location and period start | location id, period start |
 | `7_310_001` | `modules/announcement` | Announcement idempotency request | request key |
 | `7_311_001` | `platform/plannedwork` | Employee lock: shared by attendance, exclusive by a schedule write that changes the plan of the employee (lock step 4, after the chain locks, before the port call) | employee id |
+| `7_312_003` | `modules/permohonan` | Employee request lock: a submit takes it before its checks, so two submits of one employee run in turn (overlap BR15, hold BR16, sick chain BR13; the approval re-uses it for BR13). Taken before the employee lock of `leave` (`7_312_001`) that the ledger port takes | employee id |
 
 `7_308_006` to `7_308_009` stay reserved for the calendar-privacy topic; `modules/schedule` reserves `7_309_001` to `7_309_009`; `modules/announcement` takes `7_310_001`; `platform/plannedwork` takes `7_311_001`. The next free namespace is `7_312_001`. Grep `*.go` and `queries.sql` for `730` before you take one.
 
