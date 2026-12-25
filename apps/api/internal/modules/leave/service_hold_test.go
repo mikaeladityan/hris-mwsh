@@ -21,6 +21,16 @@ type fixedSettings struct {
 	compDays int
 	terms    AnnualTerms
 	numbers  map[string]TypeNumbers
+	// fallback answers a type that has no entry in numbers. A route test creates its types through the API, so it cannot
+	// know their ids. The seeded Settings values of a real database come from the post-sync seed (plan T68, be-wire).
+	fallback *TypeNumbers
+}
+
+func (f fixedSettings) typeNumbers(typeID string) TypeNumbers {
+	if n, ok := f.numbers[typeID]; ok || f.fallback == nil {
+		return n
+	}
+	return *f.fallback
 }
 
 func (f fixedSettings) AnnualTerms(context.Context, store.DBTX, string, time.Time) (AnnualTerms, error) {
@@ -32,13 +42,13 @@ func (f fixedSettings) CompExpiryDays(context.Context, store.DBTX, string, time.
 }
 
 func (f fixedSettings) TypeNumbers(_ context.Context, _ store.DBTX, typeID string, _ time.Time) (TypeNumbers, error) {
-	return f.numbers[typeID], nil
+	return f.typeNumbers(typeID), nil
 }
 
 func (f fixedSettings) TypeNumbersFor(_ context.Context, _ store.DBTX, typeIDs []string, _ time.Time) (map[string]TypeNumbers, error) {
 	out := make(map[string]TypeNumbers, len(typeIDs))
 	for _, id := range typeIDs {
-		out[id] = f.numbers[id]
+		out[id] = f.typeNumbers(id)
 	}
 	return out, nil
 }

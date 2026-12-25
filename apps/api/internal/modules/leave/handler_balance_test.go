@@ -38,6 +38,8 @@ type routeEnv struct {
 func newRouteEnv(t *testing.T) *routeEnv {
 	t.Helper()
 	l := newLedgerEnv(t)
+	// A type made through the API has the numbers of the spec: 1 to 366 days per request, the document from day 1 or more.
+	l.settings.fallback = &TypeNumbers{MaxDaysPerRequest: 30, BackdateMaxWorkDays: 7, AttachmentFromDay: 2}
 	tk, err := auth.NewTokens(handlerTestKeyHex, 15*time.Minute, 30*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
