@@ -32,6 +32,10 @@ const (
 	CodeStaleStep = "STALE_STEP"
 	// CodeConflict is a request that is no longer PENDING, or a parallel decision that lost (409).
 	CodeConflict = "CONFLICT"
+	// CodeResubmitInvalid is a parent that is foreign, unknown, not REJECTED, or of another kind or sub-kind (BR9).
+	CodeResubmitInvalid = "RESUBMIT_INVALID"
+	// CodeResubmitLimit is an own parent that is a resubmit itself (BR9).
+	CodeResubmitLimit = "RESUBMIT_LIMIT"
 )
 
 // issue is one field problem of a 422 (the details of httpx.Validation).
@@ -72,6 +76,8 @@ var domainStatus = map[string]struct {
 	CodeIdempotencyConflict: {http.StatusConflict, "ConflictError"},
 	CodeStaleStep:           {http.StatusConflict, "ConflictError"},
 	CodeConflict:            {http.StatusConflict, "ConflictError"},
+	CodeResubmitInvalid:     {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeResubmitLimit:       {http.StatusUnprocessableEntity, "ValidationError"},
 }
 
 // domainError returns the AppError of a documented code. A code that is not in the table is a programming error, so

@@ -131,6 +131,9 @@ type formInput struct {
 
 	Reason string
 
+	// PreviousRequestID is the rejected request that this one resubmits (BR9). Empty for a first request.
+	PreviousRequestID string
+
 	// OnBehalf is true when HR files the request for the employee (BR11).
 	OnBehalf       bool
 	OnBehalfReason string

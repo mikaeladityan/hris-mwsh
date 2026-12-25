@@ -49,6 +49,7 @@ type hashedForm struct {
 	ProposedIn     string       `json:"proposed_in"`
 	ProposedOut    string       `json:"proposed_out"`
 	Reason         string       `json:"reason"`
+	PreviousID     string       `json:"previous_request_id"`
 	OnBehalf       bool         `json:"on_behalf"`
 	OnBehalfReason string       `json:"on_behalf_reason"`
 	Files          []hashedFile `json:"files"`
@@ -95,7 +96,7 @@ func requestHash(f formInput) string {
 		StartDate: dateText(f.StartDate), EndDate: dateText(end), DayPart: part, WorkDate: dateText(f.WorkDate),
 		ChangeKind: f.ChangeKind, CustomStart: f.CustomStart, CustomEnd: f.CustomEnd,
 		AttendanceKind: string(f.AttendanceKind), ProposedIn: instantText(f.ProposedIn), ProposedOut: instantText(f.ProposedOut),
-		Reason: f.Reason, OnBehalf: f.OnBehalf, OnBehalfReason: f.OnBehalfReason, Files: files,
+		Reason: f.Reason, PreviousID: f.PreviousRequestID, OnBehalf: f.OnBehalf, OnBehalfReason: f.OnBehalfReason, Files: files,
 	})
 	if err != nil {
 		// A struct of strings, a bool, and a slice always marshals.

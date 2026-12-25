@@ -116,6 +116,9 @@ func (s *service) createTx(ctx context.Context, tx pgx.Tx, in createInput, hash 
 		return createdRequest{}, domainError(CodeAttachmentInvalid, "Jenis pengajuan ini tidak menerima lampiran")
 	}
 
+	if err := checkResubmitParent(ctx, q, f); err != nil {
+		return createdRequest{}, err
+	}
 	checked, err := s.validate(ctx, tx, f)
 	if err != nil {
 		return createdRequest{}, err
@@ -223,7 +226,13 @@ func (s *service) planSteps(ctx context.Context, d dbtx, wf approval.Workflow, c
 		managers = s.Managers(d)
 	}
 	var seen string
+	resubmit := c.Form.PreviousRequestID != ""
 	reader := func(ctx context.Context, employeeID string, date time.Time) (string, bool, error) {
+		if resubmit {
+			// BR9: a resubmit drops the ATASAN steps. A skipped step with no Atasan sends it to the key steps, and
+			// PlanSteps adds the HR step when none is left.
+			return "", false, nil
+		}
 		manager, found, err := managers(ctx, employeeID, date)
 		if err != nil || !found {
 			return "", false, err
@@ -261,6 +270,7 @@ func (s *service) insertHeader(ctx context.Context, q *store.Queries, in createI
 		WorkflowVersionID:  versionID,
 		SubmitDate:         pgDate(c.Today),
 		Reason:             db.TextOrNull(in.Form.Reason),
+		PreviousRequestID:  db.TextOrNull(in.Form.PreviousRequestID),
 		CreatedByAccountID: in.CreatorAccountID,
 		IdempotencyKey:     in.IdempotencyKey,
 		RequestHash:        hash,
@@ -273,6 +283,10 @@ func (s *service) insertHeader(ctx context.Context, q *store.Queries, in createI
 	if isUniqueViolation(err, constraintCreateKey) {
 		// The key of another employee of the same creator: the form differs, so the key is a reuse.
 		return store.PermohonanRequest{}, domainError(CodeIdempotencyConflict, "Kunci permintaan sudah dipakai untuk pengajuan lain")
+	}
+	if isUniqueViolation(err, constraintResubmitOnce) {
+		// The employee lock makes this rare. The index still guards a second resubmit of one parent (BR9, D03).
+		return store.PermohonanRequest{}, domainError(CodeResubmitLimit, "Pengajuan ini sudah pernah diajukan ulang satu kali")
 	}
 	if err != nil {
 		return store.PermohonanRequest{}, fmt.Errorf("permohonan: insert request: %w", err)

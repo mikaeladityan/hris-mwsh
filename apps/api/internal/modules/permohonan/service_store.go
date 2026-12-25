@@ -26,6 +26,8 @@ const (
 	constraintReference  = "permohonan_requests_reference_key"
 	constraintCreateKey  = "permohonan_requests_created_by_account_id_idempotency_key_key"
 	constraintDayOverlap = "permohonan_day_claims_no_overlap"
+	// constraintResubmitOnce is the unique index of BR9: one resubmit per parent.
+	constraintResubmitOnce = "permohonan_requests_previous_request_id_key"
 	// constraintAttendanceOpen is the unique index of BR10: one open request per employee, date, and sub-kind.
 	constraintAttendanceOpen = "permohonan_attendance_one_open_key"
 
