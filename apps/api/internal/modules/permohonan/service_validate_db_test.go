@@ -145,7 +145,9 @@ func TestValidationReadsApprovedDates(t *testing.T) {
 
 // settingsReads is the production reader on a fixture: a real settings.Reader and no placement, so the global value
 // answers.
-func settingsReads(f *fixture) *sqlReads { return newSQLReads(f.pool, noPlacement{}, settings.NewReader()) }
+func settingsReads(f *fixture) *sqlReads {
+	return newSQLReads(f.pool, noPlacement{}, settings.NewReader())
+}
 
 // writeExpireWindow replaces the global versions of permohonan.expire_after_days with one value (nil removes them all).
 func writeExpireWindow(t *testing.T, f *fixture, value *string) {
