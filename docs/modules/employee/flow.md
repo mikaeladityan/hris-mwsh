@@ -352,7 +352,7 @@ The deadline job processes each account in its own transaction: employee row loc
 
 An employee in a final state (INACTIVE, CANCELLED) has a SUSPENDED or deleted account, so the job never selects it. The recipient list can be empty (no holder in the company); the account is still locked and the activity line is written.
 
-## Name tidy-up (planned, job `name-tidy-up`)
+## Name tidy-up (job `name-tidy-up`)
 
 Rules: README → Name tidy-up delta, BR70 to BR82. One shared function, one rule loader, nine write paths, and one read-only command. Nothing here is a state machine.
 

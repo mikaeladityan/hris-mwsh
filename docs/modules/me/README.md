@@ -211,7 +211,7 @@ README and `flow.md` (feature-design step 6, parts A and B) passed on 2026-12-22
 For `ARC`: no contract lock (no OpenAPI, permission, or migration change). The work items are in
 the plan, not in this file.
 
-## Delta: name tidy-up (planned, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
+## Delta: name tidy-up (implemented, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
 
 | Item | Change |
 |---|---|

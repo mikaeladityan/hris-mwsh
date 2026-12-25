@@ -684,18 +684,18 @@ Session 2026-12-23:
 - Decision 2026-12-23 (user and ARC, `/tmp/next/import-common.md`): review before execute (BR50, BR59); execute processes only valid rows and the confirm text names both counts (BR59); execute always runs in a River job and the preview runs in the request (BR42); the run store is Postgres `import_runs`, preview kept 30 minutes and result 7 days (BR50, `flow.md`); a `+` or `-` start is refused unless the column is a number or a phone (BR56); the review table is paged, 20 rows per page (AC85); the platform migration is 00029 (this job adds none).
 - Change of design from the platform (2026-12-23): the preview cache is the table `import_runs` through `platform/importrun`, not a Redis cache. The rule "one run per list" is removed (BR52): the platform execute is unique by `import_id`, and the chunk locks and `ON CONFLICT` already make parallel runs safe.
 
-## Delta: name tidy-up parameter (planned, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
+## Delta: name tidy-up parameter (implemented, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
 
 The job registers one parameter in `platform/hrsettings` (new file `hrsettings_name_tidy.go`, like the calendar and privacy files). It has the global level only, is not sensitive, and has no approval flow. The value is read on the business date of the caller. The editor is the tab "Perapian Nama" (below), not the generic version form.
 
 | Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
 |---|---|---|---|---|---|---|---|
-| `name_tidy.rules` | `settings` | object | `fixed_words`: up to 200 strings of 1 to 30 characters with no white space or control character; `short_capitals_max_letters`: integer 0 to 10 (exact schema: `employee/data.md` → Name tidy-up) | global | no | `{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":3}` | planned |
+| `name_tidy.rules` | `settings` | object | `fixed_words`: up to 200 strings of 1 to 30 characters with no white space or control character; `short_capitals_max_letters`: integer 0 to 10 (exact schema: `employee/data.md` → Name tidy-up) | global | no | `{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":3}` | implemented |
 
 | ID | Rule | Source | Status |
 |---|---|---|---|
-| BR-NT1 | The Settings shell has a tab "Perapian Nama" at `/system-settings/name-tidy` with the guard `settings:read`. The page saves through the existing version route; Settings gets no new endpoint, key, or table. A save needs `settings:manage` and `company:access:all` (BR27) | employee BR71, DQ1 | planned |
-| BR-NT2 | The Settings reader resolves `name_tidy.rules` for the five write paths and the two import jobs of the employee delta; the parameter appears in the generic list like any other, with its Indonesian name and description | employee BR71, BR74 | planned |
+| BR-NT1 | The Settings shell has a tab "Perapian Nama" at `/system-settings/name-tidy` with the guard `settings:read`. The page saves through the existing version route; Settings gets no new endpoint, key, or table. A save needs `settings:manage` and `company:access:all` (BR27) | employee BR71, DQ1 | implemented |
+| BR-NT2 | The Settings reader resolves `name_tidy.rules` for the five write paths and the two import jobs of the employee delta; the parameter appears in the generic list like any other, with its Indonesian name and description | employee BR71, BR74 | implemented |
 
 Screen: [`employee/ui.md`](../employee/ui.md) → Name tidy-up page. The tab row of the shell: `ui.md` → Delta "Tab Perapian Nama". AC: AC169, AC175, AC176 of the employee README.
 

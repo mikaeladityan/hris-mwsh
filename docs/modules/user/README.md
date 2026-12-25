@@ -276,7 +276,7 @@ Ready: 2026-12-22, user (answer "ya"; ASSUMPTION A1–A6 accepted, A5 seen).
 Design: 2026-12-22, SA and ARC (solo, one session): `ui.md`, `api.md`, `data.md`, `flow.md` here; deltas in `rbac` and
 `activity-log`. DESIGN review pending (the orchestrator runs it).
 
-## Delta: name tidy-up (planned, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
+## Delta: name tidy-up (implemented, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
 
 | Item | Change |
 |---|---|

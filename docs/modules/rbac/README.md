@@ -182,7 +182,7 @@ QA scope: black box AC12–AC17 and the shared cases of `settings` AC62–AC88; 
 
 Abuse cases: AB3 | Jabatan by import | A file or column that tries to create a Jabatan or to give permission keys | No such list or column; header check answers 400 | BR12, `settings` BR41 | AC17 | planned. AB4 | Tree race | An import and a manual create write the same sibling name in parallel | The same lock `lockDivisionTree` serializes both; the loser is `skipped` or answers 409 in the manual path (BR8) | BR10 | AC14 | planned.
 
-## Delta: name tidy-up (planned, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
+## Delta: name tidy-up (implemented, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
 
 | Item | Change |
 |---|---|

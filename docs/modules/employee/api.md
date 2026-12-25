@@ -256,20 +256,20 @@ Job `employee-import-platform` (README → Import platform adoption delta, BR60 
 | `GET /api/app/employee/import/batches/{id}` | `failed_row_number` is the source line of the failed row, minimum 2 (BR68). Accepted deviation A-ADP1: a batch staged on the staging server before the deploy can answer 1 until it ends |
 | BFF `POST /api/files/employee-import`, `GET /api/files/employee-import-template` | `handleCsvUpload` and `handleCsvDownload` of `apps/web/src/lib/import-file-route.server.ts` with the fields `company_code` and `work_arrangement` (BR66). The upload route refuses an undeclared field, a repeated field, or a second file with 400 and calls no API; it answers 200 with the `BffResult` on success. The credential route `GET /api/files/employee-import-credentials` keeps its own handler (BR55) |
 
-## Name tidy-up (planned, job `name-tidy-up`)
+## Name tidy-up (job `name-tidy-up`)
 
-No new endpoint and no new field. The name fields of the requests of BR74 are tidied by the service, and the response holds the stored value (BR75). The wire shape does not change, so the OpenAPI spec, `permissions.yaml`, and the generated types do not change [Likely: the plan confirms with `bun run --cwd packages/contract gate`].
+No new endpoint and no new field. The name fields of the requests of BR74 are tidied by the service, and the response holds the stored value (BR75). The wire shape does not change, so the OpenAPI spec, `permissions.yaml`, and the generated types do not change. Check: `git diff --stat origin/staging..HEAD -- packages/contract` prints nothing.
 
 | Endpoint | Change | Status |
 |---|---|---|
-| `POST /api/app/employee/employees`, `PATCH /api/app/employee/employees/{id}` | `full_name`, `preferred_name`, `birth_place` are tidied; the response and the stored `users.first_name` and `last_name` follow BR76 | planned |
-| `PATCH /api/app/me` (`updateProfile`) | `first_name` and `last_name` are each tidied | planned |
-| `POST /api/app/users`, `PATCH /api/app/users/{id}/profile` | the same two fields | planned |
-| `POST /api/app/rbac/positions`, `PATCH /api/app/rbac/positions/{id}` | `name` is tidied before the unique-name check | planned |
-| Employee import upload (`POST /api/app/employee/import/batches`, which stages and previews) | the rules are read once per file at upload; the staged `*_tidy` values are stored, shown in the preview, and used by the publish. The publish job does not read the rules and does not tidy again, so a rule change after the preview does not change the stored spelling (BR47, BR77, AC165) | planned |
-| Data Master import of positions, preview (`POST /api/app/rbac/positions/import/preview`) | the rules are read once; the tidy name builds the key of the `KEY_EXISTS` and duplicate checks only; the cache keeps the typed name | planned |
-| Data Master import of positions, execute (job) | the rules are read once at the job start; the job tidies the cached typed name, re-checks the key, and writes (AC164, AC181) | planned |
-| `POST /api/app/settings/parameters/name_tidy.rules/versions` (existing) | the consumer is the page of `ui.md` → Name tidy-up page; the Settings validation of the schema is the only check | planned |
+| `POST /api/app/employee/employees`, `PATCH /api/app/employee/employees/{id}` | `full_name`, `preferred_name`, `birth_place` are tidied; the response and the stored `users.first_name` and `last_name` follow BR76 | implemented |
+| `PATCH /api/app/me` (`updateProfile`) | `first_name` and `last_name` are each tidied | implemented |
+| `POST /api/app/users`, `PATCH /api/app/users/{id}/profile` | the same two fields | implemented |
+| `POST /api/app/rbac/positions`, `PATCH /api/app/rbac/positions/{id}` | `name` is tidied before the unique-name check | implemented |
+| Employee import upload (`POST /api/app/employee/import/batches`, which stages and previews) | the rules are read once per file at upload; the staged `*_tidy` values are stored, shown in the preview, and used by the publish. The publish job does not read the rules and does not tidy again, so a rule change after the preview does not change the stored spelling (BR47, BR77, AC165) | implemented |
+| Data Master import of positions, preview (`POST /api/app/rbac/positions/import/preview`) | the rules are read once; the tidy name builds the key of the `KEY_EXISTS` and duplicate checks only; the cache keeps the typed name | implemented |
+| Data Master import of positions, execute (job) | the rules are read once at the job start; the job tidies the cached typed name, re-checks the key, and writes (AC164, AC181) | implemented |
+| `POST /api/app/settings/parameters/name_tidy.rules/versions` (existing) | the consumer is the page of `ui.md` → Name tidy-up page; the Settings validation of the schema is the only check | implemented |
 
 Error cases added: a name write answers 500 when the rules parameter has no value or an invalid one (BR79); no status code or error code of an existing path changes. The 409 `Nama posisi sudah digunakan` of a position now compares the tidy name. The paths are in the order of the module docs: employee `README.md` BR74 lists them, and the other modules hold a delta (`rbac`, `me`, `user`, `settings`).
 

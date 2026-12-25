@@ -253,7 +253,7 @@ Parameter `employee.number.format` (Settings catalog): a JSON object `{"width": 
 |---|---|---|---|
 | `status_change_reason` | none by the product; the deployment adds its reasons. Two technical items: `START_DATE` ("Tanggal bergabung tiba", migration `00009_hr_core_seed.sql`) for the start job, and `EMPLOYEE_CREATED` ("Karyawan dibuat", migration `00010_employee_created_reason.sql`) for the first history row of a create (DRAFT to the first state) | Settings master data screen `status-change-reasons` (URL value; the kind name is `status_change_reason`) | implemented |
 
-## Name tidy-up (planned, job `name-tidy-up`)
+## Name tidy-up (job `name-tidy-up`)
 
 No table, column, index, or constraint changes, and no goose migration. A stored name changes only when a later write of that field tidies it (BR78); the seed and the migrations do not run the function. The unique keys of the touched columns need nothing new: `positions.name` has no constraint and the `POSITION_ORDER` lock plus `PositionNameTaken` keep it unique on the tidy value (`platform/rbacadmin/position.go:70`). A case change never breaks the `lower(name)` keys of divisions and contract types, which this job does not touch (BR70).
 
