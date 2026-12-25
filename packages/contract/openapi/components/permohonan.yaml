@@ -616,10 +616,13 @@ PermohonanDayChangeDetail:
 
 PermohonanAttendanceDetail:
   type: object
-  required: [work_date, occurrence_no, attendance_kind, proposed_in, proposed_out]
+  required: [work_date, time_zone, occurrence_no, attendance_kind, proposed_in, proposed_out]
   properties:
     work_date:
       $ref: "#/PermohonanDate"
+    time_zone:
+      type: string
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `proposed_in` and `proposed_out` in it.
     occurrence_no:
       type: integer
       minimum: 1
@@ -988,7 +991,7 @@ ResponsePermohonanInboxOvertimeOrder:
     The detail of one overtime order item, from `approvalinbox.Source.Get` of the module `overtime`. `status`,
     `day_type`, `compensation`, and `steps` use the schemas of `overtime`, so this detail and `ResponseOvertimeOrder`
     accept the same values. `can_decide` is true when the caller may decide the current step now.
-  required: [id, reference, employee_id, employee_name, created_by_name, status, day_type, compensation, window_start, window_end, reason, current_step_order, steps, can_decide]
+  required: [id, reference, employee_id, employee_name, created_by_name, status, day_type, compensation, time_zone, window_start, window_end, reason, current_step_order, steps, can_decide]
   properties:
     id:
       $ref: "./common.yaml#/Guid"
@@ -1006,6 +1009,9 @@ ResponsePermohonanInboxOvertimeOrder:
       $ref: "./overtime.yaml#/OvertimeDayType"
     compensation:
       $ref: "./overtime.yaml#/OvertimeCompensation"
+    time_zone:
+      type: string
+      description: An IANA zone name. The zone of the work location of the employee on the work date of the order; show `window_start` and `window_end` in it.
     window_start:
       $ref: "#/PermohonanInstant"
     window_end:

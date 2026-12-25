@@ -28890,6 +28890,7 @@ components:
       type: object
       required:
         - work_date
+        - time_zone
         - occurrence_no
         - attendance_kind
         - proposed_in
@@ -28897,6 +28898,9 @@ components:
       properties:
         work_date:
           $ref: '#/components/schemas/PermohonanDate'
+        time_zone:
+          type: string
+          description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `proposed_in` and `proposed_out` in it.
         occurrence_no:
           type: integer
           minimum: 1
@@ -29409,6 +29413,7 @@ components:
         - status
         - day_type
         - compensation
+        - time_zone
         - window_start
         - window_end
         - reason
@@ -29432,6 +29437,9 @@ components:
           $ref: '#/components/schemas/OvertimeDayType'
         compensation:
           $ref: '#/components/schemas/OvertimeCompensation'
+        time_zone:
+          type: string
+          description: An IANA zone name. The zone of the work location of the employee on the work date of the order; show `window_start` and `window_end` in it.
         window_start:
           $ref: '#/components/schemas/PermohonanInstant'
         window_end:
@@ -30416,6 +30424,7 @@ components:
         - employee_number
         - employee_name
         - work_date
+        - time_zone
         - window_start
         - window_end
         - window_minutes
@@ -30435,6 +30444,9 @@ components:
           type: string
         work_date:
           $ref: '#/components/schemas/PermohonanDate'
+        time_zone:
+          type: string
+          description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
         window_start:
           $ref: '#/components/schemas/PermohonanInstant'
         window_end:
@@ -30532,6 +30544,7 @@ components:
         - employee_name
         - created_by_name
         - work_date
+        - time_zone
         - window_start
         - window_end
         - window_minutes
@@ -30564,6 +30577,9 @@ components:
           type: string
         work_date:
           $ref: '#/components/schemas/PermohonanDate'
+        time_zone:
+          type: string
+          description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
         window_start:
           $ref: '#/components/schemas/PermohonanInstant'
         window_end:
@@ -30722,6 +30738,7 @@ components:
         - employee_id
         - employee_name
         - work_date
+        - time_zone
         - window_start
         - window_end
         - proposed_minutes
@@ -30740,6 +30757,9 @@ components:
           type: string
         work_date:
           $ref: '#/components/schemas/PermohonanDate'
+        time_zone:
+          type: string
+          description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
         window_start:
           $ref: '#/components/schemas/PermohonanInstant'
         window_end:
@@ -30808,6 +30828,7 @@ components:
         - employee_id
         - employee_name
         - work_date
+        - time_zone
         - window_start
         - window_end
         - day_type
@@ -30831,6 +30852,9 @@ components:
           type: string
         work_date:
           $ref: '#/components/schemas/PermohonanDate'
+        time_zone:
+          type: string
+          description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start`, `window_end`, and `worked_intervals` in it.
         window_start:
           $ref: '#/components/schemas/PermohonanInstant'
         window_end:
