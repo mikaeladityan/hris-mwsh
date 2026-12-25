@@ -29,6 +29,18 @@ describe("FormEmployeeImportUploadSchema (AC47 UX side)", () => {
     expect(FormEmployeeImportUploadSchema.safeParse({ file, work_arrangement: "X".repeat(101) }).success).toBe(false);
   });
 
+  test("the work_arrangement messages use the term Mode kerja", () => {
+    const file = { name: "talenta.csv", size: 10 };
+    const messageOf = (work_arrangement: unknown) => {
+      const result = FormEmployeeImportUploadSchema.safeParse({ file, work_arrangement });
+      return result.success ? "" : result.error.issues.map((issue) => issue.message).join(" | ");
+    };
+    expect(messageOf(5)).toContain("Mode kerja");
+    expect(messageOf("X".repeat(101))).toContain("Mode kerja");
+    expect(messageOf(5).toLowerCase()).not.toContain("pola kerja");
+    expect(messageOf("X".repeat(101)).toLowerCase()).not.toContain("pola kerja");
+  });
+
   test("a missing file or a non-file value fails", () => {
     expect(FormEmployeeImportUploadSchema.safeParse({}).success).toBe(false);
     expect(FormEmployeeImportUploadSchema.safeParse({ file: "a.csv" }).success).toBe(false);
