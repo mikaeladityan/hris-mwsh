@@ -100,6 +100,29 @@ func TestCreate(t *testing.T) {
 		}
 	})
 
+	// BR74 (name tidy-up): the function takes a tidy name from its caller and never reads Settings. With no
+	// `name_tidy.rules` version in the database, a loader call would fail; this create succeeds. The package
+	// The delete and the create run in one transaction that rolls back, so the delete never reaches the package
+	// database (ntbe-r1-s9-F3).
+	t.Run("creates an account with a full name and reads no Settings", func(t *testing.T) {
+		errRollback := errors.New("rollback after the checks")
+		err := inTx(t, pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `DELETE FROM settings_parameter_versions WHERE parameter_key = 'name_tidy.rules'`); err != nil {
+				return err
+			}
+			if _, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
+				Email: "named@example.test", PasswordHash: "h", RoleID: "narrow", Status: accountadmin.StatusActive,
+				FullName: "Budi Santoso", EmployeeNumber: "N-NAMED",
+			}); err != nil {
+				return err
+			}
+			return errRollback
+		})
+		if !errors.Is(err, errRollback) {
+			t.Fatalf("Create with no name_tidy.rules value: %v", err)
+		}
+	})
+
 	t.Run("a taken email answers 409 and leaves one row", func(t *testing.T) {
 		err := inTx(t, pool, func(tx pgx.Tx) error {
 			_, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{Email: "new@example.test", PasswordHash: "h", RoleID: "narrow", Status: accountadmin.StatusActive})

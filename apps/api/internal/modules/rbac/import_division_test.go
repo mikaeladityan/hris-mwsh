@@ -21,8 +21,10 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // importFixture is one import test: the service with a job client and the uploader.
@@ -50,7 +52,7 @@ func newImportFixture(t *testing.T) importFixture {
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	return importFixture{
-		env: e, svc: rbac.NewService(e.pool, logger).WithJobs(client),
+		env: e, svc: rbac.NewService(e.pool, logger, hrsettings.NewPolicy(settings.NewReader()), time.Now, time.UTC).WithJobs(client),
 		ctx: auth.WithUser(context.Background(), auth.User{ID: e.superID, Email: "superadmin@test.local"}),
 		d:   deps.Deps{Pool: e.pool, Logger: logger, Now: time.Now},
 	}

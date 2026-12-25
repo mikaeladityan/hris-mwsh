@@ -421,6 +421,7 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"employee.number.format", "employee.password_change.deadline_days", "employee.required_fields",
 		"employee.username.self_change_interval_days",
 		"master_data.import.max_rows",
+		"name_tidy.rules",
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types", "notification.quiet_hours",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
@@ -458,8 +459,9 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 	// fifteen schedule values (plan N5, T57, and the two import caps of T44), the Data Master import row cap
 	// (settings BR43), six employee-import values, and the ten attendance values (BR30, T9).
 	// The country code of the account links adds one (AA-BR13). The two link lifetimes are sensitive and seed nothing.
-	if got.SeededParameterVersions != 56 {
-		t.Fatalf("seeded parameter versions = %d, want 56 (types, TTL, quiet hours, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, six employee import keys, ten attendance keys, and the link country code)", got.SeededParameterVersions)
+	// The name tidy-up rules add one (BR71).
+	if got.SeededParameterVersions != 57 {
+		t.Fatalf("seeded parameter versions = %d, want 57 (types, TTL, quiet hours, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, six employee import keys, ten attendance keys, the link country code, and the name tidy-up rules)", got.SeededParameterVersions)
 	}
 	var rowCap string
 	if err := pool.QueryRow(context.Background(),

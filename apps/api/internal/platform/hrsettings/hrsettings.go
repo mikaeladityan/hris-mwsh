@@ -218,6 +218,9 @@ func RegisterCatalog(reg *settings.Registry) error {
 	if err := registerPrivacy(reg); err != nil {
 		return err
 	}
+	if err := registerNameTidy(reg); err != nil {
+		return err
+	}
 	return registerAttendance(reg)
 }
 

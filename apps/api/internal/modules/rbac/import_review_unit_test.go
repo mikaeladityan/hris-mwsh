@@ -5,6 +5,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 )
 
 // Unit tests of the review step of the structure imports. They need no database.
@@ -124,7 +125,7 @@ func TestReviewPositionsRecordsTheFirstRowOfANameWithAFormulaInTheFlag(t *testin
 		},
 	}
 
-	rv := reviewPositions(table, nil)
+	rv := reviewPositions(table, nil, nametidy.Rules{})
 
 	reviewIssue(t, rv, 2, csvimport.CodeFormulaCharacter)
 	dup := reviewIssue(t, rv, 3, importCodeDuplicateKey)
@@ -147,7 +148,7 @@ func TestReviewPositionsRecordsTheFirstRowOfANameWithABadFlag(t *testing.T) {
 		},
 	}
 
-	rv := reviewPositions(table, nil)
+	rv := reviewPositions(table, nil, nametidy.Rules{})
 
 	reviewIssue(t, rv, 2, importCodeInvalidFlag)
 	dup := reviewIssue(t, rv, 3, importCodeDuplicateKey)

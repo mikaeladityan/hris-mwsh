@@ -38,6 +38,7 @@ type roleSeed struct {
 func (e *env) seedWorld() {
 	e.t.Helper()
 	dbtest.ResetAccessData(e.t, e.pool)
+	dbtest.SeedNameTidyRules(e.t, e.pool) // the reset removed the catalog seed; a create and a profile update read it
 	e.exec(`TRUNCATE logging_activities`)
 	rank := 10
 	dbtest.SeedPosition(e.t, e.pool, posReg, &rank, false)

@@ -102,6 +102,36 @@ func (q *Queries) InsertRole(ctx context.Context, arg InsertRoleParams) (string,
 	return id, err
 }
 
+const listPositionNames = `-- name: ListPositionNames :many
+SELECT id, name FROM positions
+`
+
+type ListPositionNamesRow struct {
+	ID   string
+	Name string
+}
+
+// Every position, a system one too: the key check of employee BR74 compares each stored name in Go.
+func (q *Queries) ListPositionNames(ctx context.Context) ([]ListPositionNamesRow, error) {
+	rows, err := q.db.Query(ctx, listPositionNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPositionNamesRow{}
+	for rows.Next() {
+		var i ListPositionNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPositionSlugsWithPrefix = `-- name: ListPositionSlugsWithPrefix :many
 SELECT slug FROM positions WHERE starts_with(slug, $1::text)
 `

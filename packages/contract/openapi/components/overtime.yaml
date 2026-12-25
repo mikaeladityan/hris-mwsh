@@ -222,7 +222,7 @@ RequestOvertimeDecline:
 OvertimeOrderRow:
   type: object
   description: A row of the order list.
-  required: [id, reference, employee_id, employee_number, employee_name, work_date, window_start, window_end, window_minutes, day_type, compensation, status]
+  required: [id, reference, employee_id, employee_number, employee_name, work_date, time_zone, window_start, window_end, window_minutes, day_type, compensation, status]
   properties:
     id:
       $ref: "./common.yaml#/Guid"
@@ -236,6 +236,10 @@ OvertimeOrderRow:
       type: string
     work_date:
       $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
     window_start:
       $ref: "./permohonan.yaml#/PermohonanInstant"
     window_end:
@@ -291,7 +295,7 @@ ResponseOvertimeOrder:
     `my_step_order` is the `PENDING` step that waits for the caller and is null when no step waits for the caller; the
     page shows the link to the Antrean Persetujuan only when `my_step_order` is non-null. An order outside the scope and a missing order give the
     same 404 body.
-  required: [id, reference, status, employee_id, employee_number, employee_name, created_by_name, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, current_step_order, my_step_order, steps, realization, accepted_at, decided_at, cancelled_at, created_at, row_version]
+  required: [id, reference, status, employee_id, employee_number, employee_name, created_by_name, work_date, time_zone, window_start, window_end, window_minutes, day_type, compensation, reason, current_step_order, my_step_order, steps, realization, accepted_at, decided_at, cancelled_at, created_at, row_version]
   properties:
     id:
       $ref: "./common.yaml#/Guid"
@@ -309,6 +313,10 @@ ResponseOvertimeOrder:
       type: string
     work_date:
       $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
     window_start:
       $ref: "./permohonan.yaml#/PermohonanInstant"
     window_end:
@@ -476,7 +484,7 @@ OvertimeWorkedInterval:
 OvertimeRealizationRow:
   type: object
   description: A row of the HR list of realizations. `verified_minutes` is null before the first verification.
-  required: [id, order_id, order_reference, employee_id, employee_name, work_date, window_start, window_end, proposed_minutes, verified_minutes, status]
+  required: [id, order_id, order_reference, employee_id, employee_name, work_date, time_zone, window_start, window_end, proposed_minutes, verified_minutes, status]
   properties:
     id:
       $ref: "./common.yaml#/Guid"
@@ -490,6 +498,10 @@ OvertimeRealizationRow:
       type: string
     work_date:
       $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
     window_start:
       $ref: "./permohonan.yaml#/PermohonanInstant"
     window_end:
@@ -539,7 +551,7 @@ ResponseOvertimeRealization:
     One realization. `worked_intervals` holds every attendance pair that the proposal used, so HR sees the breaks. It is
     empty when no complete pair exists. `revision_no` is the current revision (0 before the first verification); the
     form sends it as `expected_revision`. `verifications` is the history, oldest first.
-  required: [id, order_id, order_reference, employee_id, employee_name, work_date, window_start, window_end, day_type, compensation, status, proposed_minutes, worked_intervals, revision_no, verified_minutes, verifications]
+  required: [id, order_id, order_reference, employee_id, employee_name, work_date, time_zone, window_start, window_end, day_type, compensation, status, proposed_minutes, worked_intervals, revision_no, verified_minutes, verifications]
   properties:
     id:
       $ref: "./common.yaml#/Guid"
@@ -553,6 +565,10 @@ ResponseOvertimeRealization:
       type: string
     work_date:
       $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start`, `window_end`, and `worked_intervals` in it.
     window_start:
       $ref: "./permohonan.yaml#/PermohonanInstant"
     window_end:
