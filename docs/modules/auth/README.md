@@ -977,3 +977,25 @@ Round 4: APPROVED with one low finding. ID = `aa4-s0-F<n>`.
 | ID | Disposition |
 |---|---|
 | aa4-s0-F1 | Fixed. AA-AC39 first Given is split into short sentences. The count after the issue and the redeem of the same link after the fault clears stay |
+
+## LF Login form (bugfix, issues #122 and #133, 2026-12-25)
+
+Frontend only. The API, the contract, and the login rules of the employee module (BR42, BR43, BR57, BR58) do not change.
+
+### LF Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| LF-BR1 | The sign-in form refuses white space **inside** the identifier (space, tab, no-break space). The field shows the message "Email, nomor karyawan, atau username tidak boleh berisi spasi". The form sends no request. White space at the edges is trimmed first and stays valid (employee BR57). No valid identifier holds white space: the email format, the employee number (BR42), and the username (BR58). The check is on the format only and does not show whether an account exists (BR43). The form does not remove the space for the user. | Issue #122; employee BR42, BR43, BR57, BR58 | `RequestLoginSchema` (`packages/shared/src/auth/auth.schema.ts`) | implemented |
+| LF-BR2 | Before the page script runs, the sign-in form must not put a typed value in the URL. The form has `method="post"`, and its submit button is disabled in the server HTML until the page is ready (this also blocks the Enter key). After hydration the button is enabled, and the form sends through the existing mutation. | Issue #133 | `login-form.tsx`, `Form` (`method` prop) | implemented |
+
+### LF Acceptance criteria
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| LF-AC1 | LF-BR1 | Given the identifier `staff. name@example.com` (or a tab or a no-break space inside), when the user submits, then the field shows the LF-BR1 message and no request leaves the browser. | `/login` | `packages/shared/src/auth/auth.schema.test.ts`, `apps/web/src/test/auth/login-identifier.test.tsx` |
+| LF-AC2 | LF-BR1 | Given an identifier with white space only at the edges, then it is trimmed and sent. Given an email, an employee number, or a username without a space, then it passes. | `/login` | `packages/shared/src/auth/auth.schema.test.ts`, `apps/web/src/test/auth/login-identifier.test.tsx` |
+| LF-AC3 | LF-BR2 | Given the server HTML of `/login` (before hydration), then the form has `method="post"` and the submit button is disabled. | `/login` | `apps/web/src/test/auth/login-prehydration.test.tsx` |
+| LF-AC4 | LF-BR2 | Given the page is ready, then the submit button is enabled and a valid submit sends the request. | `/login` | `apps/web/src/test/auth/login-prehydration.test.tsx`, `apps/web/src/test/auth/login-identifier.test.tsx` |
+
+User action (not code, issue #133): check the server access logs for old `/login?...` entries that hold a typed value, and change each password that a log shows.

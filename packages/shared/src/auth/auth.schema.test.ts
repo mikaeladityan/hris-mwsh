@@ -62,6 +62,22 @@ describe("RequestLoginSchema (sign-in form, BR43, BR58)", () => {
     expect(RequestLoginSchema.safeParse({ identifier: "a@b.co", password: "x".repeat(129) }).success).toBe(false);
   });
 
+  test("LF-AC1: refuses white space inside the identifier with a field message", () => {
+    const message = "Email, nomor karyawan, atau username tidak boleh berisi spasi";
+    for (const identifier of ["staff. name@example.com", "staff\tname@example.com", "staff\u00a0name@example.com", "a @b.co", "a@ b.co", "MDL 202612220001"]) {
+      const result = RequestLoginSchema.safeParse({ identifier, password: "x" });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((issue) => issue.message)).toEqual([message]);
+      expect(result.error?.issues[0]?.path).toEqual(["identifier"]);
+    }
+  });
+
+  test("LF-AC2: white space at the edges is still trimmed and accepted (BR57)", () => {
+    for (const identifier of ["  a@b.co  ", "\ta@b.co\n", "\u00a0a@b.co\u00a0"]) {
+      expect(RequestLoginSchema.parse({ identifier, password: "x" }).identifier).toBe("a@b.co");
+    }
+  });
+
   test("toRequestLogin builds the generated request with identifier and no email", () => {
     const values = RequestLoginSchema.parse({ identifier: "A@B.co", password: "secret" });
 
