@@ -2639,7 +2639,8 @@ const readTimeOffForDates = `-- name: ReadTimeOffForDates :many
 SELECT c.employee_id, c.work_date,
        COALESCE(t.type_snapshot ->> 'code', ri.code)::text AS type_code,
        COALESCE(t.type_snapshot ->> 'name', ri.name)::text AS type_name,
-       lower(c.slot)::int4 AS slot_from, upper(c.slot)::int4 AS slot_to, lt.excuses_attendance
+       lower(c.slot)::int4 AS slot_from, upper(c.slot)::int4 AS slot_to,
+       COALESCE((t.type_snapshot ->> 'excuses_attendance')::boolean, lt.excuses_attendance)::boolean AS excuses_attendance
 FROM unnest($1::text[]) WITH ORDINALITY AS pe(employee_id, n)
 JOIN unnest($2::date[]) WITH ORDINALITY AS pd(work_date, n) ON pd.n = pe.n
 JOIN permohonan_day_claims c ON c.employee_id = pe.employee_id AND c.work_date = pd.work_date
@@ -2674,7 +2675,8 @@ type ReadTimeOffForDatesRow struct {
 // A PENDING request never matches (BR14, AC14). Two half-day claims on one date give two rows. The slot comes back as
 // its two bounds: [0,2) FULL, [0,1) MORNING, [1,2) AFTERNOON. The code and the name come from the snapshot of the
 // request, so a later rename of the leave type does not change an approved claim (BR14). A row with no such snapshot
-// key falls back to the master. excuses_attendance still comes from the master: the snapshot does not hold it yet.
+// key falls back to the master. excuses_attendance follows the same rule: the snapshot holds it since the leave
+// TypeReader fills it, and a request with an older snapshot falls back to the master.
 func (q *Queries) ReadTimeOffForDates(ctx context.Context, arg ReadTimeOffForDatesParams) ([]ReadTimeOffForDatesRow, error) {
 	rows, err := q.db.Query(ctx, readTimeOffForDates, arg.EmployeeIds, arg.WorkDates)
 	if err != nil {

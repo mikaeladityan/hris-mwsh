@@ -360,6 +360,7 @@ type typeSnapshot struct {
 	Deducts             string `json:"deducts"`
 	CountBasis          string `json:"count_basis"`
 	AllowsHalfDay       bool   `json:"allows_half_day"`
+	ExcusesAttendance   bool   `json:"excuses_attendance"`
 	AttachmentRequired  bool   `json:"attachment_required"`
 	AttachmentAllowed   bool   `json:"attachment_allowed"`
 	MaxDaysPerRequest   int    `json:"max_days_per_request"`
@@ -374,7 +375,7 @@ func insertDetail(ctx context.Context, q *store.Queries, header store.Permohonan
 		t := c.Type
 		raw, err := json.Marshal(typeSnapshot{
 			Code: t.Code, Name: t.Name, Deducts: string(t.Deducts), CountBasis: string(t.CountBasis), AllowsHalfDay: t.AllowsHalfDay,
-			AttachmentRequired: t.AttachmentRequired, AttachmentAllowed: t.AttachmentAllowed, MaxDaysPerRequest: t.MaxDaysPerRequest,
+			ExcusesAttendance: t.ExcusesAttendance, AttachmentRequired: t.AttachmentRequired, AttachmentAllowed: t.AttachmentAllowed, MaxDaysPerRequest: t.MaxDaysPerRequest,
 			BackdateMaxWorkDays: t.BackdateMaxWorkDays, AttachmentFromDay: t.AttachmentFromDay,
 		})
 		if err != nil {

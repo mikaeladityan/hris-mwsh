@@ -113,6 +113,29 @@ func TestTimeOffReaderUsesTypeSnapshot(t *testing.T) {
 	}
 }
 
+// BR14 (s12-F1): excuses_attendance of an approved claim comes from the snapshot of the request, so a later change of the
+// type does not turn an excused day into an absence. A snapshot with no such key falls back to the master.
+func TestTimeOffReaderUsesSnapshotExcusesAttendance(t *testing.T) {
+	e := newCreateEnv(t)
+	seedLeaveTypeAttributes(t, e, "lt-t85-annual", "T85ANNUAL", "Cuti Tahunan", true)
+	snapshot := timeOffClaim(t, e, "lt-t85-annual", 15, store.PermohonanDayPartFULL, store.PermohonanStatusAPPROVED)
+	older := timeOffClaim(t, e, "lt-t85-annual", 16, store.PermohonanDayPartFULL, store.PermohonanStatusAPPROVED)
+	execSQL(t, e.pool, `UPDATE permohonan_time_off SET type_snapshot = '{"code":"A","name":"A","excuses_attendance":true}' WHERE request_id = $1`, snapshot.ID)
+	execSQL(t, e.pool, `UPDATE permohonan_time_off SET type_snapshot = '{"code":"A","name":"A"}' WHERE request_id = $1`, older.ID)
+	execSQL(t, e.pool, `UPDATE leave_types SET excuses_attendance = false WHERE item_id = 'lt-t85-annual'`)
+
+	got, err := timeOffReader{}.TimeOffForDates(context.Background(), e.pool, []timeoffports.EmployeeDate{pair(e.emp1, 15), pair(e.emp1, 16)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := got[pair(e.emp1, 15)]; len(c) != 1 || !c[0].ExcusesAttendance {
+		t.Fatalf("claims %+v, want the snapshot flag true although the master is false", c)
+	}
+	if c := got[pair(e.emp1, 16)]; len(c) != 1 || c[0].ExcusesAttendance {
+		t.Fatalf("claims %+v, want the master flag false for a snapshot with no key", c)
+	}
+}
+
 // T51 (s12-F2): the date filter of the HR list uses the day of the cancelled claim, not the submit date. The request is
 // submitted on 25 December and cancels 20 December. The filter 20 December finds it in the count.
 func TestHRListDateFilterUsesCancellationClaimDate(t *testing.T) {
