@@ -37,19 +37,20 @@ func withoutNameTidyRules(t *testing.T, e *env) {
 	})
 }
 
-func TestAC153_TheOwnProfileUpdateTidiesEachSentNameByItself(t *testing.T) {
+// AC159 (BR74, BR76): the own profile tidies each of the two names by itself, with the input of the AC text.
+func TestAC159_TheOwnProfileUpdateTidiesEachSentNameByItself(t *testing.T) {
 	e := newEnv(t)
 	e.account("a1")
 
-	rec := e.as(e.token("a1"), http.MethodPatch, "/api/app/me", map[string]any{"first_name": "  BUDI  ", "last_name": " sANTOSO   wIBOWO "})
+	rec := e.as(e.token("a1"), http.MethodPatch, "/api/app/me", map[string]any{"first_name": "SITI", "last_name": "nur'aini"})
 
 	wantStatus(t, rec, 200)
 	profile := get[map[string]any](t, objectOf(t, rec), "profile")
-	if profile["first_name"] != "Budi" || profile["last_name"] != "Santoso Wibowo" {
-		t.Fatalf("profile = %v, want Budi and Santoso Wibowo", profile)
+	if profile["first_name"] != "Siti" || profile["last_name"] != "Nur'aini" {
+		t.Fatalf("profile = %v, want Siti and Nur'aini", profile)
 	}
-	if got := queryOne(t, e.pool, `SELECT first_name || '|' || last_name FROM users WHERE account_id = 'a1'`); got != "Budi|Santoso Wibowo" {
-		t.Fatalf("stored names = %q, want Budi|Santoso Wibowo", got)
+	if got := queryOne(t, e.pool, `SELECT first_name || '|' || last_name FROM users WHERE account_id = 'a1'`); got != "Siti|Nur'aini" {
+		t.Fatalf("stored names = %q, want Siti|Nur'aini", got)
 	}
 }
 

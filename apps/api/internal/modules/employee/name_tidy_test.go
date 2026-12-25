@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 )
 
 // Tests of the name tidy-up on the employee write paths (employee README BR70 to BR79). They run on the real test
@@ -280,6 +281,51 @@ func TestS11_AReplayOfAFinishedCreateAnswersFirstEvenWhenTheRulesAreGone(t *test
 	// error with no new row, so the status must be exactly 500 (AC168, ntbe-r2-s3-F1).
 	wantStatus(t, e.do(http.MethodPost, createPath, e.managerToken(), fresh), http.StatusInternalServerError)
 	e.wantNothingSaved(before)
+}
+
+// AC166 (second clause), BR70: nik, phone, and address_residential are not tidied. The create, the import create, and
+// the edit store them as sent, after the trim that already exists. A NIK holds 16 digits only (BR44), so it has no
+// capitals or double spaces to keep; the check still proves that no tidy touches it. QA ids: BB22, WB1, Q2.
+const (
+	untidyPhone   = "0812  3456  7890"
+	untidyAddress = "JL. MAWAR   raya  NO 5 RT 01"
+	untidyNIK     = "3201010101010001"
+)
+
+func TestAC166_TheCreateStoresPhoneAsSent(t *testing.T) {
+	e := newEnv(t)
+	in := e.body()
+	in.Phone = strPtr(untidyPhone)
+
+	out := e.created(in)
+
+	if got := queryString(t, e.pool, `SELECT phone FROM employees WHERE id = $1`, out.Id); got != untidyPhone {
+		t.Fatalf("stored phone = %q, want %q (not tidied)", got, untidyPhone)
+	}
+}
+
+func TestAC166_TheImportCreateStoresNikAndAddressAsSent(t *testing.T) {
+	h := newHTTPEnv(t)
+	in := h.importBody()
+	in.Phone = strPtr(untidyPhone)
+
+	out := h.createdAsImport(in, employee.CreateExtras{NIK: untidyNIK, AddressResidential: untidyAddress})
+
+	if got := queryString(t, h.pool, `SELECT phone || '|' || nik || '|' || address_residential FROM employees WHERE id = $1`, out.Id); got != untidyPhone+"|"+untidyNIK+"|"+untidyAddress {
+		t.Fatalf("stored phone, nik, address = %q, want %q (not tidied)", got, untidyPhone+"|"+untidyNIK+"|"+untidyAddress)
+	}
+}
+
+func TestAC166_TheEditStoresNikPhoneAndAddressAsSent(t *testing.T) {
+	h := newHTTPEnv(t)
+	created := h.created(h.body())
+
+	rec := h.patch(h.editorToken(), created.Id, `{"phone":"`+untidyPhone+`","nik":"`+untidyNIK+`","address_residential":"`+untidyAddress+`"}`)
+
+	wantStatus(t, rec, http.StatusOK)
+	if got := queryString(t, h.pool, `SELECT phone || '|' || nik || '|' || address_residential FROM employees WHERE id = $1`, created.Id); got != untidyPhone+"|"+untidyNIK+"|"+untidyAddress {
+		t.Fatalf("stored phone, nik, address = %q, want %q (not tidied)", got, untidyPhone+"|"+untidyNIK+"|"+untidyAddress)
+	}
 }
 
 func TestS05_AnEditOutsideTheCompanyScopeAnswers404AndKeepsTheName(t *testing.T) {
