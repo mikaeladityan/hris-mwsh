@@ -26,16 +26,25 @@ describe("/system-settings/name-tidy without a session (AC169)", () => {
     const HREF = "/system-settings/name-tidy";
 
     it("is a descendant of the guarded shell route", () => {
-        // The route tree import runs the `update` calls that bind each route to its parent.
-        expect(routeTree).toBeTruthy();
-        const ids: string[] = [];
+        // TanStack fills `route.id` in the router init, so the router is built first (ntqg-r2-s0-F1).
+        createRouter({
+            routeTree,
+            history: createMemoryHistory({ initialEntries: [HREF] }),
+            context: { store: createStore(), queryClient: new QueryClient() } as never,
+        });
+        const shell = AppRoute as unknown as RouteNode;
+        expect(typeof shell.id).toBe("string");
+        expect(shell.id.length).toBeGreaterThan(0);
+        const chain: RouteNode[] = [];
         let node: RouteNode | undefined = NameTidyRoute as unknown as RouteNode;
         while (node) {
-            ids.push(node.id);
+            expect(typeof node.id).toBe("string");
+            chain.push(node);
             node = node.options.getParentRoute?.();
         }
 
-        expect(ids).toContain((AppRoute as unknown as RouteNode).id);
+        // Compare by object identity: the parent chain of the page route must pass through the shell route object.
+        expect(chain.some((route) => route === shell)).toBe(true);
     });
 
     it("sends a visitor who opens the page URL to login with the page path as next", async () => {
