@@ -7,7 +7,7 @@ Scope: apps/api (internal/platform/{approval,approvalinbox,attendanceports,timeo
 Skill: backend-security-review
 Findings: no high and no medium finding. 4 low findings, all accepted with an owner: L1 (`SubordinateTree` has no row cap, owner T39 and T61 callers), L2 (`IsActiveOn` takes an unbounded date list, owner T39), L3 (the calendar port of `internal/app/app.go` has no range read yet, so a range reads the calendar once for each date, bounded by 732; owner T70), L4 (`dbtest.ResetAccessData` does not name `schedule_day_exceptions`; test hygiene, no gap found). Details are below.
 Remediation: none needed in this track. L1 to L3 move to the tasks that add the first caller or route. L4 needs no change: `TRUNCATE accounts ... CASCADE` reaches the table through its foreign key, and the plannedwork fixture also truncates it.
-Re-review: pending the first scan after the commit of this file.
+Re-review: no fix was needed, so no code was checked again. `bun test scripts` passed (283 tests). After the commit of this file (`ead4d1be`), `bun run check:security -- --base 2cf9e3a9 --head HEAD` printed `security-quality: PASS (61 changed files, 1 security scope(s))`. The full `check:security` and the Go gates run in CI probe C2.
 Status: PASS
 
 ## Entry points reviewed: 0 routes
