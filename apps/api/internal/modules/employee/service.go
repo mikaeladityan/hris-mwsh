@@ -43,6 +43,9 @@ type Service struct {
 	// makes a file, so only the download reads it (A9 step 1). It is nil when IMPORT_CREDENTIAL_KEY is not set. It
 	// never reaches a log, a database row, or an error.
 	credentialKey []byte
+	// onNameTidyRules runs after each read of the tidy rules, with the business date of the read. It is nil in
+	// production; a test counts the reads and moves its clock (BR77).
+	onNameTidyRules func(on time.Time)
 	// importJobs is the River client that inserts the publish job of an approved batch (BR32). It is nil in a
 	// process that approves nothing; the approve then refuses, so no batch is APPROVED without its job (J02).
 	importJobs *river.Client[pgx.Tx]

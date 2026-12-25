@@ -2,13 +2,15 @@ import { z } from "zod";
 import type { ContractSchema } from "../lib/contract.ts";
 
 // Form of the sign-in page. One field takes the login email, the employee number, or the username (BR43, BR58).
-// The API lower-cases and looks it up; the form only trims and lower-cases so the text is stable.
+// The API lower-cases and looks it up; the form trims, refuses white space inside, and lower-cases so the text is stable.
 export const RequestLoginSchema = z.object({
   identifier: z
     .string({ message: "Email, nomor karyawan, atau username wajib diisi" })
     .trim()
     .min(1, "Email, nomor karyawan, atau username wajib diisi")
     .max(100, "Maksimal 100 karakter")
+    // No valid identifier holds white space (email format, BR42, BR58). The trim above keeps edge spaces valid (BR57).
+    .refine((value) => !/\s/u.test(value), "Email, nomor karyawan, atau username tidak boleh berisi spasi")
     .transform((value) => value.toLowerCase()),
   password: z.string().min(1).max(128),
 });

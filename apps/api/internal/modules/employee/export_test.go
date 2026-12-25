@@ -24,6 +24,12 @@ var (
 	DecryptCredentials = decryptCredentials
 )
 
+// ObserveNameTidyRulesForTest sets a function that runs after each read of the tidy rules, with the business date of
+// the read (BR77).
+func (s *Service) ObserveNameTidyRulesForTest(f func(on time.Time)) {
+	s.onNameTidyRules = f
+}
+
 // ImportPublishTimeout is the River timeout of the publish job.
 func ImportPublishTimeout() time.Duration { return importPublishTimeout }
 

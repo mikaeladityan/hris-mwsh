@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
@@ -256,6 +258,109 @@ func (e *env) tracedService(counter *statementCounter) *employee.Service {
 	svc := employee.NewService(traced, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta",
 		hrsettings.NewPolicy(settings.NewReader()))
 	return svc
+}
+
+// AC165 (BR77): the preview and the stored row use the rules in force at the upload. With `von` in the fixed words,
+// `Hans Von Braun` is `Hans von Braun` in the staged column that the preview shows and in the employee row.
+func TestAC165_TheUploadTidiesWithTheLoadedRules(t *testing.T) {
+	e := newEnv(t)
+	// The uploader may not create a position or a Jabatan (BR50), so the tidy position exists with a Jabatan in `div`.
+	dbtest.SeedPosition(t, e.pool, "Kepala von Gudang", nil, false)
+	dbtest.SeedRole(t, e.pool, "role-kvg", "div", "Kepala von Gudang", nil)
+	ctx := e.stager(importKeys...)
+	e.setSetting(nameTidyKey, `{"fixed_words":["von"],"short_capitals_max_letters":3}`)
+
+	batch := e.mustStage(ctx, e.goodRow(csvRow{"full_name": "Hans Von Braun", "position": "kepala Von gudang"}))
+
+	got := queryString(t, e.pool, `SELECT full_name_tidy || '|' || position_tidy FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
+	if got != "Hans von Braun|Kepala von Gudang" {
+		t.Fatalf("staged tidy columns = %q, want Hans von Braun|Kepala von Gudang", got)
+	}
+	e.publishStaged(batch)
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employees WHERE full_name = 'Hans von Braun'`); n != 1 {
+		t.Fatal("the stored employee does not hold the tidy name")
+	}
+}
+
+// BR77: the AC99 results hold for the first value that the catalog gives, through the whole upload.
+func TestAC99_TheUploadWithTheFirstValueTidiesTheNames(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+
+	batch := e.mustStage(ctx, e.goodRow(csvRow{"full_name": "BUDI  SANTOSO", "preferred_name": "bin ANI", "birth_place": "jakarta barat"}))
+
+	got := queryString(t, e.pool, `SELECT full_name_tidy || '|' || preferred_name_tidy || '|' || birth_place_tidy FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
+	if got != "Budi Santoso|bin Ani|Jakarta Barat" {
+		t.Fatalf("staged tidy columns = %q, want Budi Santoso|bin Ani|Jakarta Barat", got)
+	}
+}
+
+// BR77: the upload reads the rules exactly once per file, whatever the number of rows. The service calls the observer
+// after each read of `name_tidy.rules` (and of no other value), so a second read per upload fails both counts.
+func TestAC165_TheUploadReadsTheRulesOncePerFile(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	reads := 0
+	e.svc.ObserveNameTidyRulesForTest(func(time.Time) { reads++ })
+
+	for _, n := range []int{2, 60} {
+		rows := make([]csvRow, 0, n)
+		for i := 0; i < n; i++ {
+			rows = append(rows, e.goodRow(nil))
+		}
+		reads = 0
+		if _, err := stageBytes(e.svc, ctx, fileOf(rows...), "", ""); err != nil {
+			t.Fatalf("stage %d rows: %v", n, err)
+		}
+		if reads != 1 {
+			t.Fatalf("the rules were read %d times for %d rows, want exactly 1 (one read per file)", reads, n)
+		}
+	}
+}
+
+// One upload uses one business date: the day of the rules read is the day of the row checks. The clock moves to the
+// next day right after the rules read, so a second businessDate call inside the upload would see the next day and
+// accept a birth date of that day. With one call the birth date is in the future and the row fails (BR77).
+func TestAC165_TheUploadTakesTheBusinessDateOnce(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	day := clock()
+	svc := employee.NewService(e.pool, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return day }, "Asia/Jakarta",
+		hrsettings.NewPolicy(settings.NewReader()))
+	svc.ObserveNameTidyRulesForTest(func(time.Time) { day = day.AddDate(0, 0, 1) })
+
+	nextDay := clock().AddDate(0, 0, 1).Format("2006-01-02")
+	batch, err := stageBytes(svc, ctx, fileOf(e.goodRow(csvRow{"birth_date": nextDay})), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := e.stagedRows(batch.Id)[0]
+	if row.state != "ERROR" || row.code("birth_date") != "ERROR:INVALID_DATE" {
+		t.Fatalf("row = %+v, want ERROR with birth_date INVALID_DATE (a birth date after the one business date)", row)
+	}
+}
+
+// BR79, AC168: a missing rules value fails the upload with a plain error (the handler answers 500) and stages nothing.
+// The error text holds no name.
+func TestAC168_AMissingRulesValueFailsTheUploadAndStagesNothing(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	data := fileOf(e.goodRow(csvRow{"full_name": "RAHASIA   Nama"}))
+	e.removeNameTidyRules()
+	before := e.batchCount()
+
+	_, err := e.stage(ctx, data)
+
+	var app *httpx.AppError
+	if err == nil || errors.As(err, &app) {
+		t.Fatalf("err = %v, want a plain error that the handler answers with 500", err)
+	}
+	if strings.Contains(err.Error(), "RAHASIA") || strings.Contains(e.logs.String(), "RAHASIA") {
+		t.Fatal("the error or the log holds the name")
+	}
+	if e.batchCount() != before {
+		t.Fatal("a batch exists after the failed upload")
+	}
 }
 
 // AC48, AB17: a row of a company outside the list and a row of an unknown code get the same error.

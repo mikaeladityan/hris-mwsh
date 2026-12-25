@@ -89,6 +89,7 @@ func scopeSpec(key string) (role string, companies []string) {
 func (e *env) seedScopeWorld(keys ...string) map[string]string {
 	e.t.Helper()
 	dbtest.ResetAccessData(e.t, e.pool)
+	dbtest.SeedNameTidyRules(e.t, e.pool) // the reset removed the catalog seed; a profile update reads it
 	e.exec(`TRUNCATE logging_activities`)
 	mainDiv, devDiv, sysDiv := scopeMainDivision, gid(3202), gid(3203)
 	for _, id := range []string{mainDiv, devDiv, sysDiv} {

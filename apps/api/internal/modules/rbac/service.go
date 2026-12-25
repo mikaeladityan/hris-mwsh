@@ -3,7 +3,9 @@ package rbac
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -13,7 +15,9 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 )
 
 // Service is the data-access and business layer of the module (ADR 0031 §4). A function that makes two
@@ -24,11 +28,39 @@ type Service struct {
 	activity *activity.Writer
 	// jobs is the insert-only River client of the structure import (WithJobs); nil in a process that executes none.
 	jobs *river.Client[pgx.Tx]
+	// policy reads the Settings rules of the name tidy-up (employee BR71); the position paths call it (BR74).
+	policy *hrsettings.Policy
+	// now is the clock and zone is the business time zone; together they give the business date of the rules version (BR74).
+	now  func() time.Time
+	zone *time.Location
 }
 
-// NewService returns the Service on the pool.
-func NewService(pool *pgxpool.Pool, log *slog.Logger) *Service {
-	return &Service{pool: pool, log: log, activity: activity.New(pool, log)}
+// NewService returns the Service on the pool. The policy gives the name tidy rules of the position paths. now is the
+// clock (nil means time.Now) and zone is the business time zone (nil means UTC).
+func NewService(pool *pgxpool.Pool, log *slog.Logger, policy *hrsettings.Policy, now func() time.Time, zone *time.Location) *Service {
+	if now == nil {
+		now = time.Now
+	}
+	if zone == nil {
+		zone = time.UTC
+	}
+	return &Service{pool: pool, log: log, activity: activity.New(pool, log), policy: policy, now: now, zone: zone}
+}
+
+// businessDate is the date of now in the business zone, as a UTC midnight.
+func businessDate(now time.Time, zone *time.Location) time.Time {
+	local := now.In(zone)
+	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// nameTidyRules reads the tidy rules once for a request or a job, outside any write transaction (design D2). A missing
+// or invalid value is an error: the caller answers 500 and writes nothing (BR79). The error text holds no name.
+func (s *Service) nameTidyRules(ctx context.Context) (nametidy.Rules, error) {
+	rules, err := s.policy.NameTidyRules(ctx, s.pool, businessDate(s.now(), s.zone))
+	if err != nil {
+		return nametidy.Rules{}, fmt.Errorf("rbac: read name tidy rules: %w", err)
+	}
+	return rules, nil
 }
 
 // Postgres error codes that the module maps to a client error.

@@ -106,6 +106,7 @@ import { Route as applicationScheduleRostersWeekRouteImport } from './app/(appli
 import { Route as applicationSettingsImportTargetRouteImport } from './app/(application)/settings/import/$target'
 import { Route as applicationSystemSettingsApprovalsIndexRouteImport } from './app/(application)/system-settings/approvals/index'
 import { Route as applicationSystemSettingsApprovalsChangeIdRouteImport } from './app/(application)/system-settings/approvals/$changeId'
+import { Route as applicationSystemSettingsNameTidyIndexRouteImport } from './app/(application)/system-settings/name-tidy/index'
 import { Route as applicationSystemSettingsParametersIndexRouteImport } from './app/(application)/system-settings/parameters/index'
 import { Route as applicationSystemSettingsQuietHoursIndexRouteImport } from './app/(application)/system-settings/quiet-hours/index'
 import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './app/(application)/system-settings/templates/index'
@@ -692,6 +693,12 @@ const applicationSystemSettingsApprovalsChangeIdRoute =
     path: '/approvals/$changeId',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
   } as any)
+const applicationSystemSettingsNameTidyIndexRoute =
+  applicationSystemSettingsNameTidyIndexRouteImport.update({
+    id: '/name-tidy/',
+    path: '/name-tidy/',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
 const applicationSystemSettingsParametersIndexRoute =
   applicationSystemSettingsParametersIndexRouteImport.update({
     id: '/parameters/',
@@ -963,6 +970,7 @@ export interface FileRoutesByFullPath {
   '/schedule/patterns/': typeof applicationSchedulePatternsIndexRoute
   '/schedule/rosters/': typeof applicationScheduleRostersIndexRoute
   '/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
+  '/system-settings/name-tidy/': typeof applicationSystemSettingsNameTidyIndexRoute
   '/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
   '/system-settings/quiet-hours/': typeof applicationSystemSettingsQuietHoursIndexRoute
   '/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
@@ -1087,6 +1095,7 @@ export interface FileRoutesByTo {
   '/schedule/patterns': typeof applicationSchedulePatternsIndexRoute
   '/schedule/rosters': typeof applicationScheduleRostersIndexRoute
   '/system-settings/approvals': typeof applicationSystemSettingsApprovalsIndexRoute
+  '/system-settings/name-tidy': typeof applicationSystemSettingsNameTidyIndexRoute
   '/system-settings/parameters': typeof applicationSystemSettingsParametersIndexRoute
   '/system-settings/quiet-hours': typeof applicationSystemSettingsQuietHoursIndexRoute
   '/system-settings/templates': typeof applicationSystemSettingsTemplatesIndexRoute
@@ -1215,6 +1224,7 @@ export interface FileRoutesById {
   '/(application)/schedule/patterns/': typeof applicationSchedulePatternsIndexRoute
   '/(application)/schedule/rosters/': typeof applicationScheduleRostersIndexRoute
   '/(application)/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
+  '/(application)/system-settings/name-tidy/': typeof applicationSystemSettingsNameTidyIndexRoute
   '/(application)/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
   '/(application)/system-settings/quiet-hours/': typeof applicationSystemSettingsQuietHoursIndexRoute
   '/(application)/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
@@ -1342,6 +1352,7 @@ export interface FileRouteTypes {
     | '/schedule/patterns/'
     | '/schedule/rosters/'
     | '/system-settings/approvals/'
+    | '/system-settings/name-tidy/'
     | '/system-settings/parameters/'
     | '/system-settings/quiet-hours/'
     | '/system-settings/templates/'
@@ -1466,6 +1477,7 @@ export interface FileRouteTypes {
     | '/schedule/patterns'
     | '/schedule/rosters'
     | '/system-settings/approvals'
+    | '/system-settings/name-tidy'
     | '/system-settings/parameters'
     | '/system-settings/quiet-hours'
     | '/system-settings/templates'
@@ -1593,6 +1605,7 @@ export interface FileRouteTypes {
     | '/(application)/schedule/patterns/'
     | '/(application)/schedule/rosters/'
     | '/(application)/system-settings/approvals/'
+    | '/(application)/system-settings/name-tidy/'
     | '/(application)/system-settings/parameters/'
     | '/(application)/system-settings/quiet-hours/'
     | '/(application)/system-settings/templates/'
@@ -2325,6 +2338,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSystemSettingsApprovalsChangeIdRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
     }
+    '/(application)/system-settings/name-tidy/': {
+      id: '/(application)/system-settings/name-tidy/'
+      path: '/name-tidy'
+      fullPath: '/system-settings/name-tidy/'
+      preLoaderRoute: typeof applicationSystemSettingsNameTidyIndexRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
     '/(application)/system-settings/parameters/': {
       id: '/(application)/system-settings/parameters/'
       path: '/parameters'
@@ -2528,6 +2548,7 @@ interface applicationSystemSettingsRouteRouteChildren {
   applicationSystemSettingsIndexRoute: typeof applicationSystemSettingsIndexRoute
   applicationSystemSettingsApprovalsChangeIdRoute: typeof applicationSystemSettingsApprovalsChangeIdRoute
   applicationSystemSettingsApprovalsIndexRoute: typeof applicationSystemSettingsApprovalsIndexRoute
+  applicationSystemSettingsNameTidyIndexRoute: typeof applicationSystemSettingsNameTidyIndexRoute
   applicationSystemSettingsParametersIndexRoute: typeof applicationSystemSettingsParametersIndexRoute
   applicationSystemSettingsQuietHoursIndexRoute: typeof applicationSystemSettingsQuietHoursIndexRoute
   applicationSystemSettingsTemplatesIndexRoute: typeof applicationSystemSettingsTemplatesIndexRoute
@@ -2547,6 +2568,8 @@ const applicationSystemSettingsRouteRouteChildren: applicationSystemSettingsRout
       applicationSystemSettingsApprovalsChangeIdRoute,
     applicationSystemSettingsApprovalsIndexRoute:
       applicationSystemSettingsApprovalsIndexRoute,
+    applicationSystemSettingsNameTidyIndexRoute:
+      applicationSystemSettingsNameTidyIndexRoute,
     applicationSystemSettingsParametersIndexRoute:
       applicationSystemSettingsParametersIndexRoute,
     applicationSystemSettingsQuietHoursIndexRoute:

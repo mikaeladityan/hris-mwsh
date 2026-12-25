@@ -182,6 +182,17 @@ QA scope: black box AC12–AC17 and the shared cases of `settings` AC62–AC88; 
 
 Abuse cases: AB3 | Jabatan by import | A file or column that tries to create a Jabatan or to give permission keys | No such list or column; header check answers 400 | BR12, `settings` BR41 | AC17 | planned. AB4 | Tree race | An import and a manual create write the same sibling name in parallel | The same lock `lockDivisionTree` serializes both; the loser is `skipped` or answers 409 in the manual path (BR8) | BR10 | AC14 | planned.
 
+## Delta: name tidy-up (implemented, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
+
+| Item | Change |
+|---|---|
+| Position create and update | The service tidies `name` (BR70, BR74) before `PositionNameTaken` and before the slug. The response holds the tidy name. The 409 `Nama posisi sudah digunakan` compares the tidy name. The slug never changes on an update (the existing rule) |
+| Shared create | `rbacadmin.CreatePosition` takes a name that its caller has already tidied; the function does not read Settings (A08). The employee import (BR50) and the RBAC service both call it with a tidy name |
+| Data Master import of positions | The cache of the preview keeps the typed name in `importRow.Cells["name"]`, as today. `reviewPositions` reads the rules once and tidies the name only to build the key of the `KEY_EXISTS` and duplicate checks (the match key of BR72, built from the tidy result and compared with the same Go function for the cache duplicates and the stored names; a rule change moves only letter case, which the key ignores, so the key is the same under any valid rules). `writePositionChunk` receives the rules that the job read at its start, tidies the cached typed name, builds the key again from that result, re-checks it, and writes the tidy name. The name check of every position write path (create, rename, `rbacadmin.CreatePosition`, the job) runs inside the `POSITION_ORDER` lock and compares the match key of the tidy result of each stored name with the key of the proposed tidy name (employee README BR74, AC182): a stored `Staff  A` (two spaces) blocks a new `Staff A` with 409, which SQL `lower` alone would not. The database check `PositionNameTaken` (SQL `lower`) stays as an additional guard. So a change of `short_capitals_max_letters` between the preview and the job (for example 3 to 4: `Budi BPJS` is stored as `Budi BPJS`, not `Budi Bpjs`) applies at the job (employee README AC164, AC181; `employee/flow.md` → Name tidy-up, ASSUMPTION A6) |
+| Divisions | Not tidied (user answer Q1). The `divisions_sibling_name_key` index and the division import do not change |
+| Constructor | `rbac.NewService` receives `*hrsettings.Policy` (D4) |
+| Tests | AC162, AC163, AC164, AC177, AC181 of the employee README |
+
 ## Open questions
 
 - Import (2026-12-23): none. MQ1–MQ5 are answered (see the [`settings` README](../settings/README.md) → Clarifications).

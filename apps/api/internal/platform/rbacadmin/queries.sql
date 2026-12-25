@@ -17,6 +17,10 @@ SELECT EXISTS (
     SELECT 1 FROM positions WHERE lower(name) = lower(sqlc.arg(name)::text)
 ) AS taken;
 
+-- name: ListPositionNames :many
+-- Every position, a system one too: the key check of employee BR74 compares each stored name in Go.
+SELECT id, name FROM positions;
+
 -- name: GetPositionIDByName :one
 -- A position that matches without case. A system position is never chosen (employee BR50 item 2).
 SELECT id FROM positions WHERE lower(name) = lower(sqlc.arg(name)::text) AND NOT is_system;

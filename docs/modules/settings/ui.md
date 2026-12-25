@@ -31,6 +31,14 @@ Recommendation: keep the route `/system-settings`, rename its sidebar entry to "
 give each tab its own child route. The reason: `/settings` is already Struktur Organisasi, and a child
 route per tab gives each tab its own permission guard, loader, and URL state (FD04).
 
+### Delta: tab "Perapian Nama" (implemented, job `name-tidy-up`)
+
+The shell gets a tab "Perapian Nama". Its route is `/system-settings/name-tidy` with the guard `settings:read` (user, 2026-12-24). The screen belongs to the job `name-tidy-up`: its floorplan, elements, states, and permission matrix are in `docs/modules/employee/ui.md` → Name tidy-up page. The page saves through the existing version route of Settings, so `api.md` and the contract do not change. Another job adds the tab "Jam Tenang" in parallel; the shared file is `apps/web/src/features/settings/settings-access.ts` (employee README, open item O5). Elements row of the shell:
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tab "Perapian Nama" | – | navigate to `/system-settings/name-tidy` | `settings:read` | AC169 |
+
 ### Delta: tab "Jam Tenang" (implemented, plan `docs/plans/2026-12-24-notification-quiet-hours.md`)
 
 The shell gets a fifth tab, "Jam Tenang", after "Template". Its route is `/system-settings/quiet-hours`
