@@ -78,6 +78,9 @@ import { Route as applicationCutiPenyesuaianImportIdRouteImport } from './app/(a
 import { Route as applicationCutiPenyesuaianUnggahRouteImport } from './app/(application)/cuti/penyesuaian/unggah'
 import { Route as applicationCutiSaldoIndexRouteImport } from './app/(application)/cuti/saldo/index'
 import { Route as applicationCutiSaldoEmployeeIdRouteImport } from './app/(application)/cuti/saldo/$employeeId'
+import { Route as applicationDataMasterJenisCutiIndexRouteImport } from './app/(application)/data-master/jenis-cuti/index'
+import { Route as applicationDataMasterJenisCutiIdRouteImport } from './app/(application)/data-master/jenis-cuti/$id'
+import { Route as applicationDataMasterJenisCutiBaruRouteImport } from './app/(application)/data-master/jenis-cuti/baru'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
 import { Route as applicationEmployeeAccountLinksResultRouteImport } from './app/(application)/employee/account-links/result'
 import { Route as applicationEmployeeImportIndexRouteImport } from './app/(application)/employee/import/index'
@@ -512,6 +515,24 @@ const applicationCutiSaldoEmployeeIdRoute =
     path: '/cuti/saldo/$employeeId',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationDataMasterJenisCutiIndexRoute =
+  applicationDataMasterJenisCutiIndexRouteImport.update({
+    id: '/data-master/jenis-cuti/',
+    path: '/data-master/jenis-cuti/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationDataMasterJenisCutiIdRoute =
+  applicationDataMasterJenisCutiIdRouteImport.update({
+    id: '/data-master/jenis-cuti/$id',
+    path: '/data-master/jenis-cuti/$id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationDataMasterJenisCutiBaruRoute =
+  applicationDataMasterJenisCutiBaruRouteImport.update({
+    id: '/data-master/jenis-cuti/baru',
+    path: '/data-master/jenis-cuti/baru',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationEmployeeIdIndexRoute =
   applicationEmployeeIdIndexRouteImport.update({
     id: '/employee/$id/',
@@ -831,6 +852,8 @@ export interface FileRoutesByFullPath {
   '/cuti/penyesuaian/$importId': typeof applicationCutiPenyesuaianImportIdRoute
   '/cuti/penyesuaian/unggah': typeof applicationCutiPenyesuaianUnggahRoute
   '/cuti/saldo/$employeeId': typeof applicationCutiSaldoEmployeeIdRoute
+  '/data-master/jenis-cuti/$id': typeof applicationDataMasterJenisCutiIdRoute
+  '/data-master/jenis-cuti/baru': typeof applicationDataMasterJenisCutiBaruRoute
   '/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
@@ -857,6 +880,7 @@ export interface FileRoutesByFullPath {
   '/calendar/source/': typeof applicationCalendarSourceIndexRoute
   '/cuti/penyesuaian/': typeof applicationCutiPenyesuaianIndexRoute
   '/cuti/saldo/': typeof applicationCutiSaldoIndexRoute
+  '/data-master/jenis-cuti/': typeof applicationDataMasterJenisCutiIndexRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
@@ -942,6 +966,8 @@ export interface FileRoutesByTo {
   '/cuti/penyesuaian/$importId': typeof applicationCutiPenyesuaianImportIdRoute
   '/cuti/penyesuaian/unggah': typeof applicationCutiPenyesuaianUnggahRoute
   '/cuti/saldo/$employeeId': typeof applicationCutiSaldoEmployeeIdRoute
+  '/data-master/jenis-cuti/$id': typeof applicationDataMasterJenisCutiIdRoute
+  '/data-master/jenis-cuti/baru': typeof applicationDataMasterJenisCutiBaruRoute
   '/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
@@ -968,6 +994,7 @@ export interface FileRoutesByTo {
   '/calendar/source': typeof applicationCalendarSourceIndexRoute
   '/cuti/penyesuaian': typeof applicationCutiPenyesuaianIndexRoute
   '/cuti/saldo': typeof applicationCutiSaldoIndexRoute
+  '/data-master/jenis-cuti': typeof applicationDataMasterJenisCutiIndexRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
   '/employee/import': typeof applicationEmployeeImportIndexRoute
   '/schedule/assignments': typeof applicationScheduleAssignmentsIndexRoute
@@ -1057,6 +1084,8 @@ export interface FileRoutesById {
   '/(application)/cuti/penyesuaian/$importId': typeof applicationCutiPenyesuaianImportIdRoute
   '/(application)/cuti/penyesuaian/unggah': typeof applicationCutiPenyesuaianUnggahRoute
   '/(application)/cuti/saldo/$employeeId': typeof applicationCutiSaldoEmployeeIdRoute
+  '/(application)/data-master/jenis-cuti/$id': typeof applicationDataMasterJenisCutiIdRoute
+  '/(application)/data-master/jenis-cuti/baru': typeof applicationDataMasterJenisCutiBaruRoute
   '/(application)/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/(application)/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/(application)/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
@@ -1083,6 +1112,7 @@ export interface FileRoutesById {
   '/(application)/calendar/source/': typeof applicationCalendarSourceIndexRoute
   '/(application)/cuti/penyesuaian/': typeof applicationCutiPenyesuaianIndexRoute
   '/(application)/cuti/saldo/': typeof applicationCutiSaldoIndexRoute
+  '/(application)/data-master/jenis-cuti/': typeof applicationDataMasterJenisCutiIndexRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/(application)/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/(application)/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
@@ -1171,6 +1201,8 @@ export interface FileRouteTypes {
     | '/cuti/penyesuaian/$importId'
     | '/cuti/penyesuaian/unggah'
     | '/cuti/saldo/$employeeId'
+    | '/data-master/jenis-cuti/$id'
+    | '/data-master/jenis-cuti/baru'
     | '/employee/account-links/result'
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
@@ -1197,6 +1229,7 @@ export interface FileRouteTypes {
     | '/calendar/source/'
     | '/cuti/penyesuaian/'
     | '/cuti/saldo/'
+    | '/data-master/jenis-cuti/'
     | '/employee/$id/'
     | '/employee/import/'
     | '/schedule/assignments/'
@@ -1282,6 +1315,8 @@ export interface FileRouteTypes {
     | '/cuti/penyesuaian/$importId'
     | '/cuti/penyesuaian/unggah'
     | '/cuti/saldo/$employeeId'
+    | '/data-master/jenis-cuti/$id'
+    | '/data-master/jenis-cuti/baru'
     | '/employee/account-links/result'
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
@@ -1308,6 +1343,7 @@ export interface FileRouteTypes {
     | '/calendar/source'
     | '/cuti/penyesuaian'
     | '/cuti/saldo'
+    | '/data-master/jenis-cuti'
     | '/employee/$id'
     | '/employee/import'
     | '/schedule/assignments'
@@ -1396,6 +1432,8 @@ export interface FileRouteTypes {
     | '/(application)/cuti/penyesuaian/$importId'
     | '/(application)/cuti/penyesuaian/unggah'
     | '/(application)/cuti/saldo/$employeeId'
+    | '/(application)/data-master/jenis-cuti/$id'
+    | '/(application)/data-master/jenis-cuti/baru'
     | '/(application)/employee/account-links/result'
     | '/(application)/master-data/import/$list'
     | '/(application)/master-data/import/contract-types'
@@ -1422,6 +1460,7 @@ export interface FileRouteTypes {
     | '/(application)/calendar/source/'
     | '/(application)/cuti/penyesuaian/'
     | '/(application)/cuti/saldo/'
+    | '/(application)/data-master/jenis-cuti/'
     | '/(application)/employee/$id/'
     | '/(application)/employee/import/'
     | '/(application)/schedule/assignments/'
@@ -1962,6 +2001,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationCutiSaldoEmployeeIdRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/data-master/jenis-cuti/': {
+      id: '/(application)/data-master/jenis-cuti/'
+      path: '/data-master/jenis-cuti'
+      fullPath: '/data-master/jenis-cuti/'
+      preLoaderRoute: typeof applicationDataMasterJenisCutiIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/data-master/jenis-cuti/$id': {
+      id: '/(application)/data-master/jenis-cuti/$id'
+      path: '/data-master/jenis-cuti/$id'
+      fullPath: '/data-master/jenis-cuti/$id'
+      preLoaderRoute: typeof applicationDataMasterJenisCutiIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/data-master/jenis-cuti/baru': {
+      id: '/(application)/data-master/jenis-cuti/baru'
+      path: '/data-master/jenis-cuti/baru'
+      fullPath: '/data-master/jenis-cuti/baru'
+      preLoaderRoute: typeof applicationDataMasterJenisCutiBaruRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/employee/$id/': {
       id: '/(application)/employee/$id/'
       path: '/employee/$id'
@@ -2346,6 +2406,8 @@ interface applicationRouteRouteChildren {
   applicationCutiPenyesuaianImportIdRoute: typeof applicationCutiPenyesuaianImportIdRoute
   applicationCutiPenyesuaianUnggahRoute: typeof applicationCutiPenyesuaianUnggahRoute
   applicationCutiSaldoEmployeeIdRoute: typeof applicationCutiSaldoEmployeeIdRoute
+  applicationDataMasterJenisCutiIdRoute: typeof applicationDataMasterJenisCutiIdRoute
+  applicationDataMasterJenisCutiBaruRoute: typeof applicationDataMasterJenisCutiBaruRoute
   applicationEmployeeAccountLinksResultRoute: typeof applicationEmployeeAccountLinksResultRoute
   applicationMasterDataImportListRoute: typeof applicationMasterDataImportListRoute
   applicationMasterDataImportContractTypesRoute: typeof applicationMasterDataImportContractTypesRoute
@@ -2368,6 +2430,7 @@ interface applicationRouteRouteChildren {
   applicationCalendarSourceIndexRoute: typeof applicationCalendarSourceIndexRoute
   applicationCutiPenyesuaianIndexRoute: typeof applicationCutiPenyesuaianIndexRoute
   applicationCutiSaldoIndexRoute: typeof applicationCutiSaldoIndexRoute
+  applicationDataMasterJenisCutiIndexRoute: typeof applicationDataMasterJenisCutiIndexRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
   applicationEmployeeImportIndexRoute: typeof applicationEmployeeImportIndexRoute
   applicationScheduleAssignmentsIndexRoute: typeof applicationScheduleAssignmentsIndexRoute
@@ -2418,6 +2481,9 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationCutiPenyesuaianImportIdRoute,
   applicationCutiPenyesuaianUnggahRoute: applicationCutiPenyesuaianUnggahRoute,
   applicationCutiSaldoEmployeeIdRoute: applicationCutiSaldoEmployeeIdRoute,
+  applicationDataMasterJenisCutiIdRoute: applicationDataMasterJenisCutiIdRoute,
+  applicationDataMasterJenisCutiBaruRoute:
+    applicationDataMasterJenisCutiBaruRoute,
   applicationEmployeeAccountLinksResultRoute:
     applicationEmployeeAccountLinksResultRoute,
   applicationMasterDataImportListRoute: applicationMasterDataImportListRoute,
@@ -2448,6 +2514,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationCalendarSourceIndexRoute: applicationCalendarSourceIndexRoute,
   applicationCutiPenyesuaianIndexRoute: applicationCutiPenyesuaianIndexRoute,
   applicationCutiSaldoIndexRoute: applicationCutiSaldoIndexRoute,
+  applicationDataMasterJenisCutiIndexRoute:
+    applicationDataMasterJenisCutiIndexRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
   applicationEmployeeImportIndexRoute: applicationEmployeeImportIndexRoute,
   applicationScheduleAssignmentsIndexRoute:

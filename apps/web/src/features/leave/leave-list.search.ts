@@ -1,6 +1,11 @@
 // URL state of the backoffice leave lists (leave ui.md → URL state). The lists are paged with take 25 (user decision
 // 2026-12-24, Q1). A value that does not fit is dropped: the route never throws on a bad URL (FD04).
-import type { QueryLeaveAdjustmentImportListDTO, QueryLeaveBalanceLedgerDTO, QueryLeaveBalanceListDTO } from "@/lib/contract-types";
+import type {
+    QueryLeaveAdjustmentImportListDTO,
+    QueryLeaveBalanceLedgerDTO,
+    QueryLeaveBalanceListDTO,
+    QueryLeaveTypeListDTO,
+} from "@/lib/contract-types";
 
 export const LEAVE_ADMIN_TAKE = 25;
 
@@ -55,5 +60,21 @@ export const toBalanceListQuery = (search: BalanceListSearch): QueryLeaveBalance
 });
 
 export const toLedgerQuery = (search: PagedSearch): QueryLeaveBalanceLedgerDTO => ({ page: search.page, take: LEAVE_ADMIN_TAKE });
+
+export interface TypeListSearch extends PagedSearch {
+    active?: boolean;
+}
+
+/** `/data-master/jenis-cuti`: the page and the `active` filter. */
+export const validateTypeListSearch = (search: Record<string, unknown>): TypeListSearch => {
+    const active = search.active === true || search.active === "true" ? true : search.active === false || search.active === "false" ? false : undefined;
+    return { page: readPage(search.page), ...(active === undefined ? {} : { active }) };
+};
+
+export const toTypeListQuery = (search: TypeListSearch): QueryLeaveTypeListDTO => ({
+    page: search.page,
+    take: LEAVE_ADMIN_TAKE,
+    ...(search.active === undefined ? {} : { active: search.active }),
+});
 
 export const toRunListQuery = (search: PagedSearch): QueryLeaveAdjustmentImportListDTO => ({ page: search.page, take: LEAVE_ADMIN_TAKE });

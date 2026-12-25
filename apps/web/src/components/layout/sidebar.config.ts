@@ -157,12 +157,16 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         icon: Database,
         perm: PERMISSIONS.masterData.manage,
         // One submenu per group (BR39). It opens the first tab; the other tabs keep it active.
-        items: MASTER_DATA_GROUPS.map(({ title, tabs: [first, ...rest] }) => ({
-          title,
-          url: first.to,
-          match: rest.map((tab) => tab.to),
-          keywords: [first, ...rest].map((tab) => tab.label),
-        })),
+        items: [
+          ...MASTER_DATA_GROUPS.map(({ title, tabs: [first, ...rest] }) => ({
+            title,
+            url: first.to,
+            match: rest.map((tab) => tab.to),
+            keywords: [first, ...rest].map((tab) => tab.label),
+          })),
+          // The leave types have their own pages: the list, the create page, and the edit page (leave ui.md).
+          { title: "Jenis Cuti/Izin", url: "/data-master/jenis-cuti", keywords: ["cuti", "izin", "jenis cuti"] },
+        ],
       },
       {
         title: "Pengaturan",

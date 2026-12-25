@@ -14,6 +14,22 @@ const itemsFor = (perms: string[]) =>
         .find((group) => group.label === "Cuti dan Lembur")
         ?.items.map((item) => [item.title, item.url]);
 
+const dataMasterItems = (perms: string[]) =>
+    filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms))
+        .flatMap((group) => group.items)
+        .find((item) => item.title === "Data Master")
+        ?.items?.map((item) => [item.title, item.url]);
+
+describe("sidebar item Jenis Cuti/Izin (leave ui.md → Screen flow: a Data Master manager opens Data Master)", () => {
+    it("shows the item in the Data Master submenu for master-data:manage", () => {
+        expect(dataMasterItems([PERMISSIONS.masterData.manage])).toContainEqual(["Jenis Cuti/Izin", "/data-master/jenis-cuti"]);
+    });
+
+    it("hides Data Master and the item without master-data:manage", () => {
+        expect(dataMasterItems([PERMISSIONS.leave.balanceRead])).toBeUndefined();
+    });
+});
+
 describe("sidebar group Cuti dan Lembur", () => {
     it("shows `Saldo Cuti` for leave:balance:read only", () => {
         expect(itemsFor([PERMISSIONS.leave.balanceRead])).toEqual([["Saldo Cuti", "/cuti/saldo"]]);
