@@ -326,6 +326,45 @@ func TestRequestOpenerInPunchTx(t *testing.T) {
 	}
 }
 
+// BR9: a rejected OUT_OF_ZONE_REVIEW request cannot be resubmitted (the form leaves the kind out and the submit rule
+// refuses it), so the detail must not offer it. A rejected time off is the control: it can be resubmitted
+// (tobp2-r1 s41).
+func TestOwnDetailNoResubmitForOutOfZoneReview_BR9(t *testing.T) {
+	e, opener := openerEnv(t)
+	var id string
+	if err := db.InTx(e.ctx, e.pool, func(tx pgx.Tx) error {
+		punchID := seedPunchIn(t, e, tx, e.emp1, "2027-01-13", 1)
+		var err error
+		id, err = opener.OpenRequest(e.ctx, tx, attendanceports.OpenRequestInput{EmployeeID: e.emp1, PunchID: punchID, Kind: attendanceports.RequestOutOfZoneReview})
+		return err
+	}); err != nil || id == "" {
+		t.Fatalf("open: %q, %v", id, err)
+	}
+	control, err := e.svc.Create(e.ctx, e.in("key-control", e.fixedForm(annualThreeDays())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, reqID := range []string{id, control.Request.ID} {
+		if _, err := e.q.FinishRequest(context.Background(), store.FinishRequestParams{ID: reqID, Status: store.PermohonanStatusREJECTED}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zone, err := e.svc.OwnDetail(e.ctx, e.pool, "acc-emp1", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if zone.CanResubmit {
+		t.Fatal("a rejected OUT_OF_ZONE_REVIEW offers a resubmit")
+	}
+	timeOff, err := e.svc.OwnDetail(e.ctx, e.pool, "acc-emp1", control.Request.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !timeOff.CanResubmit {
+		t.Fatal("a rejected time off does not offer a resubmit")
+	}
+}
+
 // BR10: a second out-of-zone punch of the same date while one request is open opens nothing and does not fail.
 func TestRequestOpenerSecondOpenRequestOpensNone(t *testing.T) {
 	e, opener := openerEnv(t)

@@ -59,6 +59,30 @@ func TestResubmit_AC8(t *testing.T) {
 	appError(t, err, 422, CodeResubmitLimit)
 }
 
+// AC8, BR9: employee two files a resubmit of a rejected request of employee one (the Atasan rejected R1 of emp1). The
+// answer is the 422 RESUBMIT_INVALID of an unknown id, with the same message, and nothing is written.
+func TestResubmitForeignParent_AC8(t *testing.T) {
+	e := newDecideEnv(t)
+	r1 := e.rejected(t, "key-r1", jan18)
+	before := e.count(t, `SELECT count(*) FROM permohonan_requests`)
+
+	foreign := e.fixedForm(timeOff(typeAnnual, jan19, time.Time{}, store.PermohonanDayPartFULL))
+	foreign.EmployeeID, foreign.PreviousRequestID = e.emp2, r1.ID
+	_, errForeign := e.svc.Create(e.ctx, createInput{Form: foreign, CreatorAccountID: "acc-emp2", IdempotencyKey: "key-foreign"})
+	appError(t, errForeign, 422, CodeResubmitInvalid)
+
+	unknown := foreign
+	unknown.PreviousRequestID = "no-such-request"
+	_, errUnknown := e.svc.Create(e.ctx, createInput{Form: unknown, CreatorAccountID: "acc-emp2", IdempotencyKey: "key-unknown"})
+	appError(t, errUnknown, 422, CodeResubmitInvalid)
+	if errForeign.Error() != errUnknown.Error() {
+		t.Fatalf("a foreign parent answers %q, an unknown parent %q: the answers must match", errForeign, errUnknown)
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_requests`); n != before {
+		t.Fatalf("%d requests, want %d: a refused resubmit leaves no row", n, before)
+	}
+}
+
 // AB16: an unknown parent, a parent that is not rejected, and a parent of another type give RESUBMIT_INVALID.
 func TestResubmitInvalidParents_AB16(t *testing.T) {
 	e := newDecideEnv(t)

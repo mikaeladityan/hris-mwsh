@@ -1,6 +1,7 @@
 package permohonan
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -82,6 +83,23 @@ func TestListWindow(t *testing.T) {
 	big := 500
 	if _, take, _ = listWindow(nil, &big); take != 100 {
 		t.Fatalf("take = %d, want the cap 100", take)
+	}
+}
+
+// The offset goes to a 32-bit SQL parameter. page 67108865 with take 64 gives 2^32: it must not wrap to 0, which would
+// answer the first page (tobp2-r1 s40). A page beyond the 32-bit range gives the largest offset, an empty page.
+func TestListWindowOffsetDoesNotWrap(t *testing.T) {
+	for _, tc := range []struct{ page, take int }{{67108865, 64}, {math.MaxInt, 100}, {math.MaxInt32, 2}, {1 << 40, 1}} {
+		page, take := tc.page, tc.take
+		gotPage, _, offset := listWindow(&page, &take)
+		if gotPage != tc.page || offset != math.MaxInt32 {
+			t.Fatalf("page %d take %d: page %d offset %d, want the page back and the offset %d", tc.page, tc.take, gotPage, offset, math.MaxInt32)
+		}
+	}
+	// A page inside the range keeps the exact offset.
+	p, n := 1000, 100
+	if _, _, offset := listWindow(&p, &n); offset != 99900 {
+		t.Fatalf("offset = %d, want 99900", offset)
 	}
 }
 

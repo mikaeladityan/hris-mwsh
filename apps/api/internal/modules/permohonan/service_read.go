@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -71,7 +72,9 @@ func clockText(t pgtype.Time) *string {
 	return &text
 }
 
-// listWindow turns the optional page and take of a list into the page, the take, and the row offset.
+// listWindow turns the optional page and take of a list into the page, the take, and the row offset. The offset goes to
+// a 32-bit SQL parameter, so it stops at math.MaxInt32: a page that far out has no rows, and the multiplication cannot
+// overflow or wrap into the first page.
 func listWindow(page, take *int) (int, int, int) {
 	p, n := 1, defaultListTake
 	if page != nil && *page > 1 {
@@ -80,7 +83,11 @@ func listWindow(page, take *int) (int, int, int) {
 	if take != nil && *take > 0 {
 		n = min(*take, maxListTake)
 	}
-	return p, n, (p - 1) * n
+	offset := math.MaxInt32
+	if p-1 <= math.MaxInt32/n {
+		offset = (p - 1) * n
+	}
+	return p, n, offset
 }
 
 // cancellableDay is true for a day after today: a day of today or of the past cannot be cancelled (BR17).
@@ -472,7 +479,9 @@ func (s *service) fillOwnFlags(ctx context.Context, q *store.Queries, header sto
 		if err != nil {
 			return fmt.Errorf("permohonan: read resubmit: %w", err)
 		}
-		out.CanResubmit = !taken
+		// OUT_OF_ZONE_REVIEW is opened by the punch only: the form and the resubmit rule both leave it out (BR9).
+		zoneReview := out.Attendance != nil && string(out.Attendance.AttendanceKind) == string(attendanceports.RequestOutOfZoneReview)
+		out.CanResubmit = !taken && !zoneReview
 	}
 	if header.Status != store.PermohonanStatusAPPROVED || (header.Kind != store.PermohonanKindTIMEOFF && header.Kind != store.PermohonanKindDAYCHANGE) {
 		return nil

@@ -232,6 +232,28 @@ func TestPermohonanMeRoutes401(t *testing.T) {
 	}
 }
 
+// tobp2-r1 s40: page 67108865 with take 64 is inside the bounds of api.md and gives the offset 2^32. The 32-bit SQL
+// parameter must not wrap it into the first page: the page is empty and the total stays 1.
+func TestListOwnFarPageIsEmpty(t *testing.T) {
+	e := newRouteEnv(t, "test")
+	own := e.token("acc-emp1", nil)
+	e.createOwn(t, own, routeKey1)
+
+	rec := e.do(http.MethodGet, meBase+"/requests?page=67108865&take=64", own, nil)
+	wantHTTP(t, rec, http.StatusOK, "")
+	var list contract.ResponsePermohonanRequestList
+	decodeData(t, rec, &list)
+	if len(list.Items) != 0 || list.Total != 1 || list.Page != 67108865 {
+		t.Fatalf("far page: %d items, total %d, page %d, want 0, 1, 67108865", len(list.Items), list.Total, list.Page)
+	}
+	rec = e.do(http.MethodGet, meBase+"/requests?page=1&take=64", own, nil)
+	wantHTTP(t, rec, http.StatusOK, "")
+	decodeData(t, rec, &list)
+	if len(list.Items) != 1 {
+		t.Fatalf("first page: %d items, want 1", len(list.Items))
+	}
+}
+
 // S05, S01: own rows only. Another employee reads nothing of the first one: the list is empty and the detail and the
 // attachment answer one 404.
 func TestPermohonanMeRoutes(t *testing.T) {

@@ -23,6 +23,11 @@ RETURNING *;
 -- name: GetRequest :one
 SELECT * FROM permohonan_requests WHERE id = @id;
 
+-- name: GetOwnRequest :one
+-- BR9: the resubmit parent is looked up inside the rows of the requester. A request of another employee gives no row,
+-- the same as an unknown id, so the submit never reads a foreign header.
+SELECT * FROM permohonan_requests WHERE id = @id AND employee_id = @employee_id;
+
 -- name: GetRequestByCreateKey :one
 -- The replay lookup of the create route (S11).
 SELECT * FROM permohonan_requests

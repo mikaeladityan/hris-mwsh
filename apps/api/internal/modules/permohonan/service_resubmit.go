@@ -20,23 +20,22 @@ func checkResubmitParent(ctx context.Context, q *store.Queries, f formInput) err
 	if f.PreviousRequestID == "" {
 		return nil
 	}
-	parent, err := q.GetRequest(ctx, f.PreviousRequestID)
+	// One query by id and employee: a header of another employee is never read (BR9, S05).
+	parent, err := q.GetOwnRequest(ctx, store.GetOwnRequestParams{ID: f.PreviousRequestID, EmployeeID: f.EmployeeID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domainError(CodeResubmitInvalid, "Pengajuan sebelumnya tidak dapat diajukan ulang")
 	}
 	if err != nil {
 		return fmt.Errorf("permohonan: read resubmit parent: %w", err)
 	}
-	var sub string
-	if parent.EmployeeID == f.EmployeeID {
-		if sub, err = parentSubKey(ctx, q, parent); err != nil {
-			return err
-		}
+	sub, err := parentSubKey(ctx, q, parent)
+	if err != nil {
+		return err
 	}
 	return checkResubmit(parent, sub, f)
 }
 
-// checkResubmit is the rule table. A foreign parent answers before any other check (AC8).
+// checkResubmit is the rule table. The foreign parent check stays as a second guard: the lookup above never returns one (AC8).
 func checkResubmit(parent store.PermohonanRequest, parentSub string, f formInput) error {
 	if parent.EmployeeID != f.EmployeeID {
 		return domainError(CodeResubmitInvalid, "Pengajuan sebelumnya tidak dapat diajukan ulang")

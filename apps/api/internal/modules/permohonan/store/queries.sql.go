@@ -620,6 +620,48 @@ func (q *Queries) GetLocationTimeZone(ctx context.Context, id string) (string, e
 	return time_zone, err
 }
 
+const getOwnRequest = `-- name: GetOwnRequest :one
+SELECT id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at FROM permohonan_requests WHERE id = $1 AND employee_id = $2
+`
+
+type GetOwnRequestParams struct {
+	ID         string
+	EmployeeID string
+}
+
+// BR9: the resubmit parent is looked up inside the rows of the requester. A request of another employee gives no row,
+// the same as an unknown id, so the submit never reads a foreign header.
+func (q *Queries) GetOwnRequest(ctx context.Context, arg GetOwnRequestParams) (PermohonanRequest, error) {
+	row := q.db.QueryRow(ctx, getOwnRequest, arg.ID, arg.EmployeeID)
+	var i PermohonanRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.Kind,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.SubmittedAt,
+		&i.SubmitDate,
+		&i.Reason,
+		&i.PreviousRequestID,
+		&i.CancelsRequestID,
+		&i.CreatedByAccountID,
+		&i.CreatedOnBehalfBy,
+		&i.OnBehalfReason,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getPunchWorkDate = `-- name: GetPunchWorkDate :one
 SELECT r.work_date, r.occurrence_no
 FROM attendance_punches p
