@@ -2002,6 +2002,7 @@ const (
 	ScheduleRuleCodeMODEONDAYOFF            ScheduleRuleCode = "MODE_ON_DAY_OFF"
 	ScheduleRuleCodeMODEARRANGEMENTMISMATCH ScheduleRuleCode = "MODE_ARRANGEMENT_MISMATCH"
 	ScheduleRuleCodeEMPTYWORKMODE           ScheduleRuleCode = "EMPTY_WORK_MODE"
+	ScheduleRuleCodeEMPLOYEEONTIMEOFF       ScheduleRuleCode = "EMPLOYEE_ON_TIME_OFF"
 )
 
 func (e *ScheduleRuleCode) Scan(src interface{}) error {
