@@ -7,17 +7,1949 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const placeholderPing = `-- name: PlaceholderPing :one
-
-SELECT 1
+const acceptOrder = `-- name: AcceptOrder :execrows
+UPDATE overtime_orders
+SET status = 'ACTIVE', accepted_at = $1::timestamptz, accepted_by_account_id = $2::text,
+    row_version = row_version + 1, updated_at = $1::timestamptz
+WHERE id = $3::text AND status = 'APPROVED' AND row_version = $4::int
+  AND window_start > $1::timestamptz
 `
 
-// Placeholder (plan T79). T54 replaces it with the real overtime queries.
-func (q *Queries) PlaceholderPing(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, placeholderPing)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type AcceptOrderParams struct {
+	Now             pgtype.Timestamptz
+	AccountID       string
+	ID              string
+	ExpectedVersion int32
+}
+
+// Only the stored version, an APPROVED order, and a future window start pass. Zero rows: the service re-reads and answers 409.
+func (q *Queries) AcceptOrder(ctx context.Context, arg AcceptOrderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, acceptOrder,
+		arg.Now,
+		arg.AccountID,
+		arg.ID,
+		arg.ExpectedVersion,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const activateStep = `-- name: ActivateStep :execrows
+UPDATE overtime_order_steps
+SET status = 'PENDING', due_at = $1::timestamptz, activated_at = $2::timestamptz, updated_at = $2::timestamptz
+WHERE order_id = $3::text AND step_order = $4::int AND status = 'WAITING'
+`
+
+type ActivateStepParams struct {
+	DueAt     pgtype.Timestamptz
+	Now       pgtype.Timestamptz
+	OrderID   string
+	StepOrder int32
+}
+
+// WAITING to PENDING. due_at is set now, not at submit, so a later step never escalates before its turn (data.md).
+func (q *Queries) ActivateStep(ctx context.Context, arg ActivateStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, activateStep,
+		arg.DueAt,
+		arg.Now,
+		arg.OrderID,
+		arg.StepOrder,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const activeOrderWindows = `-- name: ActiveOrderWindows :many
+SELECT id, window_start, window_end
+FROM overtime_orders
+WHERE employee_id = $1::text AND work_date = $2::date AND status = 'ACTIVE'
+ORDER BY window_start, id
+`
+
+type ActiveOrderWindowsParams struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+type ActiveOrderWindowsRow struct {
+	ID          string
+	WindowStart pgtype.Timestamptz
+	WindowEnd   pgtype.Timestamptz
+}
+
+// The OvertimeOrderReader answer (BR10): the windows of every ACTIVE order of the employee on the date, by start.
+func (q *Queries) ActiveOrderWindows(ctx context.Context, arg ActiveOrderWindowsParams) ([]ActiveOrderWindowsRow, error) {
+	rows, err := q.db.Query(ctx, activeOrderWindows, arg.EmployeeID, arg.WorkDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActiveOrderWindowsRow{}
+	for rows.Next() {
+		var i ActiveOrderWindowsRow
+		if err := rows.Scan(&i.ID, &i.WindowStart, &i.WindowEnd); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const approveOrder = `-- name: ApproveOrder :execrows
+UPDATE overtime_orders
+SET status = 'APPROVED', current_step_order = NULL, decided_at = $1::timestamptz,
+    row_version = row_version + 1, updated_at = $1::timestamptz
+WHERE id = $2::text AND status = 'PENDING' AND window_start > $1::timestamptz
+`
+
+type ApproveOrderParams struct {
+	Now pgtype.Timestamptz
+	ID  string
+}
+
+// The last step approved. The window start must still be in the future, so an EXPIRED order never returns (AC27).
+func (q *Queries) ApproveOrder(ctx context.Context, arg ApproveOrderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, approveOrder, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const cancelOrder = `-- name: CancelOrder :execrows
+UPDATE overtime_orders
+SET status = 'CANCELLED', current_step_order = NULL, cancelled_at = $1::timestamptz,
+    row_version = row_version + 1, updated_at = $1::timestamptz
+WHERE id = $2::text AND status IN ('PENDING', 'APPROVED', 'ACTIVE') AND row_version = $3::int
+  AND window_start > $1::timestamptz
+`
+
+type CancelOrderParams struct {
+	Now             pgtype.Timestamptz
+	ID              string
+	ExpectedVersion int32
+}
+
+// PENDING, APPROVED, or ACTIVE, before the window start. The accepted columns of an ACTIVE order stay (data.md → As built).
+func (q *Queries) CancelOrder(ctx context.Context, arg CancelOrderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelOrder, arg.Now, arg.ID, arg.ExpectedVersion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const currentRevisionNo = `-- name: CurrentRevisionNo :one
+SELECT COALESCE(MAX(revision_no), 0)::int AS revision_no
+FROM overtime_verifications
+WHERE realization_id = $1::text
+`
+
+// The largest revision_no of a realization, 0 when there is none. Read under LockRealization (S13).
+func (q *Queries) CurrentRevisionNo(ctx context.Context, realizationID string) (int32, error) {
+	row := q.db.QueryRow(ctx, currentRevisionNo, realizationID)
+	var revision_no int32
+	err := row.Scan(&revision_no)
+	return revision_no, err
+}
+
+const currentVerifications = `-- name: CurrentVerifications :many
+SELECT DISTINCT ON (realization_id) id, realization_id, revision_no, verified_minutes, reason, verified_by_account_id, idempotency_key, request_hash, created_at
+FROM overtime_verifications
+WHERE realization_id = ANY ($1::text[])
+ORDER BY realization_id, revision_no DESC
+`
+
+// The row with the largest revision_no of each realization of a page, in one read (BR14).
+func (q *Queries) CurrentVerifications(ctx context.Context, realizationIds []string) ([]OvertimeVerification, error) {
+	rows, err := q.db.Query(ctx, currentVerifications, realizationIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OvertimeVerification{}
+	for rows.Next() {
+		var i OvertimeVerification
+		if err := rows.Scan(
+			&i.ID,
+			&i.RealizationID,
+			&i.RevisionNo,
+			&i.VerifiedMinutes,
+			&i.Reason,
+			&i.VerifiedByAccountID,
+			&i.IdempotencyKey,
+			&i.RequestHash,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dayWeekMinutes = `-- name: DayWeekMinutes :one
+SELECT
+    COALESCE(SUM(o.window_minutes) FILTER (WHERE o.work_date = $1::date), 0)::int AS day_minutes,
+    COALESCE(SUM(o.window_minutes) FILTER (WHERE o.work_date BETWEEN $2::date AND $3::date), 0)::int AS week_minutes
+FROM overtime_orders o
+WHERE o.employee_id = $4::text
+  AND o.day_type = 'WORKDAY'
+  AND o.status IN ('PENDING', 'APPROVED', 'ACTIVE')
+  AND o.work_date BETWEEN $2::date AND $3::date
+  AND ($5::text IS NULL OR o.id <> $5::text)
+`
+
+type DayWeekMinutesParams struct {
+	WorkDate       pgtype.Date
+	WeekFrom       pgtype.Date
+	WeekTo         pgtype.Date
+	EmployeeID     string
+	ExcludeOrderID pgtype.Text
+}
+
+type DayWeekMinutesRow struct {
+	DayMinutes  int32
+	WeekMinutes int32
+}
+
+// BR5, BR6: the minutes of the live WORKDAY orders of one employee, for the local date and for the local week. A rest-day
+// order adds to no cap. The order being checked is left out (exclude_order_id). The week is a date range from the service (A8).
+func (q *Queries) DayWeekMinutes(ctx context.Context, arg DayWeekMinutesParams) (DayWeekMinutesRow, error) {
+	row := q.db.QueryRow(ctx, dayWeekMinutes,
+		arg.WorkDate,
+		arg.WeekFrom,
+		arg.WeekTo,
+		arg.EmployeeID,
+		arg.ExcludeOrderID,
+	)
+	var i DayWeekMinutesRow
+	err := row.Scan(&i.DayMinutes, &i.WeekMinutes)
+	return i, err
+}
+
+const decideHolidayWork = `-- name: DecideHolidayWork :execrows
+UPDATE overtime_holiday_work
+SET status = $1::text, decided_by_account_id = $2::text, decided_at = $3::timestamptz,
+    decision_note = $4::text, updated_at = $3::timestamptz
+WHERE id = $5::text AND status = 'PROPOSED' AND proposal_revision = $6::int
+  AND $1::text IN ('APPROVED', 'REFUSED')
+`
+
+type DecideHolidayWorkParams struct {
+	Status                   string
+	AccountID                string
+	Now                      pgtype.Timestamptz
+	Note                     pgtype.Text
+	ID                       string
+	ExpectedProposalRevision int32
+}
+
+// APPROVED or REFUSED. The proposal revision the HR user saw must still be current (409 STALE_PROPOSAL otherwise).
+func (q *Queries) DecideHolidayWork(ctx context.Context, arg DecideHolidayWorkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decideHolidayWork,
+		arg.Status,
+		arg.AccountID,
+		arg.Now,
+		arg.Note,
+		arg.ID,
+		arg.ExpectedProposalRevision,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const decideStep = `-- name: DecideStep :execrows
+UPDATE overtime_order_steps
+SET status = $1::text, decided_by_account_id = $2::text, decided_at = $3::timestamptz,
+    note = $4::text, updated_at = $3::timestamptz
+WHERE order_id = $5::text AND step_order = $6::int AND status = 'PENDING'
+  AND $1::text IN ('APPROVED', 'REJECTED')
+`
+
+type DecideStepParams struct {
+	Status    string
+	AccountID string
+	Now       pgtype.Timestamptz
+	Note      pgtype.Text
+	OrderID   string
+	StepOrder int32
+}
+
+// APPROVED or REJECTED by a user. Only a PENDING step can be decided (AB9: the row lock of the order gives one winner).
+func (q *Queries) DecideStep(ctx context.Context, arg DecideStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decideStep,
+		arg.Status,
+		arg.AccountID,
+		arg.Now,
+		arg.Note,
+		arg.OrderID,
+		arg.StepOrder,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const declineOrder = `-- name: DeclineOrder :execrows
+UPDATE overtime_orders
+SET status = 'DECLINED', row_version = row_version + 1, updated_at = $1::timestamptz
+WHERE id = $2::text AND status = 'APPROVED' AND row_version = $3::int
+  AND window_start > $1::timestamptz
+`
+
+type DeclineOrderParams struct {
+	Now             pgtype.Timestamptz
+	ID              string
+	ExpectedVersion int32
+}
+
+func (q *Queries) DeclineOrder(ctx context.Context, arg DeclineOrderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, declineOrder, arg.Now, arg.ID, arg.ExpectedVersion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const dueEscalation = `-- name: DueEscalation :many
+SELECT s.id, s.order_id, s.step_order, s.approver_kind, s.approver_employee_id, s.permission_key, s.status, s.decided_by_account_id, s.decided_at, s.note, s.due_at, s.activated_at, s.escalated_at, s.created_at, s.updated_at FROM overtime_order_steps s
+WHERE s.status = 'PENDING' AND s.escalated_at IS NULL AND s.due_at <= $1::timestamptz
+ORDER BY s.due_at, s.id
+LIMIT $2::int
+FOR UPDATE SKIP LOCKED
+`
+
+type DueEscalationParams struct {
+	Now       pgtype.Timestamptz
+	BatchSize int32
+}
+
+// PENDING steps whose due time has passed and that were not escalated (job overtime_order_escalate). A batch with SKIP LOCKED.
+func (q *Queries) DueEscalation(ctx context.Context, arg DueEscalationParams) ([]OvertimeOrderStep, error) {
+	rows, err := q.db.Query(ctx, dueEscalation, arg.Now, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OvertimeOrderStep{}
+	for rows.Next() {
+		var i OvertimeOrderStep
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.StepOrder,
+			&i.ApproverKind,
+			&i.ApproverEmployeeID,
+			&i.PermissionKey,
+			&i.Status,
+			&i.DecidedByAccountID,
+			&i.DecidedAt,
+			&i.Note,
+			&i.DueAt,
+			&i.ActivatedAt,
+			&i.EscalatedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dueExpiry = `-- name: DueExpiry :many
+SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at FROM overtime_orders
+WHERE status IN ('PENDING', 'APPROVED') AND window_start <= $1::timestamptz
+ORDER BY window_start, id
+LIMIT $2::int
+FOR UPDATE SKIP LOCKED
+`
+
+type DueExpiryParams struct {
+	Now       pgtype.Timestamptz
+	BatchSize int32
+}
+
+// PENDING and APPROVED orders whose window has started. A batch, locked with SKIP LOCKED (J01 to J03).
+func (q *Queries) DueExpiry(ctx context.Context, arg DueExpiryParams) ([]OvertimeOrder, error) {
+	rows, err := q.db.Query(ctx, dueExpiry, arg.Now, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OvertimeOrder{}
+	for rows.Next() {
+		var i OvertimeOrder
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.EmployeeID,
+			&i.CompanyID,
+			&i.CreatedByEmployeeID,
+			&i.CreatedByAccountID,
+			&i.WorkDate,
+			&i.WindowStart,
+			&i.WindowEnd,
+			&i.WindowMinutes,
+			&i.DayType,
+			&i.Compensation,
+			&i.Reason,
+			&i.Status,
+			&i.CurrentStepOrder,
+			&i.WorkflowVersionID,
+			&i.RowVersion,
+			&i.IdempotencyKey,
+			&i.RequestHash,
+			&i.AcceptedAt,
+			&i.AcceptedByAccountID,
+			&i.DecidedAt,
+			&i.CancelledAt,
+			&i.ExpiredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dueRealization = `-- name: DueRealization :many
+
+SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at FROM overtime_orders o
+WHERE o.status = 'ACTIVE'
+  AND o.window_start <= $1::timestamptz
+  AND o.window_end + ($2::int * interval '1 minute') <= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM overtime_realizations r WHERE r.order_id = o.id)
+ORDER BY o.window_end, o.id
+LIMIT $3::int
+FOR UPDATE OF o SKIP LOCKED
+`
+
+type DueRealizationParams struct {
+	Now          pgtype.Timestamptz
+	DelayMinutes int32
+	BatchSize    int32
+}
+
+// ===== Realizations and verifications =====
+// ACTIVE orders whose window end plus the delay has passed and that have no realization (BR8, flow.md section 5).
+// window_start <= now narrows the read to the (status, window_start) index. A batch with SKIP LOCKED.
+func (q *Queries) DueRealization(ctx context.Context, arg DueRealizationParams) ([]OvertimeOrder, error) {
+	rows, err := q.db.Query(ctx, dueRealization, arg.Now, arg.DelayMinutes, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OvertimeOrder{}
+	for rows.Next() {
+		var i OvertimeOrder
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.EmployeeID,
+			&i.CompanyID,
+			&i.CreatedByEmployeeID,
+			&i.CreatedByAccountID,
+			&i.WorkDate,
+			&i.WindowStart,
+			&i.WindowEnd,
+			&i.WindowMinutes,
+			&i.DayType,
+			&i.Compensation,
+			&i.Reason,
+			&i.Status,
+			&i.CurrentStepOrder,
+			&i.WorkflowVersionID,
+			&i.RowVersion,
+			&i.IdempotencyKey,
+			&i.RequestHash,
+			&i.AcceptedAt,
+			&i.AcceptedByAccountID,
+			&i.DecidedAt,
+			&i.CancelledAt,
+			&i.ExpiredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const expireOrder = `-- name: ExpireOrder :execrows
+UPDATE overtime_orders
+SET status = 'EXPIRED', current_step_order = NULL, expired_at = $1::timestamptz,
+    row_version = row_version + 1, updated_at = $1::timestamptz
+WHERE id = $2::text AND status IN ('PENDING', 'APPROVED') AND window_start <= $1::timestamptz
+`
+
+type ExpireOrderParams struct {
+	Now pgtype.Timestamptz
+	ID  string
+}
+
+// The expiry job. An ACTIVE order never expires: it goes to realization.
+func (q *Queries) ExpireOrder(ctx context.Context, arg ExpireOrderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, expireOrder, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getCommand = `-- name: GetCommand :one
+
+SELECT id, actor_account_id, operation, idempotency_key, request_hash, target_id, result_ref, created_at FROM overtime_commands
+WHERE actor_account_id = $1::text AND operation = $2::text AND idempotency_key = $3::text
+`
+
+type GetCommandParams struct {
+	ActorAccountID string
+	Operation      string
+	IdempotencyKey string
+}
+
+// ===== Commands (idempotency of the other mutations, S11) =====
+func (q *Queries) GetCommand(ctx context.Context, arg GetCommandParams) (OvertimeCommand, error) {
+	row := q.db.QueryRow(ctx, getCommand, arg.ActorAccountID, arg.Operation, arg.IdempotencyKey)
+	var i OvertimeCommand
+	err := row.Scan(
+		&i.ID,
+		&i.ActorAccountID,
+		&i.Operation,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.TargetID,
+		&i.ResultRef,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getHolidayWork = `-- name: GetHolidayWork :one
+
+SELECT id, employee_id, work_date, source, reference_minutes, worked_minutes, proposed_units, proposal_revision, status, decided_by_account_id, decided_at, decision_note, created_at, updated_at FROM overtime_holiday_work WHERE id = $1::text
+`
+
+// ===== Holiday work =====
+func (q *Queries) GetHolidayWork(ctx context.Context, id string) (OvertimeHolidayWork, error) {
+	row := q.db.QueryRow(ctx, getHolidayWork, id)
+	var i OvertimeHolidayWork
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.Source,
+		&i.ReferenceMinutes,
+		&i.WorkedMinutes,
+		&i.ProposedUnits,
+		&i.ProposalRevision,
+		&i.Status,
+		&i.DecidedByAccountID,
+		&i.DecidedAt,
+		&i.DecisionNote,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getOrder = `-- name: GetOrder :one
+SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at FROM overtime_orders WHERE id = $1::text
+`
+
+func (q *Queries) GetOrder(ctx context.Context, id string) (OvertimeOrder, error) {
+	row := q.db.QueryRow(ctx, getOrder, id)
+	var i OvertimeOrder
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.CreatedByEmployeeID,
+		&i.CreatedByAccountID,
+		&i.WorkDate,
+		&i.WindowStart,
+		&i.WindowEnd,
+		&i.WindowMinutes,
+		&i.DayType,
+		&i.Compensation,
+		&i.Reason,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.RowVersion,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.AcceptedAt,
+		&i.AcceptedByAccountID,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getOrderByCreateKey = `-- name: GetOrderByCreateKey :one
+SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at FROM overtime_orders
+WHERE created_by_account_id = $1::text AND idempotency_key = $2::text
+`
+
+type GetOrderByCreateKeyParams struct {
+	CreatedByAccountID string
+	IdempotencyKey     string
+}
+
+// The replay of a create (S11): one key per account.
+func (q *Queries) GetOrderByCreateKey(ctx context.Context, arg GetOrderByCreateKeyParams) (OvertimeOrder, error) {
+	row := q.db.QueryRow(ctx, getOrderByCreateKey, arg.CreatedByAccountID, arg.IdempotencyKey)
+	var i OvertimeOrder
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.CreatedByEmployeeID,
+		&i.CreatedByAccountID,
+		&i.WorkDate,
+		&i.WindowStart,
+		&i.WindowEnd,
+		&i.WindowMinutes,
+		&i.DayType,
+		&i.Compensation,
+		&i.Reason,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.RowVersion,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.AcceptedAt,
+		&i.AcceptedByAccountID,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getRealization = `-- name: GetRealization :one
+SELECT id, order_id, proposed_minutes, worked_intervals, status, created_at, updated_at FROM overtime_realizations WHERE id = $1::text
+`
+
+func (q *Queries) GetRealization(ctx context.Context, id string) (OvertimeRealization, error) {
+	row := q.db.QueryRow(ctx, getRealization, id)
+	var i OvertimeRealization
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.ProposedMinutes,
+		&i.WorkedIntervals,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getRealizationOfOrder = `-- name: GetRealizationOfOrder :one
+SELECT id, order_id, proposed_minutes, worked_intervals, status, created_at, updated_at FROM overtime_realizations WHERE order_id = $1::text
+`
+
+func (q *Queries) GetRealizationOfOrder(ctx context.Context, orderID string) (OvertimeRealization, error) {
+	row := q.db.QueryRow(ctx, getRealizationOfOrder, orderID)
+	var i OvertimeRealization
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.ProposedMinutes,
+		&i.WorkedIntervals,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getVerificationByKey = `-- name: GetVerificationByKey :one
+SELECT id, realization_id, revision_no, verified_minutes, reason, verified_by_account_id, idempotency_key, request_hash, created_at FROM overtime_verifications
+WHERE verified_by_account_id = $1::text AND idempotency_key = $2::text
+`
+
+type GetVerificationByKeyParams struct {
+	VerifiedByAccountID string
+	IdempotencyKey      string
+}
+
+// The replay of a verification (S11): one key per account.
+func (q *Queries) GetVerificationByKey(ctx context.Context, arg GetVerificationByKeyParams) (OvertimeVerification, error) {
+	row := q.db.QueryRow(ctx, getVerificationByKey, arg.VerifiedByAccountID, arg.IdempotencyKey)
+	var i OvertimeVerification
+	err := row.Scan(
+		&i.ID,
+		&i.RealizationID,
+		&i.RevisionNo,
+		&i.VerifiedMinutes,
+		&i.Reason,
+		&i.VerifiedByAccountID,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const holidayWorkReady = `-- name: HolidayWorkReady :many
+SELECT h.id AS holiday_work_id,
+       (h.source = 'ROSTER' OR NOT EXISTS (
+           SELECT 1
+           FROM overtime_orders o
+           LEFT JOIN overtime_realizations r ON r.order_id = o.id
+           LEFT JOIN overtime_holiday_work_orders l ON l.order_id = o.id AND l.holiday_work_id = h.id
+           WHERE o.employee_id = h.employee_id
+             AND o.work_date = h.work_date
+             AND o.status = 'ACTIVE'
+             AND o.day_type IN ('WEEKLY_REST', 'PUBLIC_HOLIDAY')
+             AND o.compensation = 'COMP_LEAVE'
+             AND (r.id IS NULL OR l.order_id IS NULL)
+       ))::boolean AS ready
+FROM overtime_holiday_work h
+WHERE h.id = ANY ($1::text[])
+`
+
+type HolidayWorkReadyRow struct {
+	HolidayWorkID string
+	Ready         bool
+}
+
+// ready of a record (flow.md section 6, rule 5). It starts from the orders, not from the realizations: it reads every ACTIVE
+// rest-day COMP_LEAVE order of the employee and the date of the record, left joins the realization and the link row of this
+// record, and is false when one such order lacks either. A ROSTER record is always ready. The list rows (batch by ids) and the
+// decision (under the record row lock) use this one statement.
+func (q *Queries) HolidayWorkReady(ctx context.Context, ids []string) ([]HolidayWorkReadyRow, error) {
+	rows, err := q.db.Query(ctx, holidayWorkReady, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HolidayWorkReadyRow{}
+	for rows.Next() {
+		var i HolidayWorkReadyRow
+		if err := rows.Scan(&i.HolidayWorkID, &i.Ready); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const insertCommand = `-- name: InsertCommand :one
+INSERT INTO overtime_commands (actor_account_id, operation, idempotency_key, request_hash, target_id, result_ref)
+VALUES (
+    $1::text, $2::text, $3::text,
+    $4::bytea, $5::text, $6::text
+)
+RETURNING id, actor_account_id, operation, idempotency_key, request_hash, target_id, result_ref, created_at
+`
+
+type InsertCommandParams struct {
+	ActorAccountID string
+	Operation      string
+	IdempotencyKey string
+	RequestHash    []byte
+	TargetID       string
+	ResultRef      pgtype.Text
+}
+
+// target_id holds an order id or a holiday work id, by operation (no FK). The unique key maps a parallel replay to 23505.
+func (q *Queries) InsertCommand(ctx context.Context, arg InsertCommandParams) (OvertimeCommand, error) {
+	row := q.db.QueryRow(ctx, insertCommand,
+		arg.ActorAccountID,
+		arg.Operation,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+		arg.TargetID,
+		arg.ResultRef,
+	)
+	var i OvertimeCommand
+	err := row.Scan(
+		&i.ID,
+		&i.ActorAccountID,
+		&i.Operation,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.TargetID,
+		&i.ResultRef,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertHolidayWork = `-- name: InsertHolidayWork :one
+INSERT INTO overtime_holiday_work (employee_id, work_date, source, reference_minutes, worked_minutes, proposed_units, updated_at)
+VALUES (
+    $1::text, $2::date, $3::text, $4::int,
+    $5::int, $6::int, $7::timestamptz
+)
+ON CONFLICT (employee_id, work_date) DO NOTHING
+RETURNING id, employee_id, work_date, source, reference_minutes, worked_minutes, proposed_units, proposal_revision, status, decided_by_account_id, decided_at, decision_note, created_at, updated_at
+`
+
+type InsertHolidayWorkParams struct {
+	EmployeeID       string
+	WorkDate         pgtype.Date
+	Source           string
+	ReferenceMinutes int32
+	WorkedMinutes    int32
+	ProposedUnits    int32
+	Now              pgtype.Timestamptz
+}
+
+// One record per employee and date (AB5, AC15). A record that exists makes this a no-op: pgx.ErrNoRows.
+func (q *Queries) InsertHolidayWork(ctx context.Context, arg InsertHolidayWorkParams) (OvertimeHolidayWork, error) {
+	row := q.db.QueryRow(ctx, insertHolidayWork,
+		arg.EmployeeID,
+		arg.WorkDate,
+		arg.Source,
+		arg.ReferenceMinutes,
+		arg.WorkedMinutes,
+		arg.ProposedUnits,
+		arg.Now,
+	)
+	var i OvertimeHolidayWork
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.Source,
+		&i.ReferenceMinutes,
+		&i.WorkedMinutes,
+		&i.ProposedUnits,
+		&i.ProposalRevision,
+		&i.Status,
+		&i.DecidedByAccountID,
+		&i.DecidedAt,
+		&i.DecisionNote,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertHolidayWorkLink = `-- name: InsertHolidayWorkLink :exec
+INSERT INTO overtime_holiday_work_orders (holiday_work_id, order_id, employee_id, work_date)
+VALUES ($1::text, $2::text, $3::text, $4::date)
+`
+
+type InsertHolidayWorkLinkParams struct {
+	HolidayWorkID string
+	OrderID       string
+	EmployeeID    string
+	WorkDate      pgtype.Date
+}
+
+// The composite FKs bind the link to the employee and the date of the record and of the order (D13).
+func (q *Queries) InsertHolidayWorkLink(ctx context.Context, arg InsertHolidayWorkLinkParams) error {
+	_, err := q.db.Exec(ctx, insertHolidayWorkLink,
+		arg.HolidayWorkID,
+		arg.OrderID,
+		arg.EmployeeID,
+		arg.WorkDate,
+	)
+	return err
+}
+
+const insertOrder = `-- name: InsertOrder :one
+
+INSERT INTO overtime_orders (
+    reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end,
+    day_type, compensation, reason, status, current_step_order, workflow_version_id, idempotency_key, request_hash, updated_at
+) VALUES (
+    $1::text, $2::text, $3::text, $4::text,
+    $5::text, $6::date, $7::timestamptz, $8::timestamptz,
+    $9::text, $10::text, $11::text, 'PENDING', $12::int,
+    $13::text, $14::text, $15::text, $16::timestamptz
+)
+RETURNING id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at
+`
+
+type InsertOrderParams struct {
+	Reference           string
+	EmployeeID          string
+	CompanyID           string
+	CreatedByEmployeeID string
+	CreatedByAccountID  string
+	WorkDate            pgtype.Date
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	DayType             string
+	Compensation        string
+	Reason              string
+	CurrentStepOrder    int32
+	WorkflowVersionID   string
+	IdempotencyKey      string
+	RequestHash         string
+	Now                 pgtype.Timestamptz
+}
+
+// ===== Orders =====
+// A new order is PENDING and points at the step that decides now (overtime_orders_pending_current_step_check).
+// The exclusion constraint overtime_orders_no_overlap answers a window that overlaps a live order (BR7, AC9).
+func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) (OvertimeOrder, error) {
+	row := q.db.QueryRow(ctx, insertOrder,
+		arg.Reference,
+		arg.EmployeeID,
+		arg.CompanyID,
+		arg.CreatedByEmployeeID,
+		arg.CreatedByAccountID,
+		arg.WorkDate,
+		arg.WindowStart,
+		arg.WindowEnd,
+		arg.DayType,
+		arg.Compensation,
+		arg.Reason,
+		arg.CurrentStepOrder,
+		arg.WorkflowVersionID,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+		arg.Now,
+	)
+	var i OvertimeOrder
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.CreatedByEmployeeID,
+		&i.CreatedByAccountID,
+		&i.WorkDate,
+		&i.WindowStart,
+		&i.WindowEnd,
+		&i.WindowMinutes,
+		&i.DayType,
+		&i.Compensation,
+		&i.Reason,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.RowVersion,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.AcceptedAt,
+		&i.AcceptedByAccountID,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertOrderStep = `-- name: InsertOrderStep :one
+
+INSERT INTO overtime_order_steps (
+    order_id, step_order, approver_kind, approver_employee_id, permission_key, status, due_at, activated_at, decided_at, updated_at
+) VALUES (
+    $1::text, $2::int, $3::text, $4::text,
+    $5::text, $6::text, $7::timestamptz, $8::timestamptz,
+    $9::timestamptz, $10::timestamptz
+)
+RETURNING id, order_id, step_order, approver_kind, approver_employee_id, permission_key, status, decided_by_account_id, decided_at, note, due_at, activated_at, escalated_at, created_at, updated_at
+`
+
+type InsertOrderStepParams struct {
+	OrderID            string
+	StepOrder          int32
+	ApproverKind       string
+	ApproverEmployeeID pgtype.Text
+	PermissionKey      pgtype.Text
+	Status             string
+	DueAt              pgtype.Timestamptz
+	ActivatedAt        pgtype.Timestamptz
+	DecidedAt          pgtype.Timestamptz
+	Now                pgtype.Timestamptz
+}
+
+// ===== Steps =====
+// One row per workflow step (BR2). The service sets the first status: PENDING with its due time for the step that decides
+// now, WAITING for a later one, SKIPPED (with decided_at) for an ATASAN step with no Atasan or one that resolves to the creator.
+func (q *Queries) InsertOrderStep(ctx context.Context, arg InsertOrderStepParams) (OvertimeOrderStep, error) {
+	row := q.db.QueryRow(ctx, insertOrderStep,
+		arg.OrderID,
+		arg.StepOrder,
+		arg.ApproverKind,
+		arg.ApproverEmployeeID,
+		arg.PermissionKey,
+		arg.Status,
+		arg.DueAt,
+		arg.ActivatedAt,
+		arg.DecidedAt,
+		arg.Now,
+	)
+	var i OvertimeOrderStep
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.StepOrder,
+		&i.ApproverKind,
+		&i.ApproverEmployeeID,
+		&i.PermissionKey,
+		&i.Status,
+		&i.DecidedByAccountID,
+		&i.DecidedAt,
+		&i.Note,
+		&i.DueAt,
+		&i.ActivatedAt,
+		&i.EscalatedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertRealization = `-- name: InsertRealization :one
+INSERT INTO overtime_realizations (order_id, proposed_minutes, worked_intervals, updated_at)
+VALUES ($1::text, $2::int, $3::jsonb, $4::timestamptz)
+ON CONFLICT (order_id) DO NOTHING
+RETURNING id, order_id, proposed_minutes, worked_intervals, status, created_at, updated_at
+`
+
+type InsertRealizationParams struct {
+	OrderID         string
+	ProposedMinutes int32
+	WorkedIntervals []byte
+	Now             pgtype.Timestamptz
+}
+
+// One per order. A second run finds the row and gets pgx.ErrNoRows, which is a no-op (flow.md section 10).
+func (q *Queries) InsertRealization(ctx context.Context, arg InsertRealizationParams) (OvertimeRealization, error) {
+	row := q.db.QueryRow(ctx, insertRealization,
+		arg.OrderID,
+		arg.ProposedMinutes,
+		arg.WorkedIntervals,
+		arg.Now,
+	)
+	var i OvertimeRealization
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.ProposedMinutes,
+		&i.WorkedIntervals,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertVerification = `-- name: InsertVerification :one
+INSERT INTO overtime_verifications (
+    realization_id, revision_no, verified_minutes, reason, verified_by_account_id, idempotency_key, request_hash
+) VALUES (
+    $1::text, $2::int, $3::int, $4::text,
+    $5::text, $6::text, $7::text
+)
+RETURNING id, realization_id, revision_no, verified_minutes, reason, verified_by_account_id, idempotency_key, request_hash, created_at
+`
+
+type InsertVerificationParams struct {
+	RealizationID       string
+	RevisionNo          int32
+	VerifiedMinutes     int32
+	Reason              string
+	VerifiedByAccountID string
+	IdempotencyKey      string
+	RequestHash         string
+}
+
+// Append-only (a trigger refuses UPDATE and DELETE). revision_no is the current maximum plus 1, from CurrentRevisionNo.
+func (q *Queries) InsertVerification(ctx context.Context, arg InsertVerificationParams) (OvertimeVerification, error) {
+	row := q.db.QueryRow(ctx, insertVerification,
+		arg.RealizationID,
+		arg.RevisionNo,
+		arg.VerifiedMinutes,
+		arg.Reason,
+		arg.VerifiedByAccountID,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+	)
+	var i OvertimeVerification
+	err := row.Scan(
+		&i.ID,
+		&i.RealizationID,
+		&i.RevisionNo,
+		&i.VerifiedMinutes,
+		&i.Reason,
+		&i.VerifiedByAccountID,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const listHolidayWork = `-- name: ListHolidayWork :many
+SELECT h.id, h.employee_id, h.work_date, h.source, h.reference_minutes, h.worked_minutes, h.proposed_units, h.proposal_revision, h.status, h.decided_by_account_id, h.decided_at, h.decision_note, h.created_at, h.updated_at, e.company_id AS company_id, e.full_name AS employee_name, e.employee_number AS employee_number,
+       (count(*) OVER ())::bigint AS total
+FROM overtime_holiday_work h
+JOIN employees e ON e.id = h.employee_id
+WHERE (CASE WHEN $1::text = 'pending' THEN h.status = 'PROPOSED' ELSE h.status <> 'PROPOSED' END)
+  AND ($2::boolean OR e.company_id = ANY ($3::text[]))
+ORDER BY h.work_date DESC, h.id
+LIMIT $5::int OFFSET $4::int
+`
+
+type ListHolidayWorkParams struct {
+	Tab        string
+	ScopeAll   bool
+	CompanyIds []string
+	PageOffset int32
+	PageLimit  int32
+}
+
+type ListHolidayWorkRow struct {
+	ID                 string
+	EmployeeID         string
+	WorkDate           pgtype.Date
+	Source             string
+	ReferenceMinutes   int32
+	WorkedMinutes      int32
+	ProposedUnits      int32
+	ProposalRevision   int32
+	Status             string
+	DecidedByAccountID pgtype.Text
+	DecidedAt          pgtype.Timestamptz
+	DecisionNote       pgtype.Text
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+	CompanyID          string
+	EmployeeName       string
+	EmployeeNumber     string
+	Total              int64
+}
+
+// The HR list. tab is pending (PROPOSED) or done (APPROVED and REFUSED). The record has no company_id: the company access
+// list cuts through the employee, for ROSTER too (BR15).
+func (q *Queries) ListHolidayWork(ctx context.Context, arg ListHolidayWorkParams) ([]ListHolidayWorkRow, error) {
+	rows, err := q.db.Query(ctx, listHolidayWork,
+		arg.Tab,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHolidayWorkRow{}
+	for rows.Next() {
+		var i ListHolidayWorkRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.Source,
+			&i.ReferenceMinutes,
+			&i.WorkedMinutes,
+			&i.ProposedUnits,
+			&i.ProposalRevision,
+			&i.Status,
+			&i.DecidedByAccountID,
+			&i.DecidedAt,
+			&i.DecisionNote,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CompanyID,
+			&i.EmployeeName,
+			&i.EmployeeNumber,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHolidayWorkOrderIDs = `-- name: ListHolidayWorkOrderIDs :many
+SELECT order_id FROM overtime_holiday_work_orders WHERE holiday_work_id = $1::text ORDER BY order_id
+`
+
+func (q *Queries) ListHolidayWorkOrderIDs(ctx context.Context, holidayWorkID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listHolidayWorkOrderIDs, holidayWorkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var order_id string
+		if err := rows.Scan(&order_id); err != nil {
+			return nil, err
+		}
+		items = append(items, order_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrderSteps = `-- name: ListOrderSteps :many
+SELECT id, order_id, step_order, approver_kind, approver_employee_id, permission_key, status, decided_by_account_id, decided_at, note, due_at, activated_at, escalated_at, created_at, updated_at FROM overtime_order_steps WHERE order_id = $1::text ORDER BY step_order
+`
+
+func (q *Queries) ListOrderSteps(ctx context.Context, orderID string) ([]OvertimeOrderStep, error) {
+	rows, err := q.db.Query(ctx, listOrderSteps, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OvertimeOrderStep{}
+	for rows.Next() {
+		var i OvertimeOrderStep
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.StepOrder,
+			&i.ApproverKind,
+			&i.ApproverEmployeeID,
+			&i.PermissionKey,
+			&i.Status,
+			&i.DecidedByAccountID,
+			&i.DecidedAt,
+			&i.Note,
+			&i.DueAt,
+			&i.ActivatedAt,
+			&i.EscalatedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrders = `-- name: ListOrders :many
+WITH RECURSIVE tree(employee_id, depth, path, is_cycle) AS (
+    SELECT c.employee_id, 1, ARRAY[$11::text, c.employee_id], c.employee_id = $11::text
+    FROM employee_assignments c
+    WHERE c.manager_id = $11::text
+      AND c.cancelled_at IS NULL
+      AND c.period @> $12::date
+      AND NOT EXISTS (
+          SELECT 1 FROM employee_assignments o
+          WHERE o.employee_id = c.employee_id
+            AND o.cancelled_at IS NULL
+            AND o.period @> $12::date
+            AND (o.priority, lower(o.period)) > (c.priority, lower(c.period))
+      )
+    UNION ALL
+    SELECT c.employee_id, t.depth + 1, t.path || c.employee_id, c.employee_id = ANY(t.path)
+    FROM tree t
+    JOIN employee_assignments c ON c.manager_id = t.employee_id
+    WHERE NOT t.is_cycle
+      AND c.cancelled_at IS NULL
+      AND c.period @> $12::date
+      AND NOT EXISTS (
+          SELECT 1 FROM employee_assignments o
+          WHERE o.employee_id = c.employee_id
+            AND o.cancelled_at IS NULL
+            AND o.period @> $12::date
+            AND (o.priority, lower(o.period)) > (c.priority, lower(c.period))
+      )
+),
+visible AS (
+    SELECT o.id
+    FROM overtime_orders o
+    WHERE $13::boolean
+      AND ($14::boolean OR o.company_id = ANY ($15::text[]))
+    UNION
+    SELECT o.id
+    FROM overtime_orders o
+    JOIN tree t ON t.employee_id = o.employee_id AND NOT t.is_cycle
+    WHERE ($14::boolean OR o.company_id = ANY ($15::text[]))
+    UNION
+    SELECT o.id
+    FROM overtime_orders o
+    JOIN overtime_order_steps s ON s.order_id = o.id
+    WHERE (s.approver_employee_id = $16::text OR s.permission_key = ANY ($17::text[]))
+      AND ($14::boolean OR o.company_id = ANY ($15::text[]))
+)
+SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, e.full_name AS employee_name, e.employee_number AS employee_number, (count(*) OVER ())::bigint AS total
+FROM visible v
+JOIN overtime_orders o ON o.id = v.id
+JOIN employees e ON e.id = o.employee_id
+WHERE ($1::text IS NULL OR o.status = $1::text)
+  AND ($2::text IS NULL OR o.employee_id = $2::text)
+  AND ($3::date IS NULL OR o.work_date >= $3::date)
+  AND ($4::date IS NULL OR o.work_date <= $4::date)
+  AND ($5::text IS NULL OR o.day_type = $5::text)
+  AND ($6::text IS NULL
+       OR strpos(lower(e.full_name), lower($6::text)) > 0
+       OR strpos(lower(e.employee_number), lower($6::text)) > 0)
+ORDER BY
+    CASE WHEN $7::text = 'work_date' AND $8::text = 'asc' THEN o.work_date END ASC,
+    CASE WHEN $7::text = 'work_date' AND $8::text = 'desc' THEN o.work_date END DESC,
+    CASE WHEN $7::text = 'created_at' AND $8::text = 'asc' THEN o.created_at END ASC,
+    CASE WHEN $7::text = 'created_at' AND $8::text = 'desc' THEN o.created_at END DESC,
+    o.id ASC
+LIMIT $10::int OFFSET $9::int
+`
+
+type ListOrdersParams struct {
+	Status             pgtype.Text
+	EmployeeID         pgtype.Text
+	FromDate           pgtype.Date
+	ToDate             pgtype.Date
+	DayType            pgtype.Text
+	Search             pgtype.Text
+	SortBy             string
+	SortOrder          string
+	PageOffset         int32
+	PageLimit          int32
+	TreeManagerID      pgtype.Text
+	TreeDate           pgtype.Date
+	HasHrPath          bool
+	ScopeAll           bool
+	CompanyIds         []string
+	StepEmployeeID     pgtype.Text
+	StepPermissionKeys []string
+}
+
+type ListOrdersRow struct {
+	ID                  string
+	Reference           string
+	EmployeeID          string
+	CompanyID           string
+	CreatedByEmployeeID string
+	CreatedByAccountID  string
+	WorkDate            pgtype.Date
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	WindowMinutes       pgtype.Int4
+	DayType             string
+	Compensation        string
+	Reason              string
+	Status              string
+	CurrentStepOrder    pgtype.Int4
+	WorkflowVersionID   string
+	RowVersion          int32
+	IdempotencyKey      string
+	RequestHash         string
+	AcceptedAt          pgtype.Timestamptz
+	AcceptedByAccountID pgtype.Text
+	DecidedAt           pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	EmployeeName        string
+	EmployeeNumber      string
+	Total               int64
+}
+
+// The order list for the union of the rights of the caller (BR15, AC28). Each access path is its own SELECT and carries the
+// company access list itself. UNION removes a duplicate, so an order that two paths reach appears once. The count and the
+// paging run on the combined set. A path the caller does not hold is switched off by its parameter: has_hr_path, a null
+// tree_manager_id, or an empty step list. A hidden row never changes the count.
+// The tree path is the SubordinateTree CTE of platform/placement (sqlc has no shared fragment, so a module copies it).
+// The step path reads the stored step rows (the snapshot), not the tree on the read date.
+// sort_by is work_date or created_at and sort_order is asc or desc (D05): both come from an enum, never from the client text.
+func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListOrdersRow, error) {
+	rows, err := q.db.Query(ctx, listOrders,
+		arg.Status,
+		arg.EmployeeID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.DayType,
+		arg.Search,
+		arg.SortBy,
+		arg.SortOrder,
+		arg.PageOffset,
+		arg.PageLimit,
+		arg.TreeManagerID,
+		arg.TreeDate,
+		arg.HasHrPath,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.StepEmployeeID,
+		arg.StepPermissionKeys,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrdersRow{}
+	for rows.Next() {
+		var i ListOrdersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.EmployeeID,
+			&i.CompanyID,
+			&i.CreatedByEmployeeID,
+			&i.CreatedByAccountID,
+			&i.WorkDate,
+			&i.WindowStart,
+			&i.WindowEnd,
+			&i.WindowMinutes,
+			&i.DayType,
+			&i.Compensation,
+			&i.Reason,
+			&i.Status,
+			&i.CurrentStepOrder,
+			&i.WorkflowVersionID,
+			&i.RowVersion,
+			&i.IdempotencyKey,
+			&i.RequestHash,
+			&i.AcceptedAt,
+			&i.AcceptedByAccountID,
+			&i.DecidedAt,
+			&i.CancelledAt,
+			&i.ExpiredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.EmployeeName,
+			&i.EmployeeNumber,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRealizations = `-- name: ListRealizations :many
+SELECT r.id, r.order_id, r.proposed_minutes, r.worked_intervals, r.status, r.created_at, r.updated_at, o.employee_id AS employee_id, o.company_id AS company_id, o.work_date AS work_date,
+       o.window_start AS window_start, o.window_end AS window_end, o.window_minutes AS window_minutes,
+       o.day_type AS day_type, o.compensation AS compensation,
+       e.full_name AS employee_name, e.employee_number AS employee_number, (count(*) OVER ())::bigint AS total
+FROM overtime_realizations r
+JOIN overtime_orders o ON o.id = r.order_id
+JOIN employees e ON e.id = o.employee_id
+WHERE r.status = $1::text
+  AND ($2::boolean OR o.company_id = ANY ($3::text[]))
+ORDER BY r.created_at, r.id
+LIMIT $5::int OFFSET $4::int
+`
+
+type ListRealizationsParams struct {
+	Status     string
+	ScopeAll   bool
+	CompanyIds []string
+	PageOffset int32
+	PageLimit  int32
+}
+
+type ListRealizationsRow struct {
+	ID              string
+	OrderID         string
+	ProposedMinutes int32
+	WorkedIntervals []byte
+	Status          string
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	EmployeeID      string
+	CompanyID       string
+	WorkDate        pgtype.Date
+	WindowStart     pgtype.Timestamptz
+	WindowEnd       pgtype.Timestamptz
+	WindowMinutes   pgtype.Int4
+	DayType         string
+	Compensation    string
+	EmployeeName    string
+	EmployeeNumber  string
+	Total           int64
+}
+
+// The HR list. status is PROPOSED (tab pending) or VERIFIED (tab done). The company access list cuts the rows (BR15).
+func (q *Queries) ListRealizations(ctx context.Context, arg ListRealizationsParams) ([]ListRealizationsRow, error) {
+	rows, err := q.db.Query(ctx, listRealizations,
+		arg.Status,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRealizationsRow{}
+	for rows.Next() {
+		var i ListRealizationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.ProposedMinutes,
+			&i.WorkedIntervals,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.EmployeeID,
+			&i.CompanyID,
+			&i.WorkDate,
+			&i.WindowStart,
+			&i.WindowEnd,
+			&i.WindowMinutes,
+			&i.DayType,
+			&i.Compensation,
+			&i.EmployeeName,
+			&i.EmployeeNumber,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStepsOfOrders = `-- name: ListStepsOfOrders :many
+SELECT id, order_id, step_order, approver_kind, approver_employee_id, permission_key, status, decided_by_account_id, decided_at, note, due_at, activated_at, escalated_at, created_at, updated_at FROM overtime_order_steps WHERE order_id = ANY ($1::text[]) ORDER BY order_id, step_order
+`
+
+// The steps of a page of orders in one read (D09).
+func (q *Queries) ListStepsOfOrders(ctx context.Context, orderIds []string) ([]OvertimeOrderStep, error) {
+	rows, err := q.db.Query(ctx, listStepsOfOrders, orderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OvertimeOrderStep{}
+	for rows.Next() {
+		var i OvertimeOrderStep
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.StepOrder,
+			&i.ApproverKind,
+			&i.ApproverEmployeeID,
+			&i.PermissionKey,
+			&i.Status,
+			&i.DecidedByAccountID,
+			&i.DecidedAt,
+			&i.Note,
+			&i.DueAt,
+			&i.ActivatedAt,
+			&i.EscalatedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVerifications = `-- name: ListVerifications :many
+SELECT id, realization_id, revision_no, verified_minutes, reason, verified_by_account_id, idempotency_key, request_hash, created_at FROM overtime_verifications
+WHERE realization_id = $1::text
+ORDER BY revision_no DESC
+`
+
+// The history of one realization, the newest first.
+func (q *Queries) ListVerifications(ctx context.Context, realizationID string) ([]OvertimeVerification, error) {
+	rows, err := q.db.Query(ctx, listVerifications, realizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OvertimeVerification{}
+	for rows.Next() {
+		var i OvertimeVerification
+		if err := rows.Scan(
+			&i.ID,
+			&i.RealizationID,
+			&i.RevisionNo,
+			&i.VerifiedMinutes,
+			&i.Reason,
+			&i.VerifiedByAccountID,
+			&i.IdempotencyKey,
+			&i.RequestHash,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockEmployeeOrders = `-- name: LockEmployeeOrders :exec
+
+
+SELECT pg_advisory_xact_lock(7312004, hashtext($1::text))
+`
+
+// Overtime queries (plan T54). Tables: apps/api/migrations/00048_overtime.sql. Rules: docs/modules/overtime/data.md → Queries.
+// Only the service layer calls these (A04). Every list is N+1 free: names come by join (D09).
+// A time value the service owns (the clock, the zone) comes in as a parameter. No query reads now() for a business rule.
+// ===== Locks =====
+// The per-employee lock of the daily sum, the weekly sum, and the insert (flow.md section 2, rule 5; AC21).
+// Namespace 7_312_004 "overtime employee orders" (registry: .agents/skills/backend-database/references/queries.md → Lock namespace registry).
+func (q *Queries) LockEmployeeOrders(ctx context.Context, employeeID string) error {
+	_, err := q.db.Exec(ctx, lockEmployeeOrders, employeeID)
+	return err
+}
+
+const lockHolidayWork = `-- name: LockHolidayWork :one
+SELECT id, employee_id, work_date, source, reference_minutes, worked_minutes, proposed_units, proposal_revision, status, decided_by_account_id, decided_at, decision_note, created_at, updated_at FROM overtime_holiday_work WHERE id = $1::text FOR UPDATE
+`
+
+// The decision and the recompute lock the record row first (flow.md section 6, rule 6).
+func (q *Queries) LockHolidayWork(ctx context.Context, id string) (OvertimeHolidayWork, error) {
+	row := q.db.QueryRow(ctx, lockHolidayWork, id)
+	var i OvertimeHolidayWork
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.Source,
+		&i.ReferenceMinutes,
+		&i.WorkedMinutes,
+		&i.ProposedUnits,
+		&i.ProposalRevision,
+		&i.Status,
+		&i.DecidedByAccountID,
+		&i.DecidedAt,
+		&i.DecisionNote,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lockOrder = `-- name: LockOrder :one
+SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at FROM overtime_orders WHERE id = $1::text FOR UPDATE
+`
+
+func (q *Queries) LockOrder(ctx context.Context, id string) (OvertimeOrder, error) {
+	row := q.db.QueryRow(ctx, lockOrder, id)
+	var i OvertimeOrder
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.CreatedByEmployeeID,
+		&i.CreatedByAccountID,
+		&i.WorkDate,
+		&i.WindowStart,
+		&i.WindowEnd,
+		&i.WindowMinutes,
+		&i.DayType,
+		&i.Compensation,
+		&i.Reason,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.RowVersion,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.AcceptedAt,
+		&i.AcceptedByAccountID,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lockRealization = `-- name: LockRealization :one
+SELECT id, order_id, proposed_minutes, worked_intervals, status, created_at, updated_at FROM overtime_realizations WHERE id = $1::text FOR UPDATE
+`
+
+// The verification takes max(revision_no) + 1 under this lock (data.md → overtime_verifications).
+func (q *Queries) LockRealization(ctx context.Context, id string) (OvertimeRealization, error) {
+	row := q.db.QueryRow(ctx, lockRealization, id)
+	var i OvertimeRealization
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.ProposedMinutes,
+		&i.WorkedIntervals,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const markStepEscalated = `-- name: MarkStepEscalated :execrows
+UPDATE overtime_order_steps
+SET escalated_at = $1::timestamptz, updated_at = $1::timestamptz
+WHERE id = $2::text AND status = 'PENDING' AND escalated_at IS NULL
+`
+
+type MarkStepEscalatedParams struct {
+	Now pgtype.Timestamptz
+	ID  string
+}
+
+// A repeat run adds no second notification: only a step with no mark passes.
+func (q *Queries) MarkStepEscalated(ctx context.Context, arg MarkStepEscalatedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markStepEscalated, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const orderHolidayCandidates = `-- name: OrderHolidayCandidates :many
+SELECT o.employee_id AS employee_id, o.work_date AS work_date, h.id AS holiday_work_id,
+       SUM(o.window_minutes)::int AS reference_minutes, SUM(r.proposed_minutes)::int AS worked_minutes,
+       ARRAY_AGG(o.id ORDER BY o.window_start, o.id)::text[] AS order_ids
+FROM overtime_orders o
+JOIN overtime_realizations r ON r.order_id = o.id
+LEFT JOIN overtime_holiday_work h ON h.employee_id = o.employee_id AND h.work_date = o.work_date
+LEFT JOIN overtime_holiday_work_orders l ON l.order_id = o.id AND l.holiday_work_id = h.id
+WHERE o.status = 'ACTIVE'
+  AND o.day_type IN ('WEEKLY_REST', 'PUBLIC_HOLIDAY')
+  AND o.compensation = 'COMP_LEAVE'
+GROUP BY o.employee_id, o.work_date, h.id, h.source, h.status
+HAVING h.id IS NULL OR (h.source = 'ORDER' AND h.status = 'PROPOSED' AND bool_or(l.order_id IS NULL))
+ORDER BY o.work_date, o.employee_id
+LIMIT $1::int
+`
+
+type OrderHolidayCandidatesRow struct {
+	EmployeeID       string
+	WorkDate         pgtype.Date
+	HolidayWorkID    pgtype.Text
+	ReferenceMinutes int32
+	WorkedMinutes    int32
+	OrderIds         []string
+}
+
+// The realizations of ACTIVE rest-day COMP_LEAVE orders of any date, grouped by (employee, date) (flow.md section 6, rule 2).
+// A group comes back when it has no record, or when its record is an ORDER record, PROPOSED, and an order of the group has
+// no link row to it. A ROSTER record and a decided record never come back. This query does not compute ready: HolidayWorkReady
+// does, from the orders. The live orders of one employee never overlap (exclusion constraint), so the sum of the window
+// minutes is the length of their union. holiday_work_id is empty for a group with no record yet.
+func (q *Queries) OrderHolidayCandidates(ctx context.Context, batchSize int32) ([]OrderHolidayCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, orderHolidayCandidates, batchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OrderHolidayCandidatesRow{}
+	for rows.Next() {
+		var i OrderHolidayCandidatesRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.HolidayWorkID,
+			&i.ReferenceMinutes,
+			&i.WorkedMinutes,
+			&i.OrderIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recomputeHolidayWork = `-- name: RecomputeHolidayWork :execrows
+UPDATE overtime_holiday_work
+SET reference_minutes = $1::int, worked_minutes = $2::int,
+    proposed_units = $3::int, proposal_revision = proposal_revision + 1, updated_at = $4::timestamptz
+WHERE id = $5::text AND source = 'ORDER' AND status = 'PROPOSED'
+  AND (reference_minutes, worked_minutes, proposed_units)
+      IS DISTINCT FROM ($1::int, $2::int, $3::int)
+`
+
+type RecomputeHolidayWorkParams struct {
+	ReferenceMinutes int32
+	WorkedMinutes    int32
+	ProposedUnits    int32
+	Now              pgtype.Timestamptz
+	ID               string
+}
+
+// Only a PROPOSED ORDER record is recomputed. proposal_revision goes up by 1 in the same statement, and only when the
+// units or a minute value change (to3-s0-F5). A ROSTER record is never touched. Call it under LockHolidayWork.
+func (q *Queries) RecomputeHolidayWork(ctx context.Context, arg RecomputeHolidayWorkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recomputeHolidayWork,
+		arg.ReferenceMinutes,
+		arg.WorkedMinutes,
+		arg.ProposedUnits,
+		arg.Now,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const rejectOrder = `-- name: RejectOrder :execrows
+UPDATE overtime_orders
+SET status = 'REJECTED', current_step_order = NULL, decided_at = $1::timestamptz,
+    row_version = row_version + 1, updated_at = $1::timestamptz
+WHERE id = $2::text AND status = 'PENDING' AND window_start > $1::timestamptz
+`
+
+type RejectOrderParams struct {
+	Now pgtype.Timestamptz
+	ID  string
+}
+
+func (q *Queries) RejectOrder(ctx context.Context, arg RejectOrderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, rejectOrder, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setOrderCurrentStep = `-- name: SetOrderCurrentStep :execrows
+UPDATE overtime_orders
+SET current_step_order = $1::int, updated_at = $2::timestamptz
+WHERE id = $3::text AND status = 'PENDING'
+`
+
+type SetOrderCurrentStepParams struct {
+	CurrentStepOrder int32
+	Now              pgtype.Timestamptz
+	ID               string
+}
+
+// A step approval moves the pointer. The status and the version stay (row_version counts status changes only).
+func (q *Queries) SetOrderCurrentStep(ctx context.Context, arg SetOrderCurrentStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setOrderCurrentStep, arg.CurrentStepOrder, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setRealizationVerified = `-- name: SetRealizationVerified :execrows
+UPDATE overtime_realizations
+SET status = 'VERIFIED', updated_at = $1::timestamptz
+WHERE id = $2::text
+`
+
+type SetRealizationVerifiedParams struct {
+	Now pgtype.Timestamptz
+	ID  string
+}
+
+func (q *Queries) SetRealizationVerified(ctx context.Context, arg SetRealizationVerifiedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setRealizationVerified, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const skipOpenSteps = `-- name: SkipOpenSteps :execrows
+UPDATE overtime_order_steps
+SET status = 'SKIPPED', decided_at = $1::timestamptz, updated_at = $1::timestamptz
+WHERE order_id = $2::text AND status IN ('WAITING', 'PENDING')
+`
+
+type SkipOpenStepsParams struct {
+	Now     pgtype.Timestamptz
+	OrderID string
+}
+
+// A cancel, a decline, or an expiry closes every step that still waits (flow.md sections 3 and 4).
+func (q *Queries) SkipOpenSteps(ctx context.Context, arg SkipOpenStepsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, skipOpenSteps, arg.Now, arg.OrderID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const skipStep = `-- name: SkipStep :execrows
+UPDATE overtime_order_steps
+SET status = 'SKIPPED', decided_at = $1::timestamptz, updated_at = $1::timestamptz
+WHERE order_id = $2::text AND step_order = $3::int AND status IN ('WAITING', 'PENDING')
+`
+
+type SkipStepParams struct {
+	Now       pgtype.Timestamptz
+	OrderID   string
+	StepOrder int32
+}
+
+// A system action: no account. A step that waits or decides now can be skipped.
+func (q *Queries) SkipStep(ctx context.Context, arg SkipStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, skipStep, arg.Now, arg.OrderID, arg.StepOrder)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
