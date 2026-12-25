@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EmployeeGuidSchema, EmployeeIdempotencyKeySchema } from "../employee/common.schema.js";
+import { zBoundedText } from "../lib/text.js";
 
 // Field pieces that the Leave forms share. They copy the bounds of packages/contract/openapi/components/leave.yaml.
 // Messages are Indonesian (FU08).
@@ -14,10 +15,13 @@ export const LeaveCountBasisSchema = z.enum(["WORK_DAYS", "CALENDAR_DAYS"], { me
 export const LeaveEligibleGenderSchema = z.enum(["FEMALE"], { message: "Jenis kelamin tidak valid" });
 
 /** The reason of an adjustment: 10 to 1,000 characters. */
-export const LeaveAdjustmentReasonSchema = z
-  .string({ message: "Alasan harus berupa teks" })
-  .min(10, "Alasan minimal 10 karakter")
-  .max(1000, "Alasan maksimal 1.000 karakter");
+export const LeaveAdjustmentReasonSchema = zBoundedText({
+  type: "Alasan harus berupa teks",
+  min: 10,
+  minMessage: "Alasan minimal 10 karakter",
+  max: 1000,
+  maxMessage: "Alasan maksimal 1.000 karakter",
+});
 
 /** Days of one adjustment: steps of 0.5, not 0, between -1,000 and 1,000. */
 export const LeaveAdjustmentDaysSchema = z
@@ -27,15 +31,21 @@ export const LeaveAdjustmentDaysSchema = z
   .refine((days) => Number.isInteger(days * 2), "Hari harus kelipatan 0,5")
   .refine((days) => days !== 0, "Hari tidak boleh 0");
 
-export const LeaveTypeCodeSchema = z
-  .string({ message: "Kode harus berupa teks" })
-  .min(1, "Kode wajib diisi")
-  .max(20, "Kode maksimal 20 karakter");
+export const LeaveTypeCodeSchema = zBoundedText({
+  type: "Kode harus berupa teks",
+  min: 1,
+  minMessage: "Kode wajib diisi",
+  max: 20,
+  maxMessage: "Kode maksimal 20 karakter",
+});
 
-export const LeaveTypeNameSchema = z
-  .string({ message: "Nama harus berupa teks" })
-  .min(1, "Nama wajib diisi")
-  .max(200, "Nama maksimal 200 karakter");
+export const LeaveTypeNameSchema = zBoundedText({
+  type: "Nama harus berupa teks",
+  min: 1,
+  minMessage: "Nama wajib diisi",
+  max: 200,
+  maxMessage: "Nama maksimal 200 karakter",
+});
 
 export const LeaveTypeSortOrderSchema = z
   .number({ message: "Urutan harus berupa angka" })

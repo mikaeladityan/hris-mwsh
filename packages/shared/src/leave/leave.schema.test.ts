@@ -35,6 +35,16 @@ test("adjustment: the reason is 10 to 1000 characters, the bucket is a known one
   expect(RequestLeaveAdjustmentSchema.safeParse({ ...base, reason: reason10, extra: 1 }).success).toBe(false);
 });
 
+// tolock-r1-r1-s16-F2: the length counts code points like the contract.
+test("adjustment: the reason counts code points: five emoji are refused, 1000 emoji pass, 1001 are refused", () => {
+  const base = { bucket: "COMPENSATORY", days: 1, idempotency_key: key };
+  expect(RequestLeaveAdjustmentSchema.safeParse({ ...base, reason: "😀".repeat(5) }).success).toBe(false);
+  expect(RequestLeaveAdjustmentSchema.safeParse({ ...base, reason: "😀".repeat(10) }).success).toBe(true);
+  expect(RequestLeaveAdjustmentSchema.safeParse({ ...base, reason: "😀".repeat(501) }).success).toBe(true);
+  expect(RequestLeaveAdjustmentSchema.safeParse({ ...base, reason: "😀".repeat(1000) }).success).toBe(true);
+  expect(RequestLeaveAdjustmentSchema.safeParse({ ...base, reason: "😀".repeat(1001) }).success).toBe(false);
+});
+
 test("import preview: the reason is 10 to 1000 characters; the file is not part of the schema", () => {
   expect(toLeaveAdjustmentImportPreviewFields(LeaveAdjustmentImportPreviewFieldsSchema.parse({ reason: reason10 }))).toEqual({ reason: reason10 });
   expect(LeaveAdjustmentImportPreviewFieldsSchema.safeParse({ reason: "short" }).success).toBe(false);

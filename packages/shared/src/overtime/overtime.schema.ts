@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { ContractSchema } from "../lib/contract.js";
+import { toUtcInstant } from "../lib/instant.js";
+import { codePointLength } from "../lib/text.js";
 import {
+  OVERTIME_REFUSE_NOTE_MIN,
   OvertimeCompensationSchema,
   OvertimeGuidSchema,
-  OvertimeHolidayNoteSchema,
   OvertimeIdempotencyKeySchema,
   OvertimeInstantSchema,
   OvertimeMinutesSchema,
@@ -31,8 +33,8 @@ export type RequestOvertimePreviewFormValues = z.input<typeof RequestOvertimePre
 export const toRequestOvertimePreview = (values: z.output<typeof RequestOvertimePreviewSchema>) =>
   ({
     employee_id: values.employee_id,
-    window_start: values.window_start,
-    window_end: values.window_end,
+    window_start: toUtcInstant(values.window_start),
+    window_end: toUtcInstant(values.window_end),
   }) satisfies ContractSchema<"RequestOvertimePreview">;
 
 /** The server derives `work_date`, the day type, and the minutes from the window, so the form sends no `work_date` (AB8). */
@@ -49,8 +51,8 @@ export type RequestOvertimeOrderCreateFormValues = z.input<typeof RequestOvertim
 export const toRequestOvertimeOrderCreate = (values: z.output<typeof RequestOvertimeOrderCreateSchema>) =>
   ({
     employee_id: values.employee_id,
-    window_start: values.window_start,
-    window_end: values.window_end,
+    window_start: toUtcInstant(values.window_start),
+    window_end: toUtcInstant(values.window_end),
     reason: values.reason,
     compensation: values.compensation,
     idempotency_key: values.idempotency_key,
@@ -78,8 +80,12 @@ export const RequestOvertimeOrderCancelSchema = z
 export const toRequestOvertimeOrderCancel = (values: z.output<typeof RequestOvertimeOrderCancelSchema>) =>
   ({ expected_version: values.expected_version, idempotency_key: values.idempotency_key }) satisfies ContractSchema<"RequestOvertimeOrderCancel">;
 
-/** `reason` is required when the value differs from the proposal or the row corrects an earlier revision: the API checks it (422). */
-export const RequestOvertimeVerificationSchema = z
+/**
+ * `reason` is required for a correction: `expected_revision` above 0 (api.md). The first verification
+ * (`expected_revision` 0) may omit it when the value equals the proposal; the form cannot know the proposal, so the
+ * API checks that case (422).
+ */
+export const RequestOvertimeVerificationFieldsSchema = z
   .object({
     verified_minutes: OvertimeMinutesSchema,
     reason: OvertimeReasonSchema.optional(),
@@ -87,6 +93,10 @@ export const RequestOvertimeVerificationSchema = z
     idempotency_key: OvertimeIdempotencyKeySchema,
   })
   .strict();
+export const RequestOvertimeVerificationSchema = RequestOvertimeVerificationFieldsSchema.refine(
+  (v) => v.expected_revision === 0 || v.reason !== undefined,
+  { path: ["reason"], message: "Alasan wajib diisi untuk koreksi" },
+);
 export type RequestOvertimeVerificationFormValues = z.input<typeof RequestOvertimeVerificationSchema>;
 export const toRequestOvertimeVerification = (values: z.output<typeof RequestOvertimeVerificationSchema>) =>
   ({
@@ -103,15 +113,16 @@ export const RequestOvertimeHolidayDecisionFieldsSchema = z
       .number({ message: "Revisi usulan harus berupa angka" })
       .int("Revisi usulan harus bilangan bulat")
       .min(1, "Revisi usulan minimal 1"),
-    note: OvertimeHolidayNoteSchema.optional(),
+    note: OvertimeNoteSchema.optional(),
     idempotency_key: OvertimeIdempotencyKeySchema,
   })
   .strict();
-/** `REFUSE` needs the note (api.md). */
-export const RequestOvertimeHolidayDecisionSchema = RequestOvertimeHolidayDecisionFieldsSchema.refine(
-  (v) => v.decision !== "REFUSE" || v.note !== undefined,
-  { path: ["note"], message: "Catatan wajib diisi saat menolak" },
-);
+/** `APPROVE` takes an optional note of 1 to 500 characters. `REFUSE` needs a note of 10 to 500 characters (api.md). */
+export const RequestOvertimeHolidayDecisionSchema = RequestOvertimeHolidayDecisionFieldsSchema.superRefine((v, ctx) => {
+  if (v.decision !== "REFUSE") return;
+  if (v.note === undefined) ctx.addIssue({ code: "custom", path: ["note"], message: "Catatan wajib diisi saat menolak" });
+  else if (codePointLength(v.note) < OVERTIME_REFUSE_NOTE_MIN) ctx.addIssue({ code: "custom", path: ["note"], message: "Catatan minimal 10 karakter" });
+});
 export type RequestOvertimeHolidayDecisionFormValues = z.input<typeof RequestOvertimeHolidayDecisionSchema>;
 export const toRequestOvertimeHolidayDecision = (values: z.output<typeof RequestOvertimeHolidayDecisionSchema>) =>
   ({

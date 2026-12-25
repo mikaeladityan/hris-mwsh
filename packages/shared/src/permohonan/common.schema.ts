@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { EmployeeDateSchema, EmployeeGuidSchema, EmployeeIdempotencyKeySchema } from "../employee/common.schema.js";
+import { zInstant } from "../lib/instant.js";
+import { zBoundedText } from "../lib/text.js";
 import { ScheduleTimeSchema } from "../schedule/common.schema.js";
 
 // Field pieces that the Permohonan forms share. They copy the bounds of
@@ -24,26 +26,35 @@ export const PermohonanAttendanceKindSchema = z.enum(
   { message: "Jenis koreksi absensi tidak valid" },
 );
 
-/** A UTC instant with a zone or an offset. The form converts the local time before the call. */
-export const PermohonanInstantSchema = z.iso.datetime({ offset: true, message: "Waktu tidak valid" });
+/** An instant with seconds and with a zone or an offset (`date-time`). The form converts the local time before the call. */
+export const PermohonanInstantSchema = zInstant("Waktu tidak valid");
 
 /** The free text of the form: 1 to 1,000 characters. */
-export const PermohonanReasonSchema = z
-  .string({ message: "Alasan harus berupa teks" })
-  .min(1, "Alasan wajib diisi")
-  .max(1000, "Alasan maksimal 1.000 karakter");
+export const PermohonanReasonSchema = zBoundedText({
+  type: "Alasan harus berupa teks",
+  min: 1,
+  minMessage: "Alasan wajib diisi",
+  max: 1000,
+  maxMessage: "Alasan maksimal 1.000 karakter",
+});
 
 /** The reason of HR for a request on behalf of an employee: 10 to 1,000 characters (BR11). */
-export const PermohonanOnBehalfReasonSchema = z
-  .string({ message: "Alasan harus berupa teks" })
-  .min(10, "Alasan minimal 10 karakter")
-  .max(1000, "Alasan maksimal 1.000 karakter");
+export const PermohonanOnBehalfReasonSchema = zBoundedText({
+  type: "Alasan harus berupa teks",
+  min: 10,
+  minMessage: "Alasan minimal 10 karakter",
+  max: 1000,
+  maxMessage: "Alasan maksimal 1.000 karakter",
+});
 
 /** The optional note of a decision: 1 to 500 characters. */
-export const PermohonanNoteSchema = z
-  .string({ message: "Catatan harus berupa teks" })
-  .min(1, "Catatan tidak boleh kosong")
-  .max(500, "Catatan maksimal 500 karakter");
+export const PermohonanNoteSchema = zBoundedText({
+  type: "Catatan harus berupa teks",
+  min: 1,
+  minMessage: "Catatan tidak boleh kosong",
+  max: 500,
+  maxMessage: "Catatan maksimal 500 karakter",
+});
 
 /** The precondition of a decision: the step the approver saw, 1 to 11. */
 export const PermohonanStepOrderSchema = z

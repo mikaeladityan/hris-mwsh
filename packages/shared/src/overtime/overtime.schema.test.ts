@@ -8,6 +8,7 @@ import {
   RequestOvertimeOrderCreateFieldsSchema,
   RequestOvertimeOrderCreateSchema,
   RequestOvertimePreviewSchema,
+  RequestOvertimeVerificationFieldsSchema,
   RequestOvertimeVerificationSchema,
   toRequestOvertimeAccept,
   toRequestOvertimeDecline,
@@ -19,7 +20,7 @@ import {
 
 const key = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 const id = "6f2504e0-4f89-41d3-9a0c-0305e82c3302";
-const window = { window_start: "2027-01-05T11:00:00.000Z", window_end: "2027-01-05T13:00:00.000Z" };
+const window = { window_start: "2027-01-05T11:00:00Z", window_end: "2027-01-05T13:00:00Z" };
 const create = { employee_id: id, ...window, reason: "a".repeat(10), compensation: "PAY", idempotency_key: key } as const;
 
 test("order create: a UTC window, a reason of 10 to 1000 characters, and a compensation (AC5)", () => {
@@ -28,6 +29,28 @@ test("order create: a UTC window, a reason of 10 to 1000 characters, and a compe
   expect(RequestOvertimeOrderCreateSchema.safeParse({ ...create, reason: "a".repeat(1001) }).success).toBe(false);
   expect(RequestOvertimeOrderCreateSchema.safeParse({ ...create, compensation: "BOTH" }).success).toBe(false);
   expect(RequestOvertimeOrderCreateSchema.safeParse({ ...create, window_start: "2027-01-05T11:00:00" }).success).toBe(false);
+});
+
+// tolock-r1-r1-s17-F1 and tolock-r1-r1-s18-F1: the payload is UTC and has seconds.
+test("a window with an offset is sent in UTC: 18:00:00+07:00 becomes 11:00:00Z (preview and create)", () => {
+  const local = { window_start: "2027-01-05T18:00:00+07:00", window_end: "2027-01-05T20:00:00+07:00" };
+  expect(toRequestOvertimePreview(RequestOvertimePreviewSchema.parse({ employee_id: id, ...local }))).toEqual({ employee_id: id, ...window });
+  expect(toRequestOvertimeOrderCreate(RequestOvertimeOrderCreateSchema.parse({ ...create, ...local }))).toEqual(create);
+});
+
+test("a window instant without seconds is refused; one with a fraction is kept valid", () => {
+  expect(RequestOvertimePreviewSchema.safeParse({ employee_id: id, window_start: "2027-01-05T11:00Z", window_end: "2027-01-05T13:00:00Z" }).success).toBe(false);
+  expect(RequestOvertimePreviewSchema.safeParse({ employee_id: id, window_start: "2027-01-05T11:00:00.500Z", window_end: "2027-01-05T13:00:00Z" }).success).toBe(true);
+});
+
+// tolock-r1-r1-s17-F3: the length counts code points like the contract.
+test("text lengths count code points: five emoji are 5 characters, 501 emoji are over the note limit", () => {
+  expect(RequestOvertimeOrderCreateSchema.safeParse({ ...create, reason: "😀".repeat(5) }).success).toBe(false);
+  expect(RequestOvertimeOrderCreateSchema.safeParse({ ...create, reason: "😀".repeat(10) }).success).toBe(true);
+  expect(RequestOvertimeOrderCreateSchema.safeParse({ ...create, reason: "😀".repeat(1000) }).success).toBe(true);
+  expect(RequestOvertimeOrderCreateSchema.safeParse({ ...create, reason: "😀".repeat(1001) }).success).toBe(false);
+  expect(RequestOvertimeDeclineSchema.safeParse({ expected_version: 2, note: "😀".repeat(500), idempotency_key: key }).success).toBe(true);
+  expect(RequestOvertimeDeclineSchema.safeParse({ expected_version: 2, note: "😀".repeat(501), idempotency_key: key }).success).toBe(false);
 });
 
 test("order create: the window ends after it starts; the form sends no server derived field (AB8)", () => {
@@ -69,6 +92,26 @@ test("verification: minutes 0 to 1440, revision from 0, the reason is optional h
   expect(RequestOvertimeVerificationSchema.safeParse({ ...base, verified_minutes: 1.5 }).success).toBe(false);
   expect(RequestOvertimeVerificationSchema.safeParse({ ...base, expected_revision: -1 }).success).toBe(false);
   expect(RequestOvertimeVerificationSchema.safeParse({ ...base, reason: "a".repeat(9) }).success).toBe(false);
+});
+
+// tolock-r1-r1-s17-F2: every correction (revision above 0) carries a reason.
+test("verification: a correction needs a reason; the first verification may omit it", () => {
+  const first = { verified_minutes: 90, expected_revision: 0, idempotency_key: key };
+  expect(RequestOvertimeVerificationSchema.safeParse(first).success).toBe(true);
+  expect(RequestOvertimeVerificationSchema.safeParse({ ...first, expected_revision: 1 }).success).toBe(false);
+  expect(RequestOvertimeVerificationSchema.safeParse({ ...first, expected_revision: 1, reason: "a".repeat(10) }).success).toBe(true);
+  expect(RequestOvertimeVerificationSchema.safeParse({ ...first, expected_revision: 1, reason: "😀".repeat(5) }).success).toBe(false);
+  expect(() => RequestOvertimeVerificationFieldsSchema.pick({ reason: true })).not.toThrow();
+});
+
+// tolock-r1-r1-s5-F1 (contract): APPROVE takes a short note; REFUSE counts code points.
+test("holiday work decision: APPROVE takes a note of 1 character; REFUSE counts code points", () => {
+  const base = { expected_proposal_revision: 1, idempotency_key: key };
+  expect(RequestOvertimeHolidayDecisionSchema.safeParse({ ...base, decision: "APPROVE", note: "Sah" }).success).toBe(true);
+  expect(RequestOvertimeHolidayDecisionSchema.safeParse({ ...base, decision: "APPROVE", note: "" }).success).toBe(false);
+  expect(RequestOvertimeHolidayDecisionSchema.safeParse({ ...base, decision: "REFUSE", note: "Sah" }).success).toBe(false);
+  expect(RequestOvertimeHolidayDecisionSchema.safeParse({ ...base, decision: "REFUSE", note: "😀".repeat(5) }).success).toBe(false);
+  expect(RequestOvertimeHolidayDecisionSchema.safeParse({ ...base, decision: "REFUSE", note: "😀".repeat(10) }).success).toBe(true);
 });
 
 test("holiday work decision: REFUSE needs a note of 10 to 500 characters; the revision is at least 1 (AC30)", () => {

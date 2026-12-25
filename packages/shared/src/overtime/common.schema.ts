@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { EmployeeGuidSchema, EmployeeIdempotencyKeySchema } from "../employee/common.schema.js";
+import { zInstant } from "../lib/instant.js";
+import { zBoundedText } from "../lib/text.js";
 
 // Field pieces that the Overtime forms share. They copy the bounds of packages/contract/openapi/components/overtime.yaml.
 // Messages are Indonesian (FU08).
@@ -7,28 +9,34 @@ import { EmployeeGuidSchema, EmployeeIdempotencyKeySchema } from "../employee/co
 export const OvertimeGuidSchema = EmployeeGuidSchema;
 export const OvertimeIdempotencyKeySchema = EmployeeIdempotencyKeySchema;
 
-/** A UTC instant with a zone or an offset. The form converts the local time of the work location before the call. */
-export const OvertimeInstantSchema = z.iso.datetime({ offset: true, message: "Waktu tidak valid" });
+/**
+ * An instant with seconds and with a zone or an offset. The form converts the local time of the work location. The
+ * mapper sends it in UTC (`toUtcInstant`), as api.md requires.
+ */
+export const OvertimeInstantSchema = zInstant("Waktu tidak valid");
 
 /** The reason of an order or of a verification that differs from the proposal: 10 to 1,000 characters. */
-export const OvertimeReasonSchema = z
-  .string({ message: "Alasan harus berupa teks" })
-  .min(10, "Alasan minimal 10 karakter")
-  .max(1000, "Alasan maksimal 1.000 karakter");
+export const OvertimeReasonSchema = zBoundedText({
+  type: "Alasan harus berupa teks",
+  min: 10,
+  minMessage: "Alasan minimal 10 karakter",
+  max: 1000,
+  maxMessage: "Alasan maksimal 1.000 karakter",
+});
 
 export const OvertimeCompensationSchema = z.enum(["PAY", "COMP_LEAVE"], { message: "Kompensasi tidak valid" });
 
-/** The optional note of a decline: 1 to 500 characters. */
-export const OvertimeNoteSchema = z
-  .string({ message: "Catatan harus berupa teks" })
-  .min(1, "Catatan tidak boleh kosong")
-  .max(500, "Catatan maksimal 500 karakter");
+/** The optional note of a decline or of an approval: 1 to 500 characters. */
+export const OvertimeNoteSchema = zBoundedText({
+  type: "Catatan harus berupa teks",
+  min: 1,
+  minMessage: "Catatan tidak boleh kosong",
+  max: 500,
+  maxMessage: "Catatan maksimal 500 karakter",
+});
 
-/** The note of a holiday work decision: 10 to 500 characters. */
-export const OvertimeHolidayNoteSchema = z
-  .string({ message: "Catatan harus berupa teks" })
-  .min(10, "Catatan minimal 10 karakter")
-  .max(500, "Catatan maksimal 500 karakter");
+/** The shortest note of a refusal of a holiday work record: 10 characters. */
+export const OVERTIME_REFUSE_NOTE_MIN = 10;
 
 /** The optimistic guard of an order: `row_version`, at least 1. */
 export const OvertimeRowVersionSchema = z

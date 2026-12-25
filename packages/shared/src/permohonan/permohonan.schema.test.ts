@@ -15,7 +15,9 @@ const id = "6f2504e0-4f89-41d3-9a0c-0305e82c3302";
 
 test("create TIME_OFF: needs the type and the start date, and drops empty optional keys", () => {
   const ok = RequestPermohonanCreateSchema.parse({ kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05", idempotency_key: key });
-  expect(toRequestPermohonanCreate(ok)).toEqual({ kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05", idempotency_key: key });
+  // `toStrictEqual`: a key with the value `undefined` would still be a key on the wire (`toEqual` ignores it).
+  expect(toRequestPermohonanCreate(ok)).toStrictEqual({ kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05", idempotency_key: key });
+  expect(Object.hasOwn(toRequestPermohonanCreate(ok), "end_date")).toBe(false);
   expect(RequestPermohonanCreateSchema.safeParse({ kind: "TIME_OFF", start_date: "2027-01-05", idempotency_key: key }).success).toBe(false);
   expect(RequestPermohonanCreateSchema.safeParse({ kind: "TIME_OFF", leave_type_id: id, idempotency_key: key }).success).toBe(false);
 });
@@ -48,6 +50,29 @@ test("create ATTENDANCE: needs the date and the kind; the instants carry a zone"
   expect(RequestPermohonanCreateSchema.safeParse({ kind: "ATTENDANCE", work_date: "2027-01-05", idempotency_key: key }).success).toBe(false);
 });
 
+// tolock-r1-r1-s18-F1: a `date-time` has seconds.
+test("an instant needs seconds: 10:00Z is refused, 10:00:00+07:00 and a fraction are accepted", () => {
+  const base = { kind: "ATTENDANCE", work_date: "2027-01-05", attendance_kind: "FORGOT_CLOCK_OUT", idempotency_key: key };
+  expect(RequestPermohonanCreateSchema.safeParse({ ...base, proposed_out: "2027-01-05T10:00Z" }).success).toBe(false);
+  expect(RequestPermohonanCreateSchema.safeParse({ ...base, proposed_out: "2027-01-05T10:00:00+07:00" }).success).toBe(true);
+  expect(RequestPermohonanCreateSchema.safeParse({ ...base, proposed_out: "2027-01-05T10:00:00.250Z" }).success).toBe(true);
+});
+
+// tolock-r1-r1-s18-F2: the length counts code points like the contract.
+test("text lengths count code points: five emoji do not reach 10, 1000 emoji fit the limit of 1000", () => {
+  const onBehalf = { kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05", employee_id: id, idempotency_key: key } as const;
+  expect(RequestPermohonanCreateOnBehalfSchema.safeParse({ ...onBehalf, on_behalf_reason: "😀".repeat(5) }).success).toBe(false);
+  expect(RequestPermohonanCreateOnBehalfSchema.safeParse({ ...onBehalf, on_behalf_reason: "😀".repeat(10) }).success).toBe(true);
+  expect(RequestPermohonanCreateOnBehalfSchema.safeParse({ ...onBehalf, on_behalf_reason: "😀".repeat(1000) }).success).toBe(true);
+  expect(RequestPermohonanCreateOnBehalfSchema.safeParse({ ...onBehalf, on_behalf_reason: "😀".repeat(1001) }).success).toBe(false);
+  const create = { kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05", idempotency_key: key };
+  expect(RequestPermohonanCreateSchema.safeParse({ ...create, reason: "😀".repeat(1000) }).success).toBe(true);
+  expect(RequestPermohonanCreateSchema.safeParse({ ...create, reason: "😀".repeat(1001) }).success).toBe(false);
+  const decision = { decision: "APPROVE", step_order: 1, idempotency_key: key };
+  expect(RequestPermohonanDecisionSchema.safeParse({ ...decision, note: "😀".repeat(500) }).success).toBe(true);
+  expect(RequestPermohonanDecisionSchema.safeParse({ ...decision, note: "😀".repeat(501) }).success).toBe(false);
+});
+
 test("create: the kind CANCELLATION is not a form kind, an unknown field and a bad key are refused", () => {
   expect(RequestPermohonanCreateSchema.safeParse({ kind: "CANCELLATION", idempotency_key: key }).success).toBe(false);
   expect(RequestPermohonanCreateSchema.safeParse({ kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05", idempotency_key: key, status: "APPROVED" }).success).toBe(false);
@@ -68,14 +93,14 @@ test("the unrefined base keeps .pick, .omit, and .extend (FF02)", () => {
 
 test("preview: no key, per-kind checks apply", () => {
   const ok = RequestPermohonanPreviewSchema.parse({ kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05" });
-  expect(toRequestPermohonanPreview(ok)).toEqual({ kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05" });
+  expect(toRequestPermohonanPreview(ok)).toStrictEqual({ kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05" });
   expect(RequestPermohonanPreviewSchema.safeParse({ kind: "TIME_OFF", start_date: "2027-01-05" }).success).toBe(false);
 });
 
 test("on behalf: the reason is 10 to 1000 characters (BR11, AC11)", () => {
   const base = { kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05", employee_id: id, idempotency_key: key } as const;
   const ok = RequestPermohonanCreateOnBehalfSchema.parse({ ...base, on_behalf_reason: "a".repeat(12) });
-  expect(toRequestPermohonanCreateOnBehalf(ok)).toEqual({ ...base, on_behalf_reason: "a".repeat(12) });
+  expect(toRequestPermohonanCreateOnBehalf(ok)).toStrictEqual({ ...base, on_behalf_reason: "a".repeat(12) });
   expect(RequestPermohonanCreateOnBehalfSchema.safeParse({ ...base, on_behalf_reason: "a".repeat(5) }).success).toBe(false);
   expect(RequestPermohonanCreateOnBehalfSchema.safeParse({ ...base, on_behalf_reason: "a".repeat(1001) }).success).toBe(false);
   expect(RequestPermohonanCreateOnBehalfSchema.safeParse(base).success).toBe(false);
