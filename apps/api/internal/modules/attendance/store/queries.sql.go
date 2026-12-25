@@ -2289,31 +2289,6 @@ func (q *Queries) ListPunchesOfRecord(ctx context.Context, recordID string) ([]L
 	return items, nil
 }
 
-const listRecordIDsToRebuild = `-- name: ListRecordIDsToRebuild :many
-SELECT id FROM attendance_records WHERE work_date >= $1::date AND daily_status <> 'ABSENT' ORDER BY work_date, id
-`
-
-// The records of the last days. An absence is set by hand and stays (BR20).
-func (q *Queries) ListRecordIDsToRebuild(ctx context.Context, fromDate pgtype.Date) ([]string, error) {
-	rows, err := q.db.Query(ctx, listRecordIDsToRebuild, fromDate)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listRecords = `-- name: ListRecords :many
 SELECT r.id, r.employee_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.occurrence_no, r.work_mode::text AS work_mode,
        r.location_id, l.name AS location_name, r.time_zone, r.daily_status::text AS daily_status, r.effective_in_at, r.effective_out_at,
@@ -2595,6 +2570,38 @@ func (q *Queries) ListRecordsOfEmployeeOnDate(ctx context.Context, arg ListRecor
 			&i.WorkMode,
 			&i.TimeZone,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecordsToRebuild = `-- name: ListRecordsToRebuild :many
+SELECT id, employee_id, work_date FROM attendance_records WHERE work_date >= $1::date AND daily_status <> 'ABSENT' ORDER BY work_date, id
+`
+
+type ListRecordsToRebuildRow struct {
+	ID         string
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+// The records of the last days. An absence is set by hand and stays (BR20). The employee and the date let the job read
+// the approved time off of all records in one batch.
+func (q *Queries) ListRecordsToRebuild(ctx context.Context, fromDate pgtype.Date) ([]ListRecordsToRebuildRow, error) {
+	rows, err := q.db.Query(ctx, listRecordsToRebuild, fromDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecordsToRebuildRow{}
+	for rows.Next() {
+		var i ListRecordsToRebuildRow
+		if err := rows.Scan(&i.ID, &i.EmployeeID, &i.WorkDate); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2977,6 +2984,23 @@ type SetRecordBreakMinutesParams struct {
 
 func (q *Queries) SetRecordBreakMinutes(ctx context.Context, arg SetRecordBreakMinutesParams) error {
 	_, err := q.db.Exec(ctx, setRecordBreakMinutes, arg.BreakMinutes, arg.ID)
+	return err
+}
+
+const setRecordLateEarly = `-- name: SetRecordLateEarly :exec
+UPDATE attendance_records SET late_minutes = $1, early_leave_minutes = $2, updated_at = now()
+WHERE id = $3 AND (late_minutes <> $1 OR early_leave_minutes <> $2)
+`
+
+type SetRecordLateEarlyParams struct {
+	LateMinutes       int32
+	EarlyLeaveMinutes int32
+	ID                string
+}
+
+// A rebuild with an excused half day recomputes the minutes against the cut window.
+func (q *Queries) SetRecordLateEarly(ctx context.Context, arg SetRecordLateEarlyParams) error {
+	_, err := q.db.Exec(ctx, setRecordLateEarly, arg.LateMinutes, arg.EarlyLeaveMinutes, arg.ID)
 	return err
 }
 

@@ -33,6 +33,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
 const (
@@ -196,6 +197,7 @@ type env struct {
 	opener              *countingOpener
 	openReqs            *fakeOpenRequests
 	overtime            fakeOvertime
+	timeOff             *fakeTimeOff
 	redis               *goredis.Client
 	deps                deps.Deps
 	services            attendance.Services
@@ -242,6 +244,7 @@ func newEnv(t *testing.T) *env {
 		planned: &fakePlanned{answers: map[string]plannedwork.Answer{}}, privacy: &fakePrivacy{compliant: true},
 		storage: &fakeStorage{objects: map[string][]byte{}}, opener: &countingOpener{}, openReqs: &fakeOpenRequests{ids: map[string]bool{}},
 		overtime: fakeOvertime{orders: map[string]attendanceports.OvertimeOrder{}},
+		timeOff:  &fakeTimeOff{claims: map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim{}},
 	}
 	e.company = queryString(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ATA', 'Atta Co', now()) RETURNING id`)
 	e.other = queryString(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ATB', 'Attb Co', now()) RETURNING id`)
@@ -277,6 +280,7 @@ func newEnv(t *testing.T) *env {
 		Privacy:   e.privacy,
 		Placement: fakePlacement{company: e.company, location: e.location},
 		Ports:     attendance.Ports{Overtime: e.overtime, OpenRequests: e.openReqs, Opener: e.opener},
+		TimeOff:   e.timeOff,
 	}
 	attendance.Register(mux, e.deps, e.services)
 	e.tokens = tk

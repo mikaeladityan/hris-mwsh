@@ -628,9 +628,15 @@ ORDER BY c.actor_account_id, 2, c.target;
 -- name: ListActiveEmployeeIDs :many
 SELECT id FROM employees WHERE status = 'ACTIVE' AND id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(take);
 
--- name: ListRecordIDsToRebuild :many
--- The records of the last days. An absence is set by hand and stays (BR20).
-SELECT id FROM attendance_records WHERE work_date >= sqlc.arg(from_date)::date AND daily_status <> 'ABSENT' ORDER BY work_date, id;
+-- name: ListRecordsToRebuild :many
+-- The records of the last days. An absence is set by hand and stays (BR20). The employee and the date let the job read
+-- the approved time off of all records in one batch.
+SELECT id, employee_id, work_date FROM attendance_records WHERE work_date >= sqlc.arg(from_date)::date AND daily_status <> 'ABSENT' ORDER BY work_date, id;
+
+-- name: SetRecordLateEarly :exec
+-- A rebuild with an excused half day recomputes the minutes against the cut window.
+UPDATE attendance_records SET late_minutes = sqlc.arg(late_minutes), early_leave_minutes = sqlc.arg(early_leave_minutes), updated_at = now()
+WHERE id = sqlc.arg(id) AND (late_minutes <> sqlc.arg(late_minutes) OR early_leave_minutes <> sqlc.arg(early_leave_minutes));
 
 -- name: LockRecordForRebuild :one
 -- Flow.md → Locks step 7: a record that a punch or a correction holds is left to the next run.

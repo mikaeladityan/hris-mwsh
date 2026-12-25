@@ -10,6 +10,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
 // PlannedReader is what the module needs from platform/plannedwork. *plannedwork.Reader satisfies it, and a test
@@ -41,6 +42,9 @@ type Services struct {
 	// Placement gives the location and the Settings subject of an employee on a date. platform/placement implements it.
 	Placement settings.PlacementSource
 	Ports     Ports
+	// TimeOff gives the approved time off of a date to the daily judgment (delta-time-off.md §3). It is nil-safe: nil
+	// means no claim, the behavior before time off. internal/app and cmd/worker bind the real reader in plan task T66.
+	TimeOff timeoffports.TimeOffReader
 }
 
 // validate names the first dependency that is missing. Register panics on this error at start: a punch service with a
