@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+// T111, AC24, AC26: the own ledger history of the employee tab, infinite scroll with a keyset cursor.
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LeaveHistoryInfiniteScroll } from "@/features/leave/components/leave-history-infinite-scroll";
+import type { LeaveLedgerEntryDTO } from "@/lib/contract-types";
+
+const state = vi.hoisted(() => ({
+    ledger: {} as Record<string, unknown>,
+    fetchNextPage: vi.fn(),
+    refetch: vi.fn(),
+}));
+
+vi.mock("@/features/leave/use.leave", () => ({
+    useMyLeaveLedger: () => state.ledger,
+}));
+
+const row = (over: Partial<LeaveLedgerEntryDTO> = {}): LeaveLedgerEntryDTO => ({
+    id: "5f0c2a4e-3b1d-4c8e-9a47-0d6e1f2b3c4d",
+    occurred_on: "2026-03-10",
+    kind: "GRANT",
+    bucket: "ANNUAL",
+    balance_units: 24,
+    held_units: 0,
+    reference_type: "SYSTEM",
+    reference_label: null,
+    reference_date: null,
+    reason: null,
+    ...over,
+});
+
+const loaded = (pages: LeaveLedgerEntryDTO[][], extra: Record<string, unknown> = {}) => ({
+    data: { pages: pages.map((items, i) => ({ items, next_cursor: i < pages.length - 1 ? `c${i}` : null })) },
+    isLoading: false,
+    isError: false,
+    isFetchNextPageError: false,
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage: state.fetchNextPage,
+    refetch: state.refetch,
+    ...extra,
+});
+
+let observerCallback: ((entries: { isIntersecting: boolean }[]) => void) | null = null;
+
+beforeEach(() => {
+    state.fetchNextPage.mockReset();
+    state.refetch.mockReset();
+    state.ledger = loaded([[row()]]);
+    observerCallback = null;
+    vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+            constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
+                observerCallback = cb;
+            }
+            observe() {}
+            disconnect() {}
+        },
+    );
+});
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
+
+describe("AC24: the rows", () => {
+    it("shows date, kind, and the signed days", () => {
+        state.ledger = loaded([
+            [
+                row({ id: "a", occurred_on: "2027-01-11", kind: "HOLD", balance_units: 0, held_units: 6, reference_label: "PMH-0001" }),
+                row({ id: "b", kind: "GRANT", balance_units: 24 }),
+            ],
+        ]);
+        render(<LeaveHistoryInfiniteScroll />);
+        const rows = screen.getAllByTestId("leave-history-row");
+        expect(rows[0].textContent).toContain("11 Jan 2027");
+        expect(rows[0].textContent).toContain("Ditahan");
+        expect(rows[0].textContent).toContain("PMH-0001");
+        expect(rows[0].textContent).toContain("-3 hari");
+        expect(rows[1].textContent).toContain("10 Mar 2026");
+        expect(rows[1].textContent).toContain("Pemberian");
+        expect(rows[1].textContent).toContain("+12 hari");
+    });
+
+    it("shows the reason of an adjustment", () => {
+        state.ledger = loaded([[row({ kind: "ADJUST", balance_units: -2, reason: "Koreksi saldo awal tahun" })]]);
+        render(<LeaveHistoryInfiniteScroll />);
+        expect(screen.getByText("Koreksi saldo awal tahun")).toBeTruthy();
+    });
+
+    it("keeps the order of the API across pages and shows the loaded count", () => {
+        state.ledger = loaded([[row({ id: "a", kind: "GRANT" })], [row({ id: "b", kind: "EXPIRE", balance_units: -2 })]], {
+            hasNextPage: true,
+        });
+        render(<LeaveHistoryInfiniteScroll />);
+        const rows = screen.getAllByTestId("leave-history-row");
+        expect(rows).toHaveLength(2);
+        expect(rows[1].textContent).toContain("Hangus");
+        expect(screen.getByText("2 riwayat dimuat")).toBeTruthy();
+    });
+});
+
+describe("infinite scroll", () => {
+    it("loads the next page when the sentinel enters the view", () => {
+        state.ledger = loaded([[row()], [row({ id: "b" })]], { hasNextPage: true });
+        render(<LeaveHistoryInfiniteScroll />);
+        observerCallback?.([{ isIntersecting: true }]);
+        expect(state.fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("loads the next page with the Muat Lagi button", () => {
+        state.ledger = loaded([[row()], [row({ id: "b" })]], { hasNextPage: true });
+        render(<LeaveHistoryInfiniteScroll />);
+        fireEvent.click(screen.getByRole("button", { name: "Muat Lagi" }));
+        expect(state.fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows no button on the last page", () => {
+        render(<LeaveHistoryInfiniteScroll />);
+        expect(screen.queryByRole("button", { name: "Muat Lagi" })).toBeNull();
+    });
+
+    it("stops the auto-load after a failed next page and keeps the retry button", () => {
+        state.ledger = loaded([[row()], [row({ id: "b" })]], { hasNextPage: true, isFetchNextPageError: true });
+        render(<LeaveHistoryInfiniteScroll />);
+        expect(observerCallback).toBeNull();
+        expect(screen.getByRole("button", { name: "Muat Lagi" })).toBeTruthy();
+    });
+});
+
+describe("empty and error states", () => {
+    it("shows the empty state", () => {
+        state.ledger = loaded([[]]);
+        render(<LeaveHistoryInfiniteScroll />);
+        expect(screen.getByText("Belum ada riwayat saldo")).toBeTruthy();
+    });
+
+    it("shows a skeleton while it loads", () => {
+        state.ledger = loaded([[]], { isLoading: true, data: undefined });
+        render(<LeaveHistoryInfiniteScroll />);
+        expect(screen.getByTestId("leave-history-skeleton")).toBeTruthy();
+    });
+
+    it("shows an alert with Coba Lagi on a failed first load and retries", () => {
+        state.ledger = loaded([[]], { isError: true, data: undefined });
+        render(<LeaveHistoryInfiniteScroll />);
+        expect(screen.getByText("Riwayat saldo gagal dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(state.refetch).toHaveBeenCalledTimes(1);
+    });
+});
