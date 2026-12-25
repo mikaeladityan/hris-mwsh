@@ -53,6 +53,9 @@ type Services struct {
 	// schedule and attendance implementations (plan T66); a nil port keeps its fail-closed default.
 	DayChange  timeoffports.DayChangeApplier
 	Attendance attendanceports.AttendanceRequestApplier
+	// Rejudge schedules the new judgment of the attendance days of an approved or cancelled time off (plan T69 found that
+	// no approval scheduled it). internal/app binds the attendance scheduler; a nil port keeps its fail-closed default.
+	Rejudge attendanceports.RejudgeScheduler
 }
 
 func (s Services) validate() error {
@@ -99,6 +102,7 @@ func newService(d deps.Deps, services Services) *service {
 		Now: d.Now, Pool: d.Pool, Storage: d.Storage, Activity: activity.New(d.Pool, d.Logger), Inbox: services.Inbox,
 	}
 	svc.withKindApplier(services.DayChange, services.Attendance)
+	svc.withRejudge(services.Rejudge)
 	return svc
 }
 

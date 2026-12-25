@@ -195,6 +195,7 @@ func buildHandler(p ProcessDeps) (http.Handler, platformBindings, error) {
 	// The approval of an ATTENDANCE request applies its correction through the attendance applier (BR23).
 	bindings.AttendanceApplier = attendance.NewApplier(d, attendanceServices)
 	permohonanServices.Attendance = bindings.AttendanceApplier
+	permohonanServices.Rejudge = bindings.Rejudge
 	// overtime (T67): the service, its queue source, and the routes. The source is registered before permohonan mounts,
 	// so the shared queue lists the orders from the first request. The TimeOffReader binding is shared (see wiring.go).
 	overtimeService := newOvertimeService(d, settingsReader, bindings.CompCreditor)

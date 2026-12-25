@@ -74,6 +74,7 @@ func newCancelEnv(t *testing.T) *cancelEnv {
 	e.ledger4 = &cancelLedger{useRecordLedger: a.ledger3}
 	e.svc.Ledger = e.ledger4
 	e.svc.withKindApplier(e.dayChange2, a.attendance)
+	e.svc.withRejudge(a.rejudge)
 	return e
 }
 
@@ -187,8 +188,14 @@ func TestCancellation_AC17(t *testing.T) {
 		t.Fatalf("%d stored claims, want 1", n)
 	}
 
+	// The approval of the target scheduled its two days; clear them to see the call of the cancellation alone.
+	e.rejudge.calls = nil
 	if err := e.approveCancellation(t, got.Request.ID, "k-appr"); err != nil {
 		t.Fatal(err)
+	}
+	// The released day loses its excuse, so attendance judges it again (attendance delta §3, rule 2).
+	if len(e.rejudge.calls) != 1 || len(e.rejudge.calls[0]) != 1 || !e.rejudge.calls[0][0].Date.Time().Equal(day(2027, time.January, 15)) {
+		t.Fatalf("rejudge calls %+v, want one call with the released day", e.rejudge.calls)
 	}
 	if e.request(t, got.Request.ID).Status != store.PermohonanStatusAPPROVED || e.request(t, target.ID).Status != store.PermohonanStatusAPPROVED {
 		t.Fatal("the cancellation and its target must both be APPROVED: the target keeps the days that passed")

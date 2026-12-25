@@ -30,6 +30,10 @@ type kindApplier struct {
 	Ledger     timeoffports.Ledger
 	DayChange  timeoffports.DayChangeApplier
 	Attendance attendanceports.AttendanceRequestApplier
+	// Rejudge schedules a new judgment of the attendance days that an approved or cancelled time off changes. The job is
+	// inserted in the transaction of the approval, so it exists exactly when the approval commits (attendance delta
+	// §3, rule 2).
+	Rejudge attendanceports.RejudgeScheduler
 	// Today is the business date of the work location of an employee. The approval of a CANCELLATION needs it to check
 	// that each named day is still in the future (plan T47). nil fails closed.
 	Today func(ctx context.Context, d dbtx, employeeID string) (time.Time, error)
@@ -46,7 +50,41 @@ func (s *service) withKindApplier(dayChange timeoffports.DayChangeApplier, atten
 	if attendance == nil {
 		attendance = attendanceports.UnwiredApplier{}
 	}
-	s.Applier = kindApplier{Ledger: s.Ledger, DayChange: dayChange, Attendance: attendance, Today: s.localToday}
+	s.Applier = kindApplier{
+		Ledger: s.Ledger, DayChange: dayChange, Attendance: attendance, Rejudge: attendanceports.UnwiredRejudgeScheduler{}, Today: s.localToday,
+	}
+}
+
+// withRejudge binds the scheduler of the rejudge job to the applier. A nil scheduler keeps the fail-closed default, so a
+// time off approval without a real scheduler rolls back and never leaves a judged day stale. Call it after withKindApplier.
+func (s *service) withRejudge(rejudge attendanceports.RejudgeScheduler) {
+	applier, ok := s.Applier.(kindApplier)
+	if !ok || rejudge == nil {
+		return
+	}
+	applier.Rejudge = rejudge
+	s.Applier = applier
+}
+
+// rejudgeDays schedules the new judgment of the days of one employee. A date with two half-day claims counts once.
+func (a kindApplier) rejudgeDays(ctx context.Context, tx dbtx, employeeID string, days []time.Time) error {
+	if a.Rejudge == nil {
+		return errors.New("permohonan: no rejudge scheduler is wired for a time off approval")
+	}
+	seen := make(map[time.Time]bool, len(days))
+	pairs := make([]attendanceports.EmployeeDate, 0, len(days))
+	for _, d := range days {
+		d = dateOnly(d)
+		if seen[d] {
+			continue
+		}
+		seen[d] = true
+		pairs = append(pairs, attendanceports.NewEmployeeDate(employeeID, d))
+	}
+	if len(pairs) == 0 {
+		return nil
+	}
+	return wrapPortError("schedule the rejudge", a.Rejudge.Schedule(ctx, tx, pairs))
 }
 
 // Apply runs the effect of the kind. It returns an *httpx.AppError of a port unchanged.
@@ -75,14 +113,18 @@ func (a kindApplier) applyTimeOff(ctx context.Context, tx dbtx, header store.Per
 	if err := json.Unmarshal(detail.TypeSnapshot, &snap); err != nil {
 		return fmt.Errorf("permohonan: read type snapshot: %w", err)
 	}
-	if timeoffports.Deducts(snap.Deducts) == timeoffports.DeductsNone {
-		return nil
-	}
 	claims, err := q.ListDayClaims(ctx, header.ID)
 	if err != nil {
 		return fmt.Errorf("permohonan: list day claims: %w", err)
 	}
-	return useLedger(ctx, tx, a.Ledger, header.ID, useDays(claims), actorAccountID)
+	days := useDays(claims)
+	// A type that deducts nothing makes no ledger call (AC27), but its days still need a new attendance judgment.
+	if timeoffports.Deducts(snap.Deducts) != timeoffports.DeductsNone {
+		if err := useLedger(ctx, tx, a.Ledger, header.ID, days, actorAccountID); err != nil {
+			return err
+		}
+	}
+	return a.rejudgeDays(ctx, tx, header.EmployeeID, days)
 }
 
 // useLedger converts the hold of the request into usage. The call site of the port amendment (ActorAccountID on

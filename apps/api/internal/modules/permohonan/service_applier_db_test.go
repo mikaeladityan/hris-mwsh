@@ -61,19 +61,32 @@ func (f *fakeAttendanceApplier) ApplyRequest(_ context.Context, _ attendanceport
 	return "correction-1", nil
 }
 
+// fakeRejudge records the pairs that a time off approval or cancellation schedules. A set err makes Schedule fail.
+type fakeRejudge struct {
+	calls [][]attendanceports.EmployeeDate
+	err   error
+}
+
+func (f *fakeRejudge) Schedule(_ context.Context, _ attendanceports.DBTX, pairs []attendanceports.EmployeeDate) error {
+	f.calls = append(f.calls, pairs)
+	return f.err
+}
+
 type applierEnv struct {
 	*decideEnv
 	ledger3    *useRecordLedger
 	dayChange  *fakeDayChangeApplier
 	attendance *fakeAttendanceApplier
+	rejudge    *fakeRejudge
 }
 
 func newApplierEnv(t *testing.T) *applierEnv {
 	t.Helper()
-	e := &applierEnv{decideEnv: newDecideEnv(t), dayChange: &fakeDayChangeApplier{}, attendance: &fakeAttendanceApplier{}}
+	e := &applierEnv{decideEnv: newDecideEnv(t), dayChange: &fakeDayChangeApplier{}, attendance: &fakeAttendanceApplier{}, rejudge: &fakeRejudge{}}
 	e.ledger3 = &useRecordLedger{releaseLedger: e.ledger2}
 	e.svc.Ledger = e.ledger3
 	e.svc.withKindApplier(e.dayChange, e.attendance)
+	e.svc.withRejudge(e.rejudge)
 	return e
 }
 
@@ -181,6 +194,7 @@ func TestSickZeroBalanceSubmitApproveNoLedgerCalls_AC27(t *testing.T) {
 	none := &noLedger{}
 	e.svc.Ledger = none
 	e.svc.withKindApplier(e.dayChange, e.attendance) // the applier keeps its own copy of the ledger
+	e.svc.withRejudge(e.rejudge)
 	got, err := e.svc.Create(e.ctx, e.in("key-sick", e.fixedForm(timeOff(typeSick, jan18, time.Time{}, store.PermohonanDayPartFULL))))
 	if err != nil {
 		t.Fatal(err)
@@ -194,6 +208,47 @@ func TestSickZeroBalanceSubmitApproveNoLedgerCalls_AC27(t *testing.T) {
 	}
 	if n := none.calls.Load(); n != 0 {
 		t.Fatalf("%d ledger calls, want none for a type that deducts nothing", n)
+	}
+	// The day is still judged again: sick leave excuses the attendance of the day (attendance delta §3, rule 2).
+	if len(e.rejudge.calls) != 1 || len(e.rejudge.calls[0]) != 1 || e.rejudge.calls[0][0].EmployeeID != e.emp1 {
+		t.Fatalf("rejudge calls %+v, want one call with the pair of the employee", e.rejudge.calls)
+	}
+}
+
+// Found by the T69 scenario TestTimeOffEndToEnd_Rejudge: the final approval of a time off schedules the new judgment of
+// each of its days, once, and a failed scheduler rolls the whole approval back.
+func TestApprovalSchedulesTheRejudge(t *testing.T) {
+	e := newApplierEnv(t)
+	got, err := e.svc.Create(e.ctx, e.in("key-rejudge", e.fixedForm(timeOff(typeAnnual, jan18, jan19, store.PermohonanDayPartFULL))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.approveAtasan(t, got.Request.ID, "dec-1")
+	if len(e.rejudge.calls) != 0 {
+		t.Fatalf("%d rejudge calls after the Atasan approval, want 0: the request is not final", len(e.rejudge.calls))
+	}
+
+	errSchedulerDown := errors.New("river is down")
+	e.rejudge.err = errSchedulerDown
+	if _, err := e.decideAs(e.hr, got.Request.ID, 2, approval.DecisionApprove, "dec-2"); !errors.Is(err, errSchedulerDown) {
+		t.Fatalf("error %v, want the scheduler failure", err)
+	}
+	if row := e.request(t, got.Request.ID); row.Status != store.PermohonanStatusPENDING {
+		t.Fatalf("status %s after a failed scheduler, want PENDING", row.Status)
+	}
+
+	e.rejudge.err = nil
+	e.rejudge.calls = nil
+	if _, err := e.decideAs(e.hr, got.Request.ID, 2, approval.DecisionApprove, "dec-3"); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.rejudge.calls) != 1 || len(e.rejudge.calls[0]) != 2 {
+		t.Fatalf("rejudge calls %+v, want one call with two pairs", e.rejudge.calls)
+	}
+	for i, want := range []time.Time{jan18, jan19} {
+		if p := e.rejudge.calls[0][i]; p.EmployeeID != e.emp1 || !p.Date.Time().Equal(want) {
+			t.Fatalf("pair %d = %+v, want the employee on %s", i, p, want.Format(time.DateOnly))
+		}
 	}
 }
 

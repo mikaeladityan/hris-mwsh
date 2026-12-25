@@ -82,16 +82,19 @@ func (a kindApplier) undoEffect(ctx context.Context, tx dbtx, header, target sto
 		if err := json.Unmarshal(detail.TypeSnapshot, &snap); err != nil {
 			return fmt.Errorf("permohonan: read type snapshot: %w", err)
 		}
-		if timeoffports.Deducts(snap.Deducts) == timeoffports.DeductsNone {
-			return nil
+		if timeoffports.Deducts(snap.Deducts) != timeoffports.DeductsNone {
+			if a.Ledger == nil {
+				return errors.New("permohonan: no ledger is wired for a cancellation")
+			}
+			_, err = a.Ledger.Reverse(ctx, tx, timeoffports.ReverseInput{
+				SourceRequestID: target.ID, CancellationID: header.ID, Days: dates, ActorAccountID: actorAccountID,
+			})
+			if err != nil {
+				return wrapPortError("reverse units", err)
+			}
 		}
-		if a.Ledger == nil {
-			return errors.New("permohonan: no ledger is wired for a cancellation")
-		}
-		_, err = a.Ledger.Reverse(ctx, tx, timeoffports.ReverseInput{
-			SourceRequestID: target.ID, CancellationID: header.ID, Days: dates, ActorAccountID: actorAccountID,
-		})
-		return wrapPortError("reverse units", err)
+		// The released days lose their excuse, so attendance judges them again (attendance delta §3, rule 2).
+		return a.rejudgeDays(ctx, tx, target.EmployeeID, dates)
 	case store.PermohonanKindDAYCHANGE:
 		if a.DayChange == nil {
 			return errors.New("permohonan: no day change applier is wired for a cancellation")
