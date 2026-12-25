@@ -152,8 +152,17 @@ PermohonanTypeOption:
 
 ResponsePermohonanFormOptions:
   type: object
-  required: [types, attendance_kinds, day_change_allowed]
+  description: >-
+    The options of one employee. `time_zone` is the IANA zone of the work location of that employee on the `work_date`
+    of the query, or today when the query has none. The `ATTENDANCE` form uses it to turn the local times of the
+    employee into instants. It is the employee of the token on `GET /me/form-options` and the employee in
+    `employee_id` on `GET /form-options`.
+  required: [types, attendance_kinds, day_change_allowed, time_zone]
   properties:
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on the `work_date` of the query, or today without it.
     types:
       type: array
       items:

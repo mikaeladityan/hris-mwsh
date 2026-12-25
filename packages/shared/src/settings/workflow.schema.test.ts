@@ -42,6 +42,24 @@ test("workflow step: an empty approver or escalation key fails on its field", ()
   expect(RequestSettingsWorkflowStepSchema.safeParse({ ...step, escalation_permission: "" }).success).toBe(false);
 });
 
+test("workflow step kind: PERMISSION needs a key, ATASAN needs none (amendment A3)", () => {
+  const parse = (value: unknown) => RequestSettingsWorkflowStepSchema.safeParse(value);
+  expect(parse({ ...step, approver_kind: "PERMISSION" }).success).toBe(true);
+  expect(parse({ ...step, approver_kind: "ATASAN", approver_permission: null }).success).toBe(true);
+  expect(parse({ ...step, approver_permission: null }).success).toBe(false);
+  expect(parse({ ...step, approver_kind: "PERMISSION", approver_permission: null }).success).toBe(false);
+  const atasanWithKey = parse({ ...step, approver_kind: "ATASAN" });
+  expect(atasanWithKey.success).toBe(false);
+  if (!atasanWithKey.success) expect(atasanWithKey.error.issues[0]?.path).toEqual(["approver_permission"]);
+  expect(parse({ ...step, approver_kind: "KEY" }).success).toBe(false);
+});
+
+test("workflow version: an ATASAN step is carried in the request", () => {
+  const atasan = { ...step, approver_kind: "ATASAN" as const, approver_permission: null };
+  const built = toRequestSettingsWorkflowVersion(RequestSettingsWorkflowVersionSchema.parse({ ...body, steps: [atasan] }));
+  expect(built.steps[0]).toEqual(atasan);
+});
+
 test("workflow version: one company or all companies (null) passes", () => {
   expect(RequestSettingsWorkflowVersionSchema.safeParse(body).success).toBe(true);
   expect(RequestSettingsWorkflowVersionSchema.safeParse({ ...body, company_id: null }).success).toBe(true);

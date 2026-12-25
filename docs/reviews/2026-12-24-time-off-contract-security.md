@@ -228,3 +228,25 @@ Re-review: the amendment adds one required, read-only string `time_zone` (IANA z
 4. **Frontend.** The page shows the times in this zone. A client input cannot set the zone name. The FE builder must pass the value to the formatter without a fallback to the browser zone. Result: pass, with this note for the FE track.
 5. **Gates.** `bun run --cwd packages/contract gate`, `go build ./...`, `bun scripts/check-parity.ts`, `bun run --cwd apps/web typecheck:heap`, and `bun run check:security -- --base fa0847e5 --head HEAD` ran after the commit of the contract files.
 Status: PASS
+
+## T14 Re-review r8: amendment A2, form-options zone, `can_cancel`, own order zone (be and fe)
+
+Re-review: the amendment adds three required, read-only response fields: `time_zone` on `ResponsePermohonanFormOptions`, `can_cancel` on `ResponseOvertimeOrder`, and `time_zone` on `OvertimeMyOrderRow` and `ResponseOvertimeMyOrder`. No route, handler, permission key, migration, or request field changed.
+
+1. **No new access.** The form-options routes keep their keys and scope (`permohonan:create:onbehalf` with the company access list, 404 out of scope). The zone is the name of a work location zone, as in A1. The own routes give the zone of the owner only. Result: pass.
+2. **`can_cancel` is a UX flag, not the authority (S10).** The server computes it for the caller. The cancel route still checks creator, status, window, act-as, and `RequirePerm`, and answers 403 or 409 as before. The builder must use one shared predicate for the flag and the cancel service, so the two cannot differ. It is in no request schema. Result: pass, with this note for the BE track.
+3. **No client input.** Both fields are `readOnly` and appear in no request body, so a client cannot set them. Result: pass.
+4. **Fix of CODE review r1 (`toa2-r1-r1-s0-F1`, `toa2-r1-r1-s0-F2`).** `can_cancel` now also needs the effective `overtime:order:create` permission, so a creator who lost the key never sees a flag that leads to 403. The two form-options operations get an optional `work_date` query parameter (format date, validated by the request validator): the zone is that of the work location on that date, so a correction before a transfer converts with the zone in force then. The parameter is optional, takes no new access, and the employee scope (token or company access list) is unchanged. Result: pass.
+5. **Gates.** `bun run --cwd packages/contract gate`, `go build ./...`, `bun scripts/check-parity.ts`, `bun run --cwd apps/web typecheck:heap`, and `bun run check:security -- --base fa0847e5 --head HEAD` ran after the commit of the contract files.
+Status: PASS
+
+## T14 Re-review r9: amendment A3, `approver_kind` and nullable `approver_permission` on the step request (be and fe)
+
+Re-review: the amendment adds an optional `approver_kind` to `RequestSettingsWorkflowStep` and makes `approver_permission` nullable, with an `if/then/else` rule. No route, permission key, or migration changed. One transitional compile fix touches `modules/settings/handler_change.go` (`createWorkflowVersion`): a null key becomes `""`, and `checkWorkflowSteps` refuses `""` as an unknown key, so a null key or an `ATASAN` body still answers 422 until T25. The web change is one form schema file (typecheck only).
+
+1. **Authority stays on the server.** The spec rule is a first filter. The service (T25) must refuse `ATASAN` with a non-null key, a `PERMISSION` step with a null key, and `ATASAN` in a process with `allows_atasan = false` (the maker-checker processes stay `PERMISSION` only). A client cannot skip these checks by choosing a body shape. Result: pass, with this note for T25 (the row has the tests).
+2. **A PERMISSION step keeps its key check.** A body without `approver_kind` is a `PERMISSION` step and needs a non-empty key in the spec, the shared schema, and the database CHECK (`workflow_steps_approver_kind_permission_check`, migration 00042). Result: pass.
+3. **No new access and no new read.** `settings:manage` and the company scope of the write are unchanged. The change adds no field to a response. Result: pass.
+4. **Open note closes in T25.** O2 above (an `ATASAN` change step copies an empty string) is reachable through the API once T25 ships. T25 must copy the kind and write NULL, as O2 says, before the route accepts `ATASAN`. Result: accepted, owner T25.
+5. **Gates.** `bun run --cwd packages/contract gate`, `bun run --cwd packages/shared gate`, `go build ./...`, `bun scripts/check-parity.ts`, `bun run --cwd apps/web typecheck:heap`, and `bun run check:security -- --base fa0847e5 --head HEAD` ran after the commit of the contract files.
+Status: PASS

@@ -125,7 +125,7 @@ OvertimeStep:
 OvertimeMyOrderRow:
   type: object
   description: A card of the own list.
-  required: [id, reference, work_date, window_start, window_end, day_type, status]
+  required: [id, reference, work_date, time_zone, window_start, window_end, day_type, status]
   properties:
     id:
       $ref: "./common.yaml#/Guid"
@@ -133,6 +133,10 @@ OvertimeMyOrderRow:
       type: string
     work_date:
       $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
     window_start:
       $ref: "./permohonan.yaml#/PermohonanInstant"
     window_end:
@@ -161,7 +165,7 @@ ResponseOvertimeMyOrder:
   description: >-
     One own order with its steps. `row_version` is the version that accept and decline send as `expected_version`.
     `window_minutes` is the length of the window.
-  required: [id, reference, status, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, steps, row_version]
+  required: [id, reference, status, work_date, time_zone, window_start, window_end, window_minutes, day_type, compensation, reason, steps, row_version]
   properties:
     id:
       $ref: "./common.yaml#/Guid"
@@ -171,6 +175,10 @@ ResponseOvertimeMyOrder:
       $ref: "#/OvertimeOrderStatus"
     work_date:
       $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
     window_start:
       $ref: "./permohonan.yaml#/PermohonanInstant"
     window_end:
@@ -295,8 +303,15 @@ ResponseOvertimeOrder:
     `my_step_order` is the `PENDING` step that waits for the caller and is null when no step waits for the caller; the
     page shows the link to the Antrean Persetujuan only when `my_step_order` is non-null. An order outside the scope and a missing order give the
     same 404 body.
-  required: [id, reference, status, employee_id, employee_number, employee_name, created_by_name, work_date, time_zone, window_start, window_end, window_minutes, day_type, compensation, reason, current_step_order, my_step_order, steps, realization, accepted_at, decided_at, cancelled_at, created_at, row_version]
+  required: [id, reference, status, employee_id, employee_number, employee_name, created_by_name, work_date, time_zone, window_start, window_end, window_minutes, day_type, compensation, reason, current_step_order, my_step_order, can_cancel, steps, realization, accepted_at, decided_at, cancelled_at, created_at, row_version]
   properties:
+    can_cancel:
+      type: boolean
+      readOnly: true
+      description: >-
+        Computed by the server for the caller (S10). True only when the caller is the creator of the order, the caller
+        holds the effective `overtime:order:create` permission, the order is `PENDING`, `APPROVED`, or `ACTIVE`, the
+        window has not started, and the session is not an act-as session. The page shows Batalkan only when it is true.
     id:
       $ref: "./common.yaml#/Guid"
     reference:

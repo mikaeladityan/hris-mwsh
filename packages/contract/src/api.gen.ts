@@ -4776,7 +4776,7 @@ export interface paths {
         };
         /**
          * Own form options
-         * @description The types that the employee may use with their limits (`max_days_per_request`, `backdate_limit_work_days`, `allows_half_day`, `document_rule`), the attendance kinds, and whether `DAY_CHANGE` is allowed (a FIXED or FLEXIBLE employee). It reads `leave` through a port. Consumer: `/me/permohonan/baru`.
+         * @description The types that the employee may use with their limits (`max_days_per_request`, `backdate_limit_work_days`, `allows_half_day`, `document_rule`), the attendance kinds, and whether `DAY_CHANGE` is allowed (a FIXED or FLEXIBLE employee). It reads `leave` through a port. The optional `work_date` sets the date of the `time_zone` in the response: the zone of the work location on that date, or the zone of today without it. The `ATTENDANCE` form sends the chosen work date. Consumer: `/me/permohonan/baru`.
          */
         get: operations["permohonanMeFormOptions"];
         put?: never;
@@ -5084,7 +5084,7 @@ export interface paths {
         };
         /**
          * Form options for one employee
-         * @description The types, limits, and attendance kinds of the employee in `employee_id`. The data is that of `GET /me/form-options`. An employee outside the company access list gives 404. Consumer: `/permohonan/buat`.
+         * @description The types, limits, and attendance kinds of the employee in `employee_id`. The data is that of `GET /me/form-options`. An employee outside the company access list gives 404. The optional `work_date` sets the date of the `time_zone` in the response: the zone of the work location on that date, or the zone of today without it. The `ATTENDANCE` form sends the chosen work date. Consumer: `/permohonan/buat`.
          */
         get: operations["permohonanFormOptions"];
         put?: never;
@@ -6895,8 +6895,10 @@ export interface components {
             items: components["schemas"]["ResponseSettingsWorkflowVersion"][];
             query: components["schemas"]["QueryEcho"];
         };
+        /** @description `approver_kind` defaults to `PERMISSION`, so an old client body stays valid. A `PERMISSION` step needs a non-empty `approver_permission`. An `ATASAN` step needs `approver_permission` null. The service also refuses `ATASAN` in a process with `allows_atasan = false` (settings/delta-time-off.md §1). */
         RequestSettingsWorkflowStep: {
-            approver_permission: string;
+            approver_kind?: components["schemas"]["WorkflowApproverKind"];
+            approver_permission: string | null;
             condition: string | null;
             time_limit_hours: number;
             escalation_permission: string;
@@ -9610,6 +9612,11 @@ export interface components {
             query: components["schemas"]["QueryEcho"];
         };
         /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        PermohonanDate: string;
+        /**
          * @description Which balance a leave type deducts (leave BR11). `NONE` makes no hold and reads no balance. The `permohonan` spec reuses this schema.
          * @enum {string}
          */
@@ -9633,7 +9640,10 @@ export interface components {
             /** @description The consecutive day from which an attachment is needed. Null unless `document_rule` is `FROM_NTH_DAY`. */
             attachment_from_day: number | null;
         };
+        /** @description The options of one employee. `time_zone` is the IANA zone of the work location of that employee on the `work_date` of the query, or today when the query has none. The `ATTENDANCE` form uses it to turn the local times of the employee into instants. It is the employee of the token on `GET /me/form-options` and the employee in `employee_id` on `GET /form-options`. */
         ResponsePermohonanFormOptions: {
+            /** @description An IANA zone name. The zone of the work location of the employee on the `work_date` of the query, or today without it. */
+            readonly time_zone: string;
             types: components["schemas"]["PermohonanTypeOption"][];
             attendance_kinds: components["schemas"]["AttendanceRequestKind"][];
             /** @description True for a FIXED or FLEXIBLE employee. A SHIFT employee changes the roster instead (BR19). */
@@ -9646,11 +9656,6 @@ export interface components {
          * @enum {string}
          */
         PermohonanFormKind: "TIME_OFF" | "DAY_CHANGE" | "ATTENDANCE";
-        /**
-         * Format: date
-         * @description A calendar date, `YYYY-MM-DD`.
-         */
-        PermohonanDate: string;
         /** @enum {string} */
         PermohonanDayPart: "FULL" | "MORNING" | "AFTERNOON";
         /**
@@ -10262,6 +10267,8 @@ export interface components {
             id: components["schemas"]["Guid"];
             reference: string;
             work_date: components["schemas"]["PermohonanDate"];
+            /** @description An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it. */
+            readonly time_zone: string;
             window_start: components["schemas"]["PermohonanInstant"];
             window_end: components["schemas"]["PermohonanInstant"];
             day_type: components["schemas"]["OvertimeDayType"];
@@ -10282,6 +10289,8 @@ export interface components {
             reference: string;
             status: components["schemas"]["OvertimeOrderStatus"];
             work_date: components["schemas"]["PermohonanDate"];
+            /** @description An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it. */
+            readonly time_zone: string;
             window_start: components["schemas"]["PermohonanInstant"];
             window_end: components["schemas"]["PermohonanInstant"];
             window_minutes: components["schemas"]["OvertimeMinutes"];
@@ -10352,6 +10361,8 @@ export interface components {
         };
         /** @description One order with its steps and its realization. `row_version` is the version that cancel sends as `expected_version`. `current_step_order` is the step that decides now and is null when the order is not `PENDING`. `my_step_order` is the `PENDING` step that waits for the caller and is null when no step waits for the caller; the page shows the link to the Antrean Persetujuan only when `my_step_order` is non-null. An order outside the scope and a missing order give the same 404 body. */
         ResponseOvertimeOrder: {
+            /** @description Computed by the server for the caller (S10). True only when the caller is the creator of the order, the caller holds the effective `overtime:order:create` permission, the order is `PENDING`, `APPROVED`, or `ACTIVE`, the window has not started, and the session is not an act-as session. The page shows Batalkan only when it is true. */
+            readonly can_cancel: boolean;
             id: components["schemas"]["Guid"];
             reference: string;
             status: components["schemas"]["OvertimeOrderStatus"];
@@ -20745,7 +20756,9 @@ export interface operations {
     };
     permohonanMeFormOptions: {
         parameters: {
-            query?: never;
+            query?: {
+                work_date?: components["schemas"]["PermohonanDate"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -20765,6 +20778,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
@@ -21378,6 +21392,7 @@ export interface operations {
         parameters: {
             query: {
                 employee_id: components["schemas"]["Guid"];
+                work_date?: components["schemas"]["PermohonanDate"];
             };
             header?: never;
             path?: never;

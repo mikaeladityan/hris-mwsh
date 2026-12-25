@@ -14453,8 +14453,14 @@ paths:
       tags:
         - permohonan
       summary: Own form options
-      description: 'The types that the employee may use with their limits (`max_days_per_request`, `backdate_limit_work_days`, `allows_half_day`, `document_rule`), the attendance kinds, and whether `DAY_CHANGE` is allowed (a FIXED or FLEXIBLE employee). It reads `leave` through a port. Consumer: `/me/permohonan/baru`.'
+      description: 'The types that the employee may use with their limits (`max_days_per_request`, `backdate_limit_work_days`, `allows_half_day`, `document_rule`), the attendance kinds, and whether `DAY_CHANGE` is allowed (a FIXED or FLEXIBLE employee). It reads `leave` through a port. The optional `work_date` sets the date of the `time_zone` in the response: the zone of the work location on that date, or the zone of today without it. The `ATTENDANCE` form sends the chosen work date. Consumer: `/me/permohonan/baru`.'
       x-permission: '-'
+      parameters:
+        - name: work_date
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/PermohonanDate'
       responses:
         '200':
           description: The options.
@@ -14473,6 +14479,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -15377,7 +15385,7 @@ paths:
       tags:
         - permohonan
       summary: Form options for one employee
-      description: 'The types, limits, and attendance kinds of the employee in `employee_id`. The data is that of `GET /me/form-options`. An employee outside the company access list gives 404. Consumer: `/permohonan/buat`.'
+      description: 'The types, limits, and attendance kinds of the employee in `employee_id`. The data is that of `GET /me/form-options`. An employee outside the company access list gives 404. The optional `work_date` sets the date of the `time_zone` in the response: the zone of the work location on that date, or the zone of today without it. The `ATTENDANCE` form sends the chosen work date. Consumer: `/permohonan/buat`.'
       x-permission: permohonan:create:onbehalf
       parameters:
         - name: employee_id
@@ -15385,6 +15393,11 @@ paths:
           required: true
           schema:
             $ref: '#/components/schemas/Guid'
+        - name: work_date
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/PermohonanDate'
       responses:
         '200':
           description: The options.
@@ -20411,15 +20424,19 @@ components:
               $ref: '#/components/schemas/QueryEcho'
     RequestSettingsWorkflowStep:
       type: object
+      description: '`approver_kind` defaults to `PERMISSION`, so an old client body stays valid. A `PERMISSION` step needs a non-empty `approver_permission`. An `ATASAN` step needs `approver_permission` null. The service also refuses `ATASAN` in a process with `allows_atasan = false` (settings/delta-time-off.md §1).'
       required:
         - approver_permission
         - condition
         - time_limit_hours
         - escalation_permission
       properties:
+        approver_kind:
+          $ref: '#/components/schemas/WorkflowApproverKind'
         approver_permission:
-          type: string
-          minLength: 1
+          type:
+            - string
+            - 'null'
           maxLength: 100
         condition:
           type:
@@ -20434,6 +20451,21 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+      if:
+        required:
+          - approver_kind
+        properties:
+          approver_kind:
+            const: ATASAN
+      then:
+        properties:
+          approver_permission:
+            type: 'null'
+      else:
+        properties:
+          approver_permission:
+            type: string
+            minLength: 1
     RequestSettingsWorkflowVersion:
       type: object
       description: The order of `steps` is the step order, from 1. `company_id` null means all companies (it needs `company:access:all`).
@@ -28356,6 +28388,10 @@ components:
                 $ref: '#/components/schemas/AttendanceCorrectionReportRow'
             query:
               $ref: '#/components/schemas/QueryEcho'
+    PermohonanDate:
+      type: string
+      format: date
+      description: A calendar date, `YYYY-MM-DD`.
     LeaveDeducts:
       type: string
       description: Which balance a leave type deducts (leave BR11). `NONE` makes no hold and reads no balance. The `permohonan` spec reuses this schema.
@@ -28414,11 +28450,17 @@ components:
           description: The consecutive day from which an attachment is needed. Null unless `document_rule` is `FROM_NTH_DAY`.
     ResponsePermohonanFormOptions:
       type: object
+      description: The options of one employee. `time_zone` is the IANA zone of the work location of that employee on the `work_date` of the query, or today when the query has none. The `ATTENDANCE` form uses it to turn the local times of the employee into instants. It is the employee of the token on `GET /me/form-options` and the employee in `employee_id` on `GET /form-options`.
       required:
         - types
         - attendance_kinds
         - day_change_allowed
+        - time_zone
       properties:
+        time_zone:
+          type: string
+          readOnly: true
+          description: An IANA zone name. The zone of the work location of the employee on the `work_date` of the query, or today without it.
         types:
           type: array
           items:
@@ -28528,10 +28570,6 @@ components:
         - TIME_OFF
         - DAY_CHANGE
         - ATTENDANCE
-    PermohonanDate:
-      type: string
-      format: date
-      description: A calendar date, `YYYY-MM-DD`.
     PermohonanDayPart:
       type: string
       enum:
@@ -30298,6 +30336,7 @@ components:
         - id
         - reference
         - work_date
+        - time_zone
         - window_start
         - window_end
         - day_type
@@ -30309,6 +30348,10 @@ components:
           type: string
         work_date:
           $ref: '#/components/schemas/PermohonanDate'
+        time_zone:
+          type: string
+          readOnly: true
+          description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
         window_start:
           $ref: '#/components/schemas/PermohonanInstant'
         window_end:
@@ -30349,6 +30392,7 @@ components:
         - reference
         - status
         - work_date
+        - time_zone
         - window_start
         - window_end
         - window_minutes
@@ -30366,6 +30410,10 @@ components:
           $ref: '#/components/schemas/OvertimeOrderStatus'
         work_date:
           $ref: '#/components/schemas/PermohonanDate'
+        time_zone:
+          type: string
+          readOnly: true
+          description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
         window_start:
           $ref: '#/components/schemas/PermohonanInstant'
         window_end:
@@ -30556,6 +30604,7 @@ components:
         - reason
         - current_step_order
         - my_step_order
+        - can_cancel
         - steps
         - realization
         - accepted_at
@@ -30564,6 +30613,10 @@ components:
         - created_at
         - row_version
       properties:
+        can_cancel:
+          type: boolean
+          readOnly: true
+          description: Computed by the server for the caller (S10). True only when the caller is the creator of the order, the caller holds the effective `overtime:order:create` permission, the order is `PENDING`, `APPROVED`, or `ACTIVE`, the window has not started, and the session is not an act-as session. The page shows Batalkan only when it is true.
         id:
           $ref: '#/components/schemas/Guid'
         reference:

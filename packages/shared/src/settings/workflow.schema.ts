@@ -11,9 +11,12 @@ const PermissionKeySchema = (label: string) =>
   z.string({ message: `${label} harus berupa teks` }).min(1, `${label} wajib dipilih`).max(100, `${label} maksimal 100 karakter`);
 
 // One row of the steps table. The order of the rows is the step order (from 1).
-export const RequestSettingsWorkflowStepSchema = z
+// The base has the fields; the schema adds the kind rule. A form that omits or extends fields uses the base (L397).
+// `approver_kind` is optional and means PERMISSION when absent.
+export const RequestSettingsWorkflowStepBaseSchema = z
   .object({
-    approver_permission: PermissionKeySchema("Penyetuju"),
+    approver_kind: z.enum(["PERMISSION", "ATASAN"], { message: "Jenis penyetuju tidak dikenal" }).optional(),
+    approver_permission: PermissionKeySchema("Penyetuju").nullable(),
     condition: z.string({ message: "Kondisi harus berupa teks" }).max(100, "Kondisi maksimal 100 karakter").nullable(),
     time_limit_hours: z
       .number({ message: "Batas waktu harus berupa angka" })
@@ -23,6 +26,17 @@ export const RequestSettingsWorkflowStepSchema = z
     escalation_permission: PermissionKeySchema("Eskalasi"),
   })
   .strict();
+
+// PERMISSION needs a key. ATASAN needs none (null).
+export const RequestSettingsWorkflowStepSchema = RequestSettingsWorkflowStepBaseSchema.superRefine((step, ctx) => {
+  if (step.approver_kind === "ATASAN") {
+    if (step.approver_permission !== null) {
+      ctx.addIssue({ code: "custom", path: ["approver_permission"], message: "Langkah Atasan Langsung tidak memakai izin penyetuju" });
+    }
+  } else if (step.approver_permission === null) {
+    ctx.addIssue({ code: "custom", path: ["approver_permission"], message: "Penyetuju wajib dipilih" });
+  }
+});
 export type RequestSettingsWorkflowStepFormValues = z.input<typeof RequestSettingsWorkflowStepSchema>;
 
 // Form of the workflow version page. `company_id` null means all companies (it needs `company:access:all`).
@@ -49,6 +63,7 @@ export const toRequestSettingsWorkflowVersion = (values: z.output<typeof Request
     effective_from: values.effective_from,
     reason: values.reason,
     steps: values.steps.map((step) => ({
+      ...(step.approver_kind === undefined ? {} : { approver_kind: step.approver_kind }),
       approver_permission: step.approver_permission,
       condition: step.condition,
       time_limit_hours: step.time_limit_hours,
