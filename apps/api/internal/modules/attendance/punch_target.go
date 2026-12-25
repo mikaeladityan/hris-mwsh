@@ -145,30 +145,41 @@ func (s *service) pickClockInTarget(ctx context.Context, tx pgx.Tx, emp employee
 		return target{}, fmt.Errorf("attendance: read the records: %w", err)
 	}
 	numberOrderTargets(cands, records)
-	type slot struct {
-		date time.Time
-		no   int
-	}
-	clockedIn := map[slot]time.Time{}
+	clockedIn := map[periodSlot]time.Time{}
 	for _, r := range records {
 		if r.ClockInAt.Valid {
-			clockedIn[slot{r.WorkDate.Time, int(r.OccurrenceNo)}] = r.ClockInAt.Time
+			clockedIn[periodSlot{r.WorkDate.Time, int(r.OccurrenceNo)}] = r.ClockInAt.Time
 		}
 	}
+	return chooseClockInTarget(cands, clockedIn, now, cfg.WindowBefore)
+}
 
+// periodSlot is one occurrence of one date: the key of the Clock Ins that exist.
+type periodSlot struct {
+	date time.Time
+	no   int
+}
+
+// chooseClockInTarget takes the first candidate (in time order) whose window is open and that has no Clock In. A candidate that
+// cannot be used does not stop the search: an overtime window that has number 0 (the three numbers of its date hold records of
+// cancelled orders) and a candidate that has a Clock In both leave the later candidates in the race. The refusal comes after
+// the loop. A Clock In that exists answers first; the cap answers next (tobd-r3-r3-s0-F2).
+func chooseClockInTarget(cands []target, clockedIn map[periodSlot]time.Time, now time.Time, before time.Duration) (target, error) {
 	var openTaken *target
 	var firstIn time.Time
+	capped := false
 	allFromOrder := true
 	for i := range cands {
 		c := &cands[i]
 		allFromOrder = allFromOrder && c.fromOrder
-		if !clockInOpen(now, c.window.Start, c.window.End, cfg.WindowBefore) {
+		if !clockInOpen(now, c.window.Start, c.window.End, before) {
 			continue
 		}
 		if c.fromOrder && c.occurrenceNo == 0 { // the three numbers of the date hold records of cancelled orders
-			return target{}, domainError(CodeOutsideWindow, "Jumlah periode lembur pada tanggal ini sudah mencapai batas. Hubungi HR")
+			capped = true
+			continue
 		}
-		if at, taken := clockedIn[slot{c.workDate, c.occurrenceNo}]; taken {
+		if at, taken := clockedIn[periodSlot{c.workDate, c.occurrenceNo}]; taken {
 			if openTaken == nil {
 				openTaken, firstIn = c, at
 			}
@@ -178,6 +189,9 @@ func (s *service) pickClockInTarget(ctx context.Context, tx pgx.Tx, emp employee
 	}
 	if openTaken != nil {
 		return target{}, alreadyClockedIn(firstIn, openTaken.timeZone)
+	}
+	if capped {
+		return target{}, domainError(CodeOutsideWindow, "Jumlah periode lembur pada tanggal ini sudah mencapai batas. Hubungi HR")
 	}
 	if allFromOrder {
 		return target{}, domainError(CodeDayOff, "Hari ini hari libur. Absen masuk tersedia hanya dengan surat perintah lembur yang disetujui")

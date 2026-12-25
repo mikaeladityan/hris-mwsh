@@ -2,12 +2,14 @@ package attendance
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
@@ -195,6 +197,36 @@ func TestNumberOrderTargetsMatchesByOrderID_A7(t *testing.T) {
 	numberOrderTargets(old, legacy)
 	if old[0].occurrenceNo != 1 {
 		t.Fatalf("a record with no link and the same window = %d, want 1", old[0].occurrenceNo)
+	}
+}
+
+// tobd-r3-r3-s0-F2: the first open candidate has number 0 (the cap). A later open candidate that can be used must still be
+// found. The 422 of the cap comes only when no candidate is usable.
+func TestChooseClockInTargetKeepsSearchingPastTheCap(t *testing.T) {
+	day := time.Date(2027, 1, 9, 0, 0, 0, 0, time.UTC)
+	capped := orderTarget(day, 10, 12) // occurrenceNo 0: the three numbers are used
+	next := target{workDate: day.AddDate(0, 0, 1), occurrenceNo: 1, window: plannedWindow{Start: hm(11, 30), End: hm(18, 0)}}
+	now := hm(11, 45)
+	before := 30 * time.Minute
+
+	got, err := chooseClockInTarget([]target{capped, next}, nil, now, before)
+	if err != nil {
+		t.Fatalf("err = %v, want the later usable candidate", err)
+	}
+	if !got.workDate.Equal(next.workDate) || got.occurrenceNo != 1 {
+		t.Fatalf("target = %+v, want the candidate of the next date", got)
+	}
+
+	_, err = chooseClockInTarget([]target{capped}, nil, now, before)
+	var appErr *httpx.AppError
+	if !errors.As(err, &appErr) || appErr.Code != CodeOutsideWindow {
+		t.Fatalf("err = %v, want 422 %s when no candidate is usable", err, CodeOutsideWindow)
+	}
+
+	taken := map[periodSlot]time.Time{{day.AddDate(0, 0, 1), 1}: hm(11, 31)}
+	_, err = chooseClockInTarget([]target{capped, next}, taken, now, before)
+	if !errors.As(err, &appErr) || appErr.Code != CodeAlreadyClockedIn {
+		t.Fatalf("err = %v, want %s: the later candidate is taken", err, CodeAlreadyClockedIn)
 	}
 }
 
