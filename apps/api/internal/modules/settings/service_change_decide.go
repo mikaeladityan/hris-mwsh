@@ -231,7 +231,7 @@ func (s *Service) advanceToStep(ctx context.Context, tx pgx.Tx, q *store.Queries
 		return conflict("Perubahan sudah diputuskan")
 	}
 	err = s.startStep(ctx, tx, q, row.ID, store.ListWorkflowStepsRow{
-		StepOrder: nextStep.StepOrder, ApproverPermission: nextStep.ApproverPermission,
+		StepOrder: nextStep.StepOrder, ApproverPermission: text(nextStep.ApproverPermission),
 		EscalationPermission: nextStep.EscalationPermission, Condition: nextStep.Condition, TimeLimitHours: nextStep.TimeLimitHours,
 	}, row.MakerID, row.RowCompanyID, row.TargetName, run.today)
 	if err != nil {

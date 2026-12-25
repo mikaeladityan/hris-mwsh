@@ -5,7 +5,14 @@
 # ----- Enums -----
 SettingsScopeLevel:
   type: string
-  enum: [global, company, location, division, position, employee_type, employee]
+  enum: [global, company, location, division, position, employee_type, leave_type, employee]
+
+WorkflowApproverKind:
+  type: string
+  description: >-
+    Who decides a workflow step. PERMISSION: a holder of `approver_permission`. ATASAN: the Atasan of the subject
+    employee, resolved when the request starts (`approver_permission` is null).
+  enum: [PERMISSION, ATASAN]
 
 SettingsValueType:
   type: string
@@ -337,7 +344,10 @@ ResponseSettingsChangeStep:
       minimum: 1
       maximum: 10
     approver_permission:
-      type: string
+      type: [string, "null"]
+      description: Null for an ATASAN step.
+    approver_kind:
+      $ref: "#/WorkflowApproverKind"
     escalation_permission:
       type: string
     condition:
@@ -467,7 +477,10 @@ ResponseSettingsWorkflowStep:
       minimum: 1
       maximum: 10
     approver_permission:
-      type: string
+      type: [string, "null"]
+      description: Null for an ATASAN step.
+    approver_kind:
+      $ref: "#/WorkflowApproverKind"
     condition:
       type: [string, "null"]
     time_limit_hours:
@@ -500,6 +513,9 @@ ResponseSettingsWorkflow:
         - type: "null"
     has_pending_change:
       type: boolean
+    allows_atasan:
+      type: boolean
+      description: True when a version of this process may use an ATASAN step.
 
 ResponseSettingsWorkflowDetail:
   allOf:

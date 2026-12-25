@@ -62,7 +62,7 @@ func EffectiveWorkflow(ctx context.Context, dbtx store.DBTX, processKey string, 
 	for i, r := range rows {
 		steps[i] = Step{
 			Order:                int(r.StepOrder),
-			ApproverPermission:   r.ApproverPermission,
+			ApproverPermission:   r.ApproverPermission.String, // empty for an ATASAN step; T25 owns that kind
 			EscalationPermission: r.EscalationPermission,
 			TimeLimitHours:       int(r.TimeLimitHours),
 		}

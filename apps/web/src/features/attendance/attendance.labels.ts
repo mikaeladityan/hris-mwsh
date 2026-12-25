@@ -22,6 +22,7 @@ export const ANOMALY_KIND_LABELS: Record<AttendanceAnomalyKindDTO, string> = {
   BREAK_OVER: "Istirahat Lebih",
   BREAK_OPEN: "Istirahat Belum Selesai",
   ABSENT: "Tidak Hadir",
+  PUNCH_ON_EXCUSED_DAY: "Absen di Hari Cuti",
 };
 
 export const DAILY_STATUS_LABELS: Record<AttendanceDailyStatusDTO, string> = {
@@ -31,6 +32,7 @@ export const DAILY_STATUS_LABELS: Record<AttendanceDailyStatusDTO, string> = {
   MISSING_CLOCK_OUT: "Lupa Absen Pulang",
   NOT_CLOCKED_IN: "Belum Absen",
   ABSENT: "Tidak Hadir",
+  EXCUSED: "Cuti",
 };
 
 /** The flags show to HR and the Atasan only (BR40). The employee never reads these names. */

@@ -7,7 +7,7 @@ import {
   SettingsReasonSchema,
 } from "./common.schema.js";
 
-const SCOPE_LEVELS = ["global", "company", "location", "division", "position", "employee_type", "employee"] as const;
+const SCOPE_LEVELS = ["global", "company", "location", "division", "position", "employee_type", "leave_type", "employee"] as const;
 
 // Form of the version page (create and correct). The browser checks the type and the required fields only;
 // the server checks the value against the JSON Schema of the entry (BR3, docs/modules/settings/ui.md → Forms).

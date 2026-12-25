@@ -59,7 +59,7 @@ func stepsOf(rows []store.GetEffectiveWorkflowStepsRow) []workflowStepPayload {
 	out := make([]workflowStepPayload, len(rows))
 	for i, r := range rows {
 		out[i] = workflowStepPayload{
-			ApproverPermission: r.ApproverPermission, EscalationPermission: r.EscalationPermission,
+			ApproverPermission: r.ApproverPermission.String, EscalationPermission: r.EscalationPermission,
 			Condition: textPtr(r.Condition), TimeLimitHours: int(r.TimeLimitHours),
 		}
 	}
@@ -180,7 +180,7 @@ func (s *Service) applyWorkflow(ctx context.Context, q *store.Queries, row store
 	}
 	for i, st := range payload.Steps {
 		if err := q.InsertWorkflowStep(ctx, store.InsertWorkflowStepParams{
-			VersionID: id, StepOrder: int32(i + 1), ApproverPermission: st.ApproverPermission,
+			VersionID: id, StepOrder: int32(i + 1), ApproverPermission: text(st.ApproverPermission),
 			EscalationPermission: st.EscalationPermission, Condition: optionalText(deref(st.Condition)),
 			TimeLimitHours: int32(st.TimeLimitHours), //nolint:gosec // checkWorkflowSteps bounded it to 1..720
 		}); err != nil {
@@ -391,7 +391,7 @@ func (s *Service) workflowVersionDetail(ctx context.Context, user auth.User, key
 	}
 	for i, st := range steps {
 		out.Steps[i] = contract.ResponseSettingsWorkflowStep{
-			Order: int(st.StepOrder), ApproverPermission: st.ApproverPermission, EscalationPermission: st.EscalationPermission,
+			Order: int(st.StepOrder), ApproverPermission: textPtr(st.ApproverPermission), EscalationPermission: st.EscalationPermission,
 			Condition: textPtr(st.Condition), TimeLimitHours: int(st.TimeLimitHours),
 		}
 	}

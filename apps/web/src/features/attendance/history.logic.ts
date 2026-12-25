@@ -54,6 +54,7 @@ const STATUS_TEXT: Record<AttendanceDailyStatusDTO, string> = {
   MISSING_CLOCK_OUT: "Lupa Absen Pulang",
   NOT_CLOCKED_IN: "Belum Absen",
   ABSENT: "Tidak Hadir",
+  EXCUSED: "Cuti",
 };
 
 export const statusText = (period: AttendanceMyHistoryPeriodDTO): string => STATUS_TEXT[period.daily_status];

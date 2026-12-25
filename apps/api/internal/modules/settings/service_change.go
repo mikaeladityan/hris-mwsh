@@ -330,7 +330,7 @@ func workflowStepValues(steps []workflowStepPayload) []contract.ResponseSettings
 	out := make([]contract.ResponseSettingsWorkflowStep, len(steps))
 	for i, st := range steps {
 		out[i] = contract.ResponseSettingsWorkflowStep{
-			Order: i + 1, ApproverPermission: st.ApproverPermission, EscalationPermission: st.EscalationPermission,
+			Order: i + 1, ApproverPermission: &st.ApproverPermission, EscalationPermission: st.EscalationPermission,
 			Condition: st.Condition, TimeLimitHours: st.TimeLimitHours,
 		}
 	}
@@ -356,7 +356,7 @@ func proposed(r store.ListChangesRow, payload changePayload) (newValue, oldValue
 
 func toStep(st store.ListChangeStepsRow) contract.ResponseSettingsChangeStep {
 	out := contract.ResponseSettingsChangeStep{
-		Order: int(st.StepOrder), ApproverPermission: st.ApproverPermission, EscalationPermission: st.EscalationPermission,
+		Order: int(st.StepOrder), ApproverPermission: &st.ApproverPermission, EscalationPermission: st.EscalationPermission,
 		Condition: textPtr(st.Condition), TimeLimitHours: int(st.TimeLimitHours), Status: contract.SettingsStepStatus(st.Status),
 		DecidedAt: tsOrNil(st.DecidedAt), DueAt: tsOrNil(st.DueAt), Note: textPtr(st.Note),
 	}

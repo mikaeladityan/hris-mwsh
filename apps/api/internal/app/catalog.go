@@ -304,7 +304,7 @@ func syncProcesses(ctx context.Context, q *store.Queries, want []platformsetting
 		}
 		for i, s := range p.FirstSteps {
 			err := q.InsertSeedWorkflowStep(ctx, store.InsertSeedWorkflowStepParams{
-				VersionID: versionID, StepOrder: int32(i + 1), ApproverPermission: s.ApproverPermission,
+				VersionID: versionID, StepOrder: int32(i + 1), ApproverPermission: pgtype.Text{String: s.ApproverPermission, Valid: true},
 				EscalationPermission: s.EscalationPermission, TimeLimitHours: s.TimeLimitHours,
 			})
 			if err != nil {

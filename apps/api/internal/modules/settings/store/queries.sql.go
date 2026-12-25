@@ -1035,7 +1035,7 @@ type GetEffectiveWorkflowStepsParams struct {
 
 type GetEffectiveWorkflowStepsRow struct {
 	StepOrder            int32
-	ApproverPermission   string
+	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	Condition            pgtype.Text
 	TimeLimitHours       int32
@@ -2158,7 +2158,7 @@ VALUES ($1, $2, $3, $4, $5::text, $6)
 type InsertWorkflowStepParams struct {
 	VersionID            string
 	StepOrder            int32
-	ApproverPermission   string
+	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	Condition            pgtype.Text
 	TimeLimitHours       int32
@@ -3359,7 +3359,7 @@ ORDER BY step_order ASC
 
 type ListWorkflowStepsRow struct {
 	StepOrder            int32
-	ApproverPermission   string
+	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	Condition            pgtype.Text
 	TimeLimitHours       int32

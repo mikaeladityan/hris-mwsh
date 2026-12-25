@@ -16910,6 +16910,7 @@ components:
         - division
         - position
         - employee_type
+        - leave_type
         - employee
     ResponseSettingsParameter:
       type: object
@@ -17344,6 +17345,12 @@ components:
                 $ref: '#/components/schemas/ResponseSettingsChange'
             query:
               $ref: '#/components/schemas/QueryEcho'
+    WorkflowApproverKind:
+      type: string
+      description: 'Who decides a workflow step. PERMISSION: a holder of `approver_permission`. ATASAN: the Atasan of the subject employee, resolved when the request starts (`approver_permission` is null).'
+      enum:
+        - PERMISSION
+        - ATASAN
     SettingsStepStatus:
       type: string
       enum:
@@ -17370,7 +17377,12 @@ components:
           minimum: 1
           maximum: 10
         approver_permission:
-          type: string
+          type:
+            - string
+            - 'null'
+          description: Null for an ATASAN step.
+        approver_kind:
+          $ref: '#/components/schemas/WorkflowApproverKind'
         escalation_permission:
           type: string
         condition:
@@ -17486,6 +17498,9 @@ components:
             - type: 'null'
         has_pending_change:
           type: boolean
+        allows_atasan:
+          type: boolean
+          description: True when a version of this process may use an ATASAN step.
     ResponseSettingsWorkflowList:
       allOf:
         - $ref: '#/components/schemas/PagedMeta'
@@ -17648,7 +17663,12 @@ components:
           minimum: 1
           maximum: 10
         approver_permission:
-          type: string
+          type:
+            - string
+            - 'null'
+          description: Null for an ATASAN step.
+        approver_kind:
+          $ref: '#/components/schemas/WorkflowApproverKind'
         condition:
           type:
             - string
@@ -20203,6 +20223,16 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Guid'
             - type: 'null'
+        exception_id:
+          description: The day exception that changed the day. Absent or null when no exception applies.
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        source:
+          description: Who made the day exception, HR or REQUEST. Plain text, so that the Go constants of the attendance correction source keep their names. Absent or null when no exception applies.
+          type:
+            - string
+            - 'null'
     ScheduleRosterStatus:
       type: string
       enum:
@@ -21303,6 +21333,29 @@ components:
           description: 'Only after a copy of the previous period (`POST /rosters` with `copy_previous` and `copy-previous`): the entries that were not copied, each with its reason (AC57). Absent on every other read.'
           items:
             $ref: '#/components/schemas/ScheduleSkippedEntry'
+    ScheduleTimeOffSlot:
+      type: string
+      enum:
+        - FULL
+        - FIRST_HALF
+        - SECOND_HALF
+    ScheduleTimeOffClaim:
+      type: object
+      description: Approved time off of one employee on one date, for display only. A date holds up to two claims, in slot order (first half, then second half). A claim is never a roster entry.
+      required:
+        - employee_id
+        - work_date
+        - type_name
+        - slot
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        work_date:
+          $ref: '#/components/schemas/ScheduleDate'
+        type_name:
+          type: string
+        slot:
+          $ref: '#/components/schemas/ScheduleTimeOffSlot'
     ResponseScheduleBoard:
       type: object
       description: 'The board of a location and a period start (BR54). When the chain has a roster, the fields hold its current revision. When it has none, the board is blank: `id`, `status`, `row_version`, and `pattern_version_id` are null, the lists hold what applies, and nothing is stored. A SHIFT version applies only when the location has a SHIFT assignment (BR50).'
@@ -21390,6 +21443,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ScheduleWarnReason'
+        time_off:
+          type: array
+          description: The approved time off of the visible employees in the period (display only).
+          items:
+            $ref: '#/components/schemas/ScheduleTimeOffClaim'
         revisions:
           type: array
           items:
@@ -24149,6 +24207,7 @@ components:
         - MISSING_CLOCK_OUT
         - NOT_CLOCKED_IN
         - ABSENT
+        - EXCUSED
     AttendancePeriod:
       type: object
       description: One period of the date on the phone card (A11). A split day lists two or three.
@@ -24484,6 +24543,7 @@ components:
         - BREAK_OVER
         - BREAK_OPEN
         - ABSENT
+        - PUNCH_ON_EXCUSED_DAY
     AttendanceMyHistoryPeriod:
       type: object
       required:

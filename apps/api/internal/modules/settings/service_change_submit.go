@@ -80,7 +80,7 @@ func (s *Service) submit(ctx context.Context, user auth.User, scope companyScope
 				status = store.SettingsStepStatusSkipped
 			}
 			if err := q.InsertChangeStep(ctx, store.InsertChangeStepParams{
-				ChangeID: id, StepOrder: p.row.StepOrder, ApproverPermission: p.row.ApproverPermission,
+				ChangeID: id, StepOrder: p.row.StepOrder, ApproverPermission: p.row.ApproverPermission.String,
 				EscalationPermission: p.row.EscalationPermission, Condition: p.row.Condition, TimeLimitHours: p.row.TimeLimitHours,
 				Status: status, MakerID: user.ID,
 			}); err != nil {
@@ -115,7 +115,7 @@ func (s *Service) startStep(ctx context.Context, tx pgx.Tx, q *store.Queries, ch
 	if err := s.insertEscalationJob(ctx, tx, changeID, step.StepOrder, due.Time); err != nil {
 		return err
 	}
-	return s.notifyHolders(ctx, tx, q, changeID, makerID, company, step.ApproverPermission, subject, today)
+	return s.notifyHolders(ctx, tx, q, changeID, makerID, company, step.ApproverPermission.String, subject, today)
 }
 
 // ---- Parameter changes --------------------------------------------------------------------------------

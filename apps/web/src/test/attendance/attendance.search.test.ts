@@ -89,6 +89,7 @@ describe("labels use the names of ui.md → Names and never a forbidden word (AC
       BREAK_OVER: "Istirahat Lebih",
       BREAK_OPEN: "Istirahat Belum Selesai",
       ABSENT: "Tidak Hadir",
+      PUNCH_ON_EXCUSED_DAY: "Absen di Hari Cuti",
     });
   });
 

@@ -8,6 +8,7 @@ export const SCOPE_LEVEL_LABELS: Record<ScopeLevel, string> = {
     division: "Divisi",
     position: "Posisi",
     employee_type: "Tipe Karyawan",
+    leave_type: "Jenis Cuti/Izin",
     employee: "Karyawan",
 };
 

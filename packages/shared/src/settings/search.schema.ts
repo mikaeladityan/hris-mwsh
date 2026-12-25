@@ -9,7 +9,7 @@ import { SettingsGuidSchema } from "./common.schema.js";
 
 const SearchTextSchema = z.string({ message: "Pencarian harus berupa teks" }).trim().max(100, "Pencarian maksimal 100 karakter");
 
-const SCOPE_LEVELS = ["global", "company", "location", "division", "position", "employee_type", "employee"] as const;
+const SCOPE_LEVELS = ["global", "company", "location", "division", "position", "employee_type", "leave_type", "employee"] as const;
 const VERSION_STATUSES = ["scheduled", "effective", "ended", "cancelled"] as const;
 
 export const QuerySettingsParameterSearchSchema = z.object({

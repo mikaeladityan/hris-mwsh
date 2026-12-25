@@ -480,7 +480,7 @@ VALUES ($1, $2, $3, $4, $5)
 type InsertSeedWorkflowStepParams struct {
 	VersionID            string
 	StepOrder            int32
-	ApproverPermission   string
+	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	TimeLimitHours       int32
 }
@@ -599,7 +599,7 @@ ORDER BY step_order ASC
 
 type ListApprovalWorkflowStepsRow struct {
 	StepOrder            int32
-	ApproverPermission   string
+	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	TimeLimitHours       int32
 }

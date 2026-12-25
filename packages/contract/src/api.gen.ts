@@ -5696,7 +5696,7 @@ export interface components {
             [key: string]: unknown;
         };
         /** @enum {string} */
-        SettingsScopeLevel: "global" | "company" | "location" | "division" | "position" | "employee_type" | "employee";
+        SettingsScopeLevel: "global" | "company" | "location" | "division" | "position" | "employee_type" | "leave_type" | "employee";
         ResponseSettingsParameter: {
             key: string;
             name: string;
@@ -5848,11 +5848,18 @@ export interface components {
             items: components["schemas"]["ResponseSettingsChange"][];
             query: components["schemas"]["QueryEcho"];
         };
+        /**
+         * @description Who decides a workflow step. PERMISSION: a holder of `approver_permission`. ATASAN: the Atasan of the subject employee, resolved when the request starts (`approver_permission` is null).
+         * @enum {string}
+         */
+        WorkflowApproverKind: "PERMISSION" | "ATASAN";
         /** @enum {string} */
         SettingsStepStatus: "waiting" | "approved" | "rejected" | "skipped";
         ResponseSettingsChangeStep: {
             order: number;
-            approver_permission: string;
+            /** @description Null for an ATASAN step. */
+            approver_permission: string | null;
+            approver_kind?: components["schemas"]["WorkflowApproverKind"];
             escalation_permission: string;
             condition: string | null;
             time_limit_hours: number;
@@ -5894,6 +5901,8 @@ export interface components {
                 step_count: number;
             } | null;
             has_pending_change: boolean;
+            /** @description True when a version of this process may use an ATASAN step. */
+            allows_atasan?: boolean;
         };
         ResponseSettingsWorkflowList: components["schemas"]["PagedMeta"] & {
             items: components["schemas"]["ResponseSettingsWorkflow"][];
@@ -5940,7 +5949,9 @@ export interface components {
         };
         ResponseSettingsWorkflowStep: {
             order: number;
-            approver_permission: string;
+            /** @description Null for an ATASAN step. */
+            approver_permission: string | null;
+            approver_kind?: components["schemas"]["WorkflowApproverKind"];
             condition: string | null;
             time_limit_hours: number;
             escalation_permission: string;
@@ -6831,6 +6842,10 @@ export interface components {
             wfa_area?: components["schemas"]["ScheduleNamedRef"] | null;
             /** @description The Mode Kerja item that gave the work place when `work_mode_source` is ARRANGEMENT. */
             arrangement_item_id?: components["schemas"]["Guid"] | null;
+            /** @description The day exception that changed the day. Absent or null when no exception applies. */
+            exception_id?: components["schemas"]["Guid"] | null;
+            /** @description Who made the day exception, HR or REQUEST. Plain text, so that the Go constants of the attendance correction source keep their names. Absent or null when no exception applies. */
+            source?: string | null;
         };
         /** @enum {string} */
         ScheduleRosterStatus: "DRAFT" | "SUBMITTED" | "APPROVED" | "LOCKED";
@@ -7205,6 +7220,15 @@ export interface components {
             /** @description Only after a copy of the previous period (`POST /rosters` with `copy_previous` and `copy-previous`): the entries that were not copied, each with its reason (AC57). Absent on every other read. */
             skipped?: components["schemas"]["ScheduleSkippedEntry"][];
         };
+        /** @enum {string} */
+        ScheduleTimeOffSlot: "FULL" | "FIRST_HALF" | "SECOND_HALF";
+        /** @description Approved time off of one employee on one date, for display only. A date holds up to two claims, in slot order (first half, then second half). A claim is never a roster entry. */
+        ScheduleTimeOffClaim: {
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"];
+            type_name: string;
+            slot: components["schemas"]["ScheduleTimeOffSlot"];
+        };
         /** @description The board of a location and a period start (BR54). When the chain has a roster, the fields hold its current revision. When it has none, the board is blank: `id`, `status`, `row_version`, and `pattern_version_id` are null, the lists hold what applies, and nothing is stored. A SHIFT version applies only when the location has a SHIFT assignment (BR50). */
         ResponseScheduleBoard: {
             id: components["schemas"]["Guid"] | null;
@@ -7226,6 +7250,8 @@ export interface components {
             calendar_days: components["schemas"]["ScheduleCalendarDay"][];
             findings: components["schemas"]["ScheduleFinding"][];
             warn_reasons: components["schemas"]["ScheduleWarnReason"][];
+            /** @description The approved time off of the visible employees in the period (display only). */
+            time_off?: components["schemas"]["ScheduleTimeOffClaim"][];
             revisions: components["schemas"]["ScheduleRevisionItem"][];
             return_reason?: string | null;
             correction_reason?: string | null;
@@ -8148,7 +8174,7 @@ export interface components {
          */
         AttendancePeriodState: "DONE" | "IN_PROGRESS" | "NEXT" | "NOT_OPEN" | "MISSING_CLOCK_OUT" | "ABSENT";
         /** @enum {string} */
-        AttendanceDailyStatus: "PLANNED" | "IN_PROGRESS" | "COMPLETE" | "MISSING_CLOCK_OUT" | "NOT_CLOCKED_IN" | "ABSENT";
+        AttendanceDailyStatus: "PLANNED" | "IN_PROGRESS" | "COMPLETE" | "MISSING_CLOCK_OUT" | "NOT_CLOCKED_IN" | "ABSENT" | "EXCUSED";
         /** @description One period of the date on the phone card (A11). A split day lists two or three. */
         AttendancePeriod: {
             occurrence_no: components["schemas"]["AttendanceOccurrenceNo"];
@@ -8270,7 +8296,7 @@ export interface components {
         /** @description The IANA name of the time zone of the work location, for example `Asia/Jakarta`. The screen shows a local time from an instant with it. In a list or a history day the field is optional on the wire, and the server always fills it. */
         AttendanceTimeZone: string;
         /** @enum {string} */
-        AttendanceAnomalyKind: "NOT_CLOCKED_IN" | "MISSING_CLOCK_OUT" | "OPEN_PAST_END" | "LATE" | "EARLY_LEAVE" | "OUT_OF_ZONE" | "BREAK_OVER" | "BREAK_OPEN" | "ABSENT";
+        AttendanceAnomalyKind: "NOT_CLOCKED_IN" | "MISSING_CLOCK_OUT" | "OPEN_PAST_END" | "LATE" | "EARLY_LEAVE" | "OUT_OF_ZONE" | "BREAK_OVER" | "BREAK_OPEN" | "ABSENT" | "PUNCH_ON_EXCUSED_DAY";
         AttendanceMyHistoryPeriod: {
             record_id: components["schemas"]["Guid"];
             occurrence_no: components["schemas"]["AttendanceOccurrenceNo"];
