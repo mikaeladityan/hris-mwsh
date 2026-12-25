@@ -145,12 +145,47 @@ func TestAC180_AnUpdateOfTheLastNameKeepsTheStoredFirstNameAsItIs(t *testing.T) 
 	}
 }
 
+// AC180 (ntqa-r1-s0-F2): a PATCH of first_name alone tidies it and leaves last_name as stored.
+func TestAC180_AnUpdateOfTheFirstNameAloneKeepsTheStoredLastName(t *testing.T) {
+	e := newEnv(t)
+	ids := e.seedScopeWorld("u-a")
+	e.exec(`UPDATE users SET last_name = 'aMINAH  bINTI' WHERE account_id = $1`, ids["u-a"])
+
+	rec := e.do(http.MethodPatch, base+"/"+ids["u-a"]+"/profile", e.adminToken(ids, "group"), map[string]any{"first_name": " SITI "})
+
+	reply := data(t, rec, 200)
+	if got := reply["profile"].(map[string]any)["last_name"]; got != "aMINAH  bINTI" {
+		t.Fatalf("reply last_name = %v, want aMINAH  bINTI (the field was not sent)", got)
+	}
+	if got := e.storedNames(ids["u-a"]); got != "Siti|aMINAH  bINTI" {
+		t.Fatalf("stored names = %q, want Siti|aMINAH  bINTI", got)
+	}
+}
+
+// BR75 (ntqa-r1-s0-F8): the User menu path has no valid request without a name field. The handler refuses an empty
+// PATCH with 422 before it reads the rules, so the answer stays 422 when the rules have no value (not 500).
+func TestBR75_AProfileUpdateWithNoNameFieldReadsNoRules(t *testing.T) {
+	e := newEnv(t)
+	ids := e.seedScopeWorld("u-a")
+	token := e.adminToken(ids, "group")
+	e.withoutNameTidyRules()
+
+	rec := e.do(http.MethodPatch, base+"/"+ids["u-a"]+"/profile", token, map[string]any{})
+
+	wantStatus(t, rec, 422)
+	if got := e.storedNames(ids["u-a"]); got != "u-a|Scope" {
+		t.Fatalf("stored names = %q, want them unchanged", got)
+	}
+}
+
 func TestAC168_AMissingRulesValueAnswers500AndSavesNothing(t *testing.T) {
 	e := newEnv(t)
 	ids := e.seedScopeWorld("u-a")
 	token := e.adminToken(ids, "group")
 	e.withoutNameTidyRules()
 	accounts := queryOne[int](e, `SELECT count(*)::int FROM accounts`)
+	profiles := queryOne[int](e, `SELECT count(*)::int FROM users`)
+	relations := queryOne[int](e, `SELECT count(*)::int FROM account_companies`)
 	body := createBody("tidy-500@example.test", []string{scopeCompanyA})
 	body["first_name"] = "RAHASIA"
 
@@ -174,6 +209,13 @@ func TestAC168_AMissingRulesValueAnswers500AndSavesNothing(t *testing.T) {
 	}
 	if got := queryOne[int](e, `SELECT count(*)::int FROM accounts`); got != accounts {
 		t.Fatalf("%d accounts after the refused create, want %d", got, accounts)
+	}
+	// AC179 (ntqa-r1-s0-F5): the refused create adds no profile and no company relation either.
+	if got := queryOne[int](e, `SELECT count(*)::int FROM users`); got != profiles {
+		t.Fatalf("%d profiles after the refused create, want %d", got, profiles)
+	}
+	if got := queryOne[int](e, `SELECT count(*)::int FROM account_companies`); got != relations {
+		t.Fatalf("%d company relations after the refused create, want %d", got, relations)
 	}
 	if got := e.storedNames(ids["u-a"]); got != "u-a|Scope" {
 		t.Fatalf("stored names = %q after the 500, want u-a|Scope", got)
