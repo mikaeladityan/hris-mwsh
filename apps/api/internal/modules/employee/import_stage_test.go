@@ -264,10 +264,13 @@ func (e *env) tracedService(counter *statementCounter) *employee.Service {
 // `Hans Von Braun` is `Hans von Braun` in the staged column that the preview shows and in the employee row.
 func TestAC165_TheUploadTidiesWithTheLoadedRules(t *testing.T) {
 	e := newEnv(t)
+	// The uploader may not create a position or a Jabatan (BR50), so the tidy position exists with a Jabatan in `div`.
+	dbtest.SeedPosition(t, e.pool, "Kepala von Gudang", nil, false)
+	dbtest.SeedRole(t, e.pool, "role-kvg", "div", "Kepala von Gudang", nil)
 	ctx := e.stager(importKeys...)
 	e.setSetting(nameTidyKey, `{"fixed_words":["von"],"short_capitals_max_letters":3}`)
 
-	batch := e.mustStage(ctx, e.goodRow(csvRow{"full_name": "Hans Von Braun", "position": "kepala VON gudang"}))
+	batch := e.mustStage(ctx, e.goodRow(csvRow{"full_name": "Hans Von Braun", "position": "kepala Von gudang"}))
 
 	got := queryString(t, e.pool, `SELECT full_name_tidy || '|' || position_tidy FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
 	if got != "Hans von Braun|Kepala von Gudang" {
