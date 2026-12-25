@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -140,10 +141,46 @@ func TestApplierDayChange_AC19(t *testing.T) {
 	}
 }
 
+// noLedger counts every call of every method, so a read of the balance that ignores its result is seen as well.
+type noLedger struct {
+	timeoffports.UnwiredLedger
+	calls atomic.Int64
+}
+
+func (l *noLedger) Hold(context.Context, timeoffports.DBTX, timeoffports.HoldInput) ([]timeoffports.LedgerEntry, error) {
+	l.calls.Add(1)
+	return nil, nil
+}
+
+func (l *noLedger) Use(context.Context, timeoffports.DBTX, timeoffports.UseInput) ([]timeoffports.LedgerEntry, error) {
+	l.calls.Add(1)
+	return nil, nil
+}
+
+func (l *noLedger) Release(context.Context, timeoffports.DBTX, string) ([]timeoffports.LedgerEntry, error) {
+	l.calls.Add(1)
+	return nil, nil
+}
+
+func (l *noLedger) Reverse(context.Context, timeoffports.DBTX, timeoffports.ReverseInput) ([]timeoffports.LedgerEntry, error) {
+	l.calls.Add(1)
+	return nil, nil
+}
+
+func (l *noLedger) Balances(context.Context, timeoffports.DBTX, string, time.Time) ([]timeoffports.Balance, error) {
+	l.calls.Add(1)
+	return nil, nil
+}
+
 // AC27: type sick, balance 0. The submit and the approval make zero ledger calls and succeed.
 func TestSickZeroBalanceSubmitApproveNoLedgerCalls_AC27(t *testing.T) {
 	e := newApplierEnv(t)
 	e.ledger.available.Store(0)
+	// BR16: a type that deducts nothing makes no ledger call of any kind, a balance read included
+	// (tobp2-r1-r1-s18-F2).
+	none := &noLedger{}
+	e.svc.Ledger = none
+	e.svc.withKindApplier(e.dayChange, e.attendance) // the applier keeps its own copy of the ledger
 	got, err := e.svc.Create(e.ctx, e.in("key-sick", e.fixedForm(timeOff(typeSick, jan18, time.Time{}, store.PermohonanDayPartFULL))))
 	if err != nil {
 		t.Fatal(err)
@@ -155,8 +192,8 @@ func TestSickZeroBalanceSubmitApproveNoLedgerCalls_AC27(t *testing.T) {
 	if e.request(t, got.Request.ID).Status != store.PermohonanStatusAPPROVED {
 		t.Fatal("the request must be APPROVED")
 	}
-	if e.ledger.holdCount() != 0 || e.ledger3.useCount() != 0 {
-		t.Fatalf("%d holds and %d uses, want none for a type that deducts nothing", e.ledger.holdCount(), e.ledger3.useCount())
+	if n := none.calls.Load(); n != 0 {
+		t.Fatalf("%d ledger calls, want none for a type that deducts nothing", n)
 	}
 }
 
@@ -167,7 +204,15 @@ func TestAnnualOneHoldOneUse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// BR16: no Use at submit and none at the approval of the Atasan. The one Use comes with the final HR approval
+	// (tobp2-r1-r1-s18-F3).
+	if e.ledger.holdCount() != 1 || e.ledger3.useCount() != 0 {
+		t.Fatalf("after the submit: %d holds and %d uses, want 1 and 0", e.ledger.holdCount(), e.ledger3.useCount())
+	}
 	e.approveAtasan(t, got.Request.ID, "dec-1")
+	if e.ledger3.useCount() != 0 {
+		t.Fatalf("%d uses after the Atasan approval, want 0: the request is not final", e.ledger3.useCount())
+	}
 	if _, err := e.decideAs(e.hr, got.Request.ID, 2, approval.DecisionApprove, "dec-2"); err != nil {
 		t.Fatal(err)
 	}
@@ -183,19 +228,32 @@ func TestAnnualOneHoldOneUse(t *testing.T) {
 // BR8: a failed Use rolls the whole approval back. The request stays PENDING and no command is stored.
 func TestApplierFailureRollsBack_BR8(t *testing.T) {
 	e := newApplierEnv(t)
-	e.ledger3.err = errors.New("ledger is down")
+	errLedgerDown := errors.New("ledger is down")
+	e.ledger3.err = errLedgerDown
 	got, err := e.svc.Create(e.ctx, e.in("key-annual", e.fixedForm(timeOff(typeAnnual, jan18, time.Time{}, store.PermohonanDayPartFULL))))
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.approveAtasan(t, got.Request.ID, "dec-1")
 	before := e.commands(t)
-	if _, err := e.decideAs(e.hr, got.Request.ID, 2, approval.DecisionApprove, "dec-2"); err == nil {
-		t.Fatal("the approval must fail")
+	_, err = e.decideAs(e.hr, got.Request.ID, 2, approval.DecisionApprove, "dec-2")
+	// The error is the one of the ledger and Use ran once: the approval did not fail on an earlier step (tobp2-r1-r1-s18-F1).
+	if !errors.Is(err, errLedgerDown) {
+		t.Fatalf("error %v, want the injected ledger failure", err)
+	}
+	if e.ledger3.useCount() != 1 {
+		t.Fatalf("%d uses, want 1: the failure comes from Use", e.ledger3.useCount())
 	}
 	row := e.request(t, got.Request.ID)
 	if row.Status != store.PermohonanStatusPENDING || e.commands(t) != before {
 		t.Fatalf("status %s commands %d, want PENDING and %d", row.Status, e.commands(t), before)
+	}
+	// The step write rolled back with the rest: the HR step is still WAITING and current. The earlier decision of the
+	// Atasan is kept.
+	steps := e.steps(t, got.Request.ID)
+	if len(steps) != 2 || steps[0].Status != store.PermohonanStepStatusAPPROVED || steps[1].Status != store.PermohonanStepStatusWAITING ||
+		steps[1].DecidedAt.Valid || !row.CurrentStepOrder.Valid || row.CurrentStepOrder.Int32 != 2 {
+		t.Fatalf("steps %+v current %v, want the Atasan step APPROVED and the HR step WAITING and current", steps, row.CurrentStepOrder)
 	}
 	if n := e.count(t, `SELECT count(*) FROM permohonan_day_claims WHERE request_id = $1 AND released_at IS NULL`, got.Request.ID); n != 1 {
 		t.Fatalf("%d live claims, want 1", n)

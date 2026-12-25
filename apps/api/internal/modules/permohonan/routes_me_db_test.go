@@ -470,8 +470,13 @@ func TestCancelUnknownField422_AC29(t *testing.T) {
 func TestCancellationUnknownField422(t *testing.T) {
 	e := newRouteEnv(t, "test")
 	own := e.token("acc-emp1", nil)
-	body := map[string]any{"idempotency_key": routeKey2, "days": []any{}, "employee_id": "emp2"}
-	wantHTTP(t, e.do(http.MethodPost, meBase+"/requests/"+unknownID+"/cancellations", own, body), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+	path := meBase + "/requests/" + unknownID + "/cancellations"
+	// The base body is valid, so the unknown request is what answers: 404. This isolates the cause of the 422 below
+	// (tobp2-r1-r1-s17-F2).
+	valid := map[string]any{"idempotency_key": routeKey2, "days": []any{map[string]any{"work_date": "2027-02-01", "day_part": "FULL"}}}
+	wantHTTP(t, e.do(http.MethodPost, path, own, valid), http.StatusNotFound, "NOT_FOUND")
+	valid["employee_id"] = "emp2"
+	wantHTTP(t, e.do(http.MethodPost, path, own, valid), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
 }
 
 func (e *routeEnv) multipartCreate(token string, build func(w *multipart.Writer)) *httptest.ResponseRecorder {
@@ -574,6 +579,33 @@ func TestAttachmentUploadAbuse_AB8(t *testing.T) {
 	wantHTTP(t, e.do(http.MethodGet, meBase+"/requests/"+created.Id+"/attachments/"+unknownID, own, nil), http.StatusNotFound, "NOT_FOUND")
 }
 
+// routesWithoutPermission lists "METHOD path" of every registration with noPerm or self, whatever the HTTP method is.
+func routesWithoutPermission(src string) []string {
+	pattern := regexp.MustCompile(`route\("([A-Z]+) "\+basePath\+"(/[^"]*)",\s*h\.\w+,\s*(noPerm|self)`)
+	var got []string
+	for _, m := range pattern.FindAllStringSubmatch(src, -1) {
+		got = append(got, m[1]+" "+"/api/app/permohonan"+m[2])
+	}
+	return got
+}
+
+// S01: the scan sees every method. A DELETE or a PUT without a permission key shows up in the list, so BSEC001 fails
+// on it (tobp2-r1-r1-s17-F1).
+func TestRoutesWithoutPermissionSeesEveryMethod(t *testing.T) {
+	src := `
+	route("GET "+basePath+"/me/a", h.A, self)
+	route("DELETE "+basePath+"/me/a/{id}", h.B, noPerm)
+	route("PUT "+basePath+"/me/a/{id}", h.C,
+		self)
+	route("PATCH "+basePath+"/me/c", h.D, perm("x:y"))
+	`
+	got := routesWithoutPermission(src)
+	want := []string{"GET /api/app/permohonan/me/a", "DELETE /api/app/permohonan/me/a/{id}", "PUT /api/app/permohonan/me/a/{id}"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("routes %v, want %v", got, want)
+	}
+}
+
 // BSEC001: routes.go registers the eight self-service pairs and no other route without a permission key. The pairs are
 // the exact list of the S01 catalog (N12); a ninth /me/ route needs a change of that list and of this test.
 func TestPermohonanBSEC001List(t *testing.T) {
@@ -581,11 +613,7 @@ func TestPermohonanBSEC001List(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pattern := regexp.MustCompile(`route\("(GET|POST) "\+basePath\+"(/[^"]*)",\s*h\.\w+,\s*(noPerm|self)`)
-	var got []string
-	for _, m := range pattern.FindAllStringSubmatch(string(raw), -1) {
-		got = append(got, m[1]+" "+"/api/app/permohonan"+m[2])
-	}
+	got := routesWithoutPermission(string(raw))
 	want := []string{
 		"GET /api/app/permohonan/me/form-options", "POST /api/app/permohonan/me/requests/preview", "POST /api/app/permohonan/me/requests",
 		"GET /api/app/permohonan/me/requests", "GET /api/app/permohonan/me/requests/{id}", "POST /api/app/permohonan/me/requests/{id}/cancel",
