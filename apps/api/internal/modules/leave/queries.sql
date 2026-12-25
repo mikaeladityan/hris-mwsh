@@ -518,7 +518,8 @@ WHERE e.status <> 'CANCELLED'
   AND (@scope_all::bool OR e.company_id = ANY(@company_ids::text[]))
   AND (sqlc.narg('company_id')::text IS NULL OR e.company_id = sqlc.narg('company_id')::text)
   AND (sqlc.narg('status')::text IS NULL OR e.status::text = sqlc.narg('status')::text)
-  AND (sqlc.narg('pattern')::text IS NULL OR e.full_name ILIKE sqlc.narg('pattern')::text OR e.employee_number ILIKE sqlc.narg('pattern')::text)
+  AND (sqlc.narg('pattern')::text IS NULL OR e.full_name ILIKE '%' || sqlc.narg('pattern')::text || '%'
+       OR e.employee_number ILIKE '%' || sqlc.narg('pattern')::text || '%')
   AND (sqlc.narg('division_id')::text IS NULL OR EXISTS (
         SELECT 1
         FROM employee_assignments pa
@@ -541,7 +542,8 @@ SELECT e.id, e.employee_number, e.full_name
 FROM employees e
 WHERE e.status <> 'CANCELLED'
   AND (@scope_all::bool OR e.company_id = ANY(@company_ids::text[]))
-  AND (sqlc.narg('pattern')::text IS NULL OR e.full_name ILIKE sqlc.narg('pattern')::text OR e.employee_number ILIKE sqlc.narg('pattern')::text)
+  AND (sqlc.narg('pattern')::text IS NULL OR e.full_name ILIKE '%' || sqlc.narg('pattern')::text || '%'
+       OR e.employee_number ILIKE '%' || sqlc.narg('pattern')::text || '%')
 ORDER BY e.full_name, e.id
 LIMIT @take::int;
 

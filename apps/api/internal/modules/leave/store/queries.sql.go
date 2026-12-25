@@ -1375,7 +1375,8 @@ WHERE e.status <> 'CANCELLED'
   AND ($2::bool OR e.company_id = ANY($3::text[]))
   AND ($4::text IS NULL OR e.company_id = $4::text)
   AND ($5::text IS NULL OR e.status::text = $5::text)
-  AND ($6::text IS NULL OR e.full_name ILIKE $6::text OR e.employee_number ILIKE $6::text)
+  AND ($6::text IS NULL OR e.full_name ILIKE '%' || $6::text || '%'
+       OR e.employee_number ILIKE '%' || $6::text || '%')
   AND ($7::text IS NULL OR EXISTS (
         SELECT 1
         FROM employee_assignments pa
@@ -1971,7 +1972,8 @@ SELECT e.id, e.employee_number, e.full_name
 FROM employees e
 WHERE e.status <> 'CANCELLED'
   AND ($1::bool OR e.company_id = ANY($2::text[]))
-  AND ($3::text IS NULL OR e.full_name ILIKE $3::text OR e.employee_number ILIKE $3::text)
+  AND ($3::text IS NULL OR e.full_name ILIKE '%' || $3::text || '%'
+       OR e.employee_number ILIKE '%' || $3::text || '%')
 ORDER BY e.full_name, e.id
 LIMIT $4::int
 `
