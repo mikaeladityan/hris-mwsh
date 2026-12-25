@@ -3,8 +3,10 @@ package placement_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -121,6 +123,31 @@ func TestSubordinateTree_AC26(t *testing.T) {
 		}
 		if len(got) != 0 {
 			t.Fatalf("the outranked row must not give a report: %+v", got)
+		}
+	})
+
+	// s4-F2, r2 s0-F1: the old statement chose the effective row of every employee first, so it returned every live
+	// row of the date from the base table. The new one reads the candidates of the walked manager only. The result is
+	// equal, so the test reads the plan: the rows that the scans of employee_assignments return stay small although
+	// 30 other employees hold a live assignment.
+	t.Run("the walk reads only the candidates of the manager", func(t *testing.T) {
+		e := newEnv(t)
+		buildChain(t, e, 30) // 30 live assignments outside the tree of boss
+		boss, report := e.employee(e.companyA), e.employee(e.companyA)
+		in := e.input(report, "2026-01-01")
+		in.ManagerID = ptr(boss)
+		e.mustAdd(in)
+
+		got, err := placement.SubordinateTree(ctx, e.pool, boss, date("2026-06-01"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].EmployeeID != report || got[0].Depth != 1 {
+			t.Fatalf("tree = %+v, want only %s at depth 1", got, report)
+		}
+
+		if rows := scannedAssignmentRows(t, e, boss, "2026-06-01"); rows > 5 {
+			t.Fatalf("the scans of employee_assignments returned %.0f rows, want at most 5 (the old statement returned 31 or more)", rows)
 		}
 	})
 
@@ -280,4 +307,59 @@ func TestIsDirectReport(t *testing.T) {
 	if got {
 		t.Fatal("IsDirectReport before the first row = true, want false")
 	}
+}
+
+// subordinateTreeSQL returns the SubordinateTree statement of queries.sql with $1 (date) and $2 (manager) in place of
+// the sqlc arguments, so the test can run it under EXPLAIN.
+func subordinateTreeSQL(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("queries.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(string(raw), "-- name: SubordinateTree :many")
+	if !ok {
+		t.Fatal("SubordinateTree is not in queries.sql")
+	}
+	body, _, _ := strings.Cut(rest, "-- name:")
+	var lines []string
+	for _, line := range strings.Split(body, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "--") {
+			lines = append(lines, line)
+		}
+	}
+	return strings.NewReplacer("sqlc.arg(business_date)", "$1", "sqlc.arg(manager_id)", "$2").Replace(strings.Join(lines, "\n"))
+}
+
+// scannedAssignmentRows runs SubordinateTree under EXPLAIN (ANALYZE, FORMAT JSON) and adds the rows that every scan of
+// employee_assignments returned (Actual Rows times Actual Loops).
+func scannedAssignmentRows(t *testing.T, e *env, managerID, day string) float64 {
+	t.Helper()
+	var raw []byte
+	if err := e.pool.QueryRow(context.Background(), "EXPLAIN (ANALYZE, FORMAT JSON) "+subordinateTreeSQL(t), date(day), managerID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var plans []struct {
+		Plan map[string]any `json:"Plan"`
+	}
+	if err := json.Unmarshal(raw, &plans); err != nil || len(plans) != 1 {
+		t.Fatalf("plan json: %v (%d plans)", err, len(plans))
+	}
+	var walk func(node map[string]any) float64
+	walk = func(node map[string]any) float64 {
+		var sum float64
+		if node["Relation Name"] == "employee_assignments" {
+			rows, _ := node["Actual Rows"].(float64)
+			loops, _ := node["Actual Loops"].(float64)
+			sum += rows * loops
+		}
+		children, _ := node["Plans"].([]any)
+		for _, c := range children {
+			if m, ok := c.(map[string]any); ok {
+				sum += walk(m)
+			}
+		}
+		return sum
+	}
+	return walk(plans[0].Plan)
 }

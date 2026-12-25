@@ -75,6 +75,9 @@ type Ledger interface {
 	Hold(ctx context.Context, tx DBTX, in HoldInput) ([]LedgerEntry, error)
 	Use(ctx context.Context, tx DBTX, in UseInput) ([]LedgerEntry, error)
 	Release(ctx context.Context, tx DBTX, requestID string) ([]LedgerEntry, error)
+	// Reverse is idempotent by in.CancellationID: a replay with the same CancellationID returns the stored entries,
+	// and a second cancellation of the same source request has another CancellationID, so it is a new operation.
+	// in.SourceRequestID only finds the USE entries of the days.
 	Reverse(ctx context.Context, tx DBTX, in ReverseInput) ([]LedgerEntry, error)
 	Balances(ctx context.Context, d DBTX, employeeID string, asOf time.Time) ([]Balance, error)
 }

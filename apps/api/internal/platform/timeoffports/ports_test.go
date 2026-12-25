@@ -107,38 +107,26 @@ func TestLeaveTypeCarriesPolicyAndLimits(t *testing.T) {
 	}
 }
 
-// s12-F2: ReverseInput names the source request (to find the USE entries) and the cancellation (the idempotency
-// reference). The fake ledger keys a replay by the cancellation id, as the real one must (permohonan flow.md:39).
-type fakeReverseLedger struct {
-	timeoffports.UnwiredLedger
-	balance int
-	done    map[string][]timeoffports.LedgerEntry
+// s12-F2: ReverseInput carries the source request and the cancellation as two fields. The scenario "c1, c2, replay
+// of c1" runs against the real ledger in T33. A fake that picks the key itself would prove nothing about production.
+func TestReverseInputHasSourceAndCancellationIDs(t *testing.T) {
+	in := timeoffports.ReverseInput{SourceRequestID: "req1", CancellationID: "c1", Days: []time.Time{day}}
+	if in.SourceRequestID == in.CancellationID {
+		t.Fatal("the two ids must be separate fields")
+	}
 }
 
-func (f *fakeReverseLedger) Reverse(_ context.Context, _ timeoffports.DBTX, in timeoffports.ReverseInput) ([]timeoffports.LedgerEntry, error) {
-	if e, ok := f.done[in.CancellationID]; ok {
-		return e, nil
-	}
-	f.balance += 2 * len(in.Days)
-	e := []timeoffports.LedgerEntry{{ID: in.CancellationID, Kind: "REVERSAL", Units: 2 * len(in.Days)}}
-	f.done[in.CancellationID] = e
-	return e, nil
-}
-
-func TestReverseIdempotencyUsesTheCancellationID(t *testing.T) {
-	var ledger timeoffports.Ledger
-	f := &fakeReverseLedger{done: map[string][]timeoffports.LedgerEntry{}}
-	ledger = f
-	monday, tuesday := day, day.AddDate(0, 0, 1)
-
-	first, _ := ledger.Reverse(ctx, nil, timeoffports.ReverseInput{SourceRequestID: "req1", CancellationID: "c1", Days: []time.Time{monday}})
-	_, _ = ledger.Reverse(ctx, nil, timeoffports.ReverseInput{SourceRequestID: "req1", CancellationID: "c2", Days: []time.Time{tuesday}})
-	replay, _ := ledger.Reverse(ctx, nil, timeoffports.ReverseInput{SourceRequestID: "req1", CancellationID: "c1", Days: []time.Time{monday}})
-
-	if f.balance != 4 {
-		t.Errorf("balance = %d, want 4: both days come back once", f.balance)
-	}
-	if len(replay) != 1 || replay[0].ID != first[0].ID {
-		t.Errorf("replay of c1 = %+v, want the stored entries %+v", replay, first)
+// s2-F2: the values equal the strings of leave data.md (deducts, count basis). A swap of two constants fails here.
+func TestLeaveTypeConstantsMatchTheContract(t *testing.T) {
+	for got, want := range map[string]string{
+		string(timeoffports.DeductsNone):         "NONE",
+		string(timeoffports.DeductsAnnual):       "ANNUAL",
+		string(timeoffports.DeductsCompensatory): "COMPENSATORY",
+		string(timeoffports.CountWorkDays):       "WORK_DAYS",
+		string(timeoffports.CountCalendarDays):   "CALENDAR_DAYS",
+	} {
+		if got != want {
+			t.Errorf("constant = %q, want %q", got, want)
+		}
 	}
 }

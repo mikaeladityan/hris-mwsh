@@ -91,7 +91,8 @@ func (r *Reader) CountWorkDays(ctx context.Context, d DBTX, employeeID string, f
 // It reads the employment period, the roster entries, the day exceptions, and the placement boundaries of the whole
 // range, then the assignments, the pattern versions, the weekday rows, and the calendar of each part of the range
 // where the placement does not change. The number of queries depends on the number of placement changes, never on
-// the number of dates (D09). The calendar port must be a RangeCalendar: it is read once for the range.
+// the number of dates (D09). The calendar port must be a RangeCalendar: each part of the range with one placement
+// is read with one RangeEntries call.
 //
 // Overtime asks for the day before its window start, because a shift of that day can run past midnight.
 func (r *Reader) PlannedWindows(ctx context.Context, d DBTX, employeeID string, from, to time.Time) ([]Day, error) {
