@@ -420,7 +420,7 @@ func TestLeaveStoreOperationKey(t *testing.T) {
 	ctx := context.Background()
 	_, opID := e.grant(emp, 4, "2027-06-30")
 	q := store.New(e.pool)
-	ref := fmt.Sprintf("%s:%s", emp, "2027-06-30")
+	ref := fmt.Sprintf("%s:%s:%d", emp, "2027-06-30", 1) // the grant helper adds the lot count of the employee
 	got, err := q.GetOperation(ctx, store.GetOperationParams{ReferenceType: "SYSTEM", ReferenceID: ref, OperationKind: "GRANT"})
 	if err != nil || got.ID != opID {
 		t.Fatalf("operation = %+v, %v; want %s", got, err, opID)
