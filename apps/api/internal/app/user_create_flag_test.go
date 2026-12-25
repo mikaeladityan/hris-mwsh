@@ -47,6 +47,7 @@ func withToken(h http.Handler, method, path, token string, body any) *httptest.R
 func TestUAAC1_AUserMenuAccountLogsInAndReachesOnlyTheChangePasswordStep(t *testing.T) {
 	seedSuperAdmin(t, "Seeded-Pass-1")
 	pool := dbtest.Pool(t)
+	dbtest.SeedNameTidyRules(t, pool) // the create reads the tidy rules (BR71); seedSuperAdmin's reset removed the seed
 	dbtest.SeedDivision(t, pool, "ua1-div", "")
 	dbtest.SeedPosition(t, pool, "ua1-pos", nil, false)
 	const roleID = "00000000-0000-4000-8000-0000000ca1a1" // a GUID: the create request checks role_id against the spec

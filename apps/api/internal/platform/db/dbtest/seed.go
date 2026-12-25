@@ -29,6 +29,22 @@ func ResetAccessData(t testing.TB, pool *pgxpool.Pool) {
 	exec(t, pool, `TRUNCATE employee_import_rows, employee_import_batches, act_as_grant_divisions, refresh_tokens, accounts, roles, positions, divisions CASCADE`)
 }
 
+// SeedNameTidyRules gives the Settings parameter name_tidy.rules its first catalog value as the only global version,
+// from 2020-01-01 on, and creates the parameter row when it is missing. Call it after ResetAccessData: the reset
+// truncates divisions and positions with CASCADE, and that removes every settings_parameter_versions row, the
+// catalog seed included. A test that needs another value or no value changes the version itself.
+// The value and the key repeat the first value of apps/api/internal/platform/hrsettings/hrsettings_name_tidy.go.
+func SeedNameTidyRules(t testing.TB, pool *pgxpool.Pool) {
+	t.Helper()
+	exec(t, pool, `INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
+		VALUES ('name_tidy.rules', 'settings', 'Aturan perapian nama', 'object', '{"type":"object"}'::jsonb,
+		        ARRAY['global']::settings_scope_level[], now()) ON CONFLICT (key) DO NOTHING`)
+	exec(t, pool, `DELETE FROM settings_parameter_versions WHERE parameter_key = 'name_tidy.rules'`)
+	exec(t, pool, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+		VALUES ('name_tidy.rules', 'global', '{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":3}'::jsonb,
+		        '2020-01-01', now())`)
+}
+
 // SeedDivision inserts a Division. parentID "" means a root.
 func SeedDivision(t testing.TB, pool *pgxpool.Pool, id, parentID string) {
 	t.Helper()
