@@ -19,6 +19,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -58,11 +59,15 @@ type env struct {
 
 // newEnv resets the access tables, seeds the System Division, the system Positions and Roles, and one
 // system account, and mounts the module as cmd/api does (chain order of internal/modules/doc.go).
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvAt(t, time.Now, "") }
+
+// newEnvAt is newEnv with the clock and the business time zone of the module (an empty zone means UTC).
+func newEnvAt(t *testing.T, now func() time.Time, zone string) *env {
 	t.Helper()
 	pool := dbtest.Pool(t)
 	dbtest.ResetAccessData(t, pool)
 	mustExec(t, pool, `TRUNCATE logging_activities`)
+	setNameTidyRules(t, pool, nameTidyFirstValue)
 
 	tk, err := auth.NewTokens(testKeyHex, 15*time.Minute, 30*24*time.Hour)
 	if err != nil {
@@ -82,7 +87,8 @@ func newEnv(t *testing.T) *env {
 	mux := httpx.NewRouter()
 	rbac.Register(mux, deps.Deps{
 		Pool: pool, Tokens: tk, Guard: guard, Validate: validate,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now,
+		Config: config.Config{BusinessTimeZone: zone},
 	})
 	e := &env{t: t, pool: pool, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, seq: new(atomic.Int64)}
 

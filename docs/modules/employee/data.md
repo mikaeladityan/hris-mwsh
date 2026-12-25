@@ -253,6 +253,24 @@ Parameter `employee.number.format` (Settings catalog): a JSON object `{"width": 
 |---|---|---|---|
 | `status_change_reason` | none by the product; the deployment adds its reasons. Two technical items: `START_DATE` ("Tanggal bergabung tiba", migration `00009_hr_core_seed.sql`) for the start job, and `EMPLOYEE_CREATED` ("Karyawan dibuat", migration `00010_employee_created_reason.sql`) for the first history row of a create (DRAFT to the first state) | Settings master data screen `status-change-reasons` (URL value; the kind name is `status_change_reason`) | implemented |
 
+## Name tidy-up (job `name-tidy-up`)
+
+No table, column, index, or constraint changes, and no goose migration. A stored name changes only when a later write of that field tidies it (BR78); the seed and the migrations do not run the function. The unique keys of the touched columns need nothing new: `positions.name` has no constraint and the `POSITION_ORDER` lock plus `PositionNameTaken` keep it unique on the tidy value (`platform/rbacadmin/position.go:70`). A case change never breaks the `lower(name)` keys of divisions and contract types, which this job does not touch (BR70).
+
+The only data is one Settings parameter, registered in `platform/hrsettings` (catalog sync writes the first value once):
+
+| Part | Value |
+|---|---|
+| Key | `name_tidy.rules` (design decision D1) |
+| Owner module | `settings`; the readers are `employee`, `me`, `user`, `rbac`, and the two import jobs, through `platform/hrsettings` |
+| Name, description | "Aturan perapian nama"; "Kata yang ditulis persis seperti daftar dan batas huruf kapital pendek saat nama disimpan." |
+| Value type | object |
+| Schema | `{"type":"object","required":["fixed_words","short_capitals_max_letters"],"additionalProperties":false,"properties":{"fixed_words":{"type":"array","maxItems":200,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":30,"pattern":"^[^\\s\\p{Z}\\p{C}]+$"}},"short_capitals_max_letters":{"type":"integer","minimum":0,"maximum":10}}}` |
+| Scope levels, approval | global only; not sensitive, no approval flow (BR71) |
+| First value | `{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":3}` |
+
+One definition of "a word with no separator" serves the schema, the page, and `Tidy`: `Tidy` splits on `unicode.IsSpace` (`strings.Fields`), and the pattern `^[^\s\p{Z}\p{C}]+$` refuses every character of that set and more: ASCII white space, every Unicode separator (`\p{Z}`: U+00A0 no-break space, U+2003 em space, U+2028, U+2029), and control and format characters (`\p{C}`: U+0085, U+200B zero-width space). So no stored fixed word can be split by `Tidy`, and `dua<U+00A0>kata` is refused with 422 (AC176, AB43). The page applies the same set with a Unicode regular expression (`/[\s\p{Z}\p{C}]/u`). JSON Schema `uniqueItems` compares exact text, so `SE` and `se` pass the schema (the page and the loader compare the match key, so `ı` and `i` count as one word). The loader (`hrsettings.Policy.NameTidyRules`) keeps the first of two words that have the same match key (BR72: per rune `unicode.ToLower(unicode.ToUpper(r))`) and ignores the later one, so the result is the same on every read. The page refuses such a pair before the save (`ui.md` → Name tidy-up page). The validator is `santhosh-tekuri/jsonschema/v6`, which uses the Go regular-expression engine, so `\p{C}` is valid [Likely: the plan adds a catalog test that registers the schema and validates the first value and one bad value].
+
 ## Normalization
 
 | Table | Determinants | Check | Form |

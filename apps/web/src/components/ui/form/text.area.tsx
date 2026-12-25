@@ -11,6 +11,8 @@ type PropsTextareaForm = {
     error?: { message?: string };
     className?: string;
     maxLength?: number; // Add new maxLength prop
+    /** No `maxLength` attribute and no character counter: the schema of the form owns the limit (for example a limit counted in words). */
+    unlimited?: boolean;
 };
 
 export function TextareaForm({
@@ -20,6 +22,7 @@ export function TextareaForm({
     error,
     className,
     maxLength = 1000, // Set default maxLength to 1000
+    unlimited = false,
     ...props
 }: React.ComponentProps<"textarea"> & PropsTextareaForm) {
     return (
@@ -41,7 +44,7 @@ export function TextareaForm({
                             id={name}
                             aria-invalid={error?.message ? true : props["aria-invalid"]}
                             aria-describedby={[props["aria-describedby"], error?.message ? `${name}-error` : undefined].filter(Boolean).join(" ") || undefined}
-                            maxLength={maxLength} // Pass maxLength to the Textarea component
+                            maxLength={unlimited ? undefined : maxLength} // Pass maxLength to the Textarea component
                             value={field.value ?? ""}
                             onChange={(e) => {
                                 // Keep both react-hook-form and the consumer's
@@ -57,9 +60,11 @@ export function TextareaForm({
                             )}
                         />
                         {/* Display character count */}
-                        <div className="absolute bottom-2 right-2 text-xs text-muted-foreground">
-                            {field.value?.length || 0}/{maxLength}
-                        </div>
+                        {!unlimited && (
+                            <div className="absolute bottom-2 right-2 text-xs text-muted-foreground">
+                                {field.value?.length || 0}/{maxLength}
+                            </div>
+                        )}
                     </div>
                     {error?.message && <p id={`${name}-error`} className="text-destructive text-xs mt-1">{error.message}</p>}
                 </div>

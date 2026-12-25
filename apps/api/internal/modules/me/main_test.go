@@ -175,6 +175,7 @@ func newEnv(t *testing.T, pool ...*pgxpool.Pool) *env {
 	}
 	reset := dbtest.Pool(t)
 	dbtest.ResetAccessData(t, reset)
+	dbtest.SeedNameTidyRules(t, reset) // the reset removed the catalog seed; a profile update reads it
 	mustExec(t, reset, `TRUNCATE logging_activities, notifications, addresses, user_signatures, users CASCADE`)
 
 	rank := 10

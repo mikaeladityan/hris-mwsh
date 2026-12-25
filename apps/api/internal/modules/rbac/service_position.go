@@ -10,6 +10,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbacadmin"
 )
 
@@ -46,7 +47,20 @@ func getPosition(ctx context.Context, q *store.Queries, id string) (positionDTO,
 }
 
 // assertPositionNameFree: the table has no constraint on the name, so the lock keeps it unique.
+// The caller holds POSITION_ORDER and passes a tidy name. The name key (employee BR74) catches a stored name that keeps
+// its spacing, which SQL lower misses (AC182); the SQL check stays as an additional guard.
 func assertPositionNameFree(ctx context.Context, q *store.Queries, name string, excludeID *string) error {
+	names, err := q.ListPositionNames(ctx)
+	if err != nil {
+		return fmt.Errorf("read position names: %w", err)
+	}
+	exclude := ""
+	if excludeID != nil {
+		exclude = *excludeID
+	}
+	if rbacadmin.KeyTaken(rbacadmin.PositionNameKey(name), exclude, len(names), func(i int) (string, string) { return names[i].ID, names[i].Name }) {
+		return conflict("Nama posisi sudah digunakan")
+	}
 	taken, err := q.PositionNameTaken(ctx, store.PositionNameTakenParams{Name: name, ExcludeID: db.TextFromPtr(excludeID)})
 	if err != nil {
 		return fmt.Errorf("check position name: %w", err)
@@ -57,10 +71,16 @@ func assertPositionNameFree(ctx context.Context, q *store.Queries, name string, 
 	return nil
 }
 
-// CreatePosition adds a Position at the last rank, under the POSITION_ORDER lock.
+// CreatePosition adds a Position at the last rank, under the POSITION_ORDER lock. It tidies the name first (BR74):
+// the rules are read once, before the transaction, and a missing value answers 500 with no row (BR79).
 func (s *Service) CreatePosition(ctx context.Context, name string, crossDivision bool) (positionDTO, error) {
+	rules, err := s.nameTidyRules(ctx)
+	if err != nil {
+		return positionDTO{}, wrap("create position", err)
+	}
+	name = nametidy.Tidy(name, rules)
 	var out positionDTO
-	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := takeLock(ctx, q, lockPositionOrder); err != nil {
 			return err
@@ -87,6 +107,15 @@ type positionPatch struct {
 
 // UpdatePosition changes the name and the cross-division flag. The slug never changes.
 func (s *Service) UpdatePosition(ctx context.Context, id string, patch positionPatch) (positionDTO, error) {
+	// A request with no name reads no rules (BR75). The rules are read once, before the transaction (BR74, BR79).
+	if patch.Name != nil {
+		rules, err := s.nameTidyRules(ctx)
+		if err != nil {
+			return positionDTO{}, wrap("update position", err)
+		}
+		tidy := nametidy.Tidy(*patch.Name, rules)
+		patch.Name = &tidy
+	}
 	var out positionDTO
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		// The lock also keeps the name unique: the table has no DB constraint on name.

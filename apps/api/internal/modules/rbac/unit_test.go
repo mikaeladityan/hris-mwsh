@@ -3,7 +3,24 @@ package rbac
 import (
 	"strings"
 	"testing"
+	"time"
 )
+
+// BR74 (ntbe-r1-s8-F1): the rules version is the one in force on the business date, not on the date of the process zone.
+func TestBusinessDateUsesTheBusinessZone(t *testing.T) {
+	jakarta, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 00:30 on 1 February in Jakarta is 17:30 on 31 January in UTC.
+	now := time.Date(2027, time.January, 31, 17, 30, 0, 0, time.UTC)
+
+	got := businessDate(now, jakarta)
+
+	if want := time.Date(2027, time.February, 1, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Fatalf("businessDate = %v, want %v", got, want)
+	}
+}
 
 // Unit tests of the pure helpers. They port the slug, tree, and role-name rules of
 // apps/api/src/lib/rbac/ (slug.ts, division-tree.ts, role-name.ts) and lib/activity-logger.ts.

@@ -11,12 +11,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbacadmin/store"
 )
 
@@ -66,11 +68,49 @@ func JabatanExists(ctx context.Context, d DBTX, divisionID, positionID string) (
 	return found, nil
 }
 
+// PositionNameKey is the key that the unique check of a Position name compares (employee BR72, BR74). A stored name
+// keeps its spacing (BR78), so the key collapses the white space first. For every valid rule set the key of the tidy
+// result equals the key of the collapsed text (plan N2, proved by TestN2 in platform/nametidy), so the key needs no
+// rules and this package never reads Settings (A08).
+func PositionNameKey(name string) string {
+	return nametidy.Key(strings.Join(strings.Fields(name), " "))
+}
+
+// PositionNameKeyTaken reports whether a stored Position other than excludeID (empty: none) has the same name key
+// as name. It reads every name once. The caller holds POSITION_ORDER, so the answer holds until COMMIT.
+func PositionNameKeyTaken(ctx context.Context, d DBTX, name, excludeID string) (bool, error) {
+	rows, err := store.New(d).ListPositionNames(ctx)
+	if err != nil {
+		return false, fmt.Errorf("rbacadmin: read position names: %w", err)
+	}
+	return KeyTaken(PositionNameKey(name), excludeID, len(rows), func(i int) (string, string) { return rows[i].ID, rows[i].Name }), nil
+}
+
+// KeyTaken is the comparison of PositionNameKeyTaken over n stored rows: at returns the id and the name of row i.
+// The rbac module calls it with its own query rows.
+func KeyTaken(key, excludeID string, n int, at func(i int) (id, name string)) bool {
+	for i := range n {
+		id, name := at(i)
+		if id != excludeID && PositionNameKey(name) == key {
+			return true
+		}
+	}
+	return false
+}
+
 // CreatePosition adds a Position at the last rank and returns its id. The caller holds POSITION_ORDER, which also
-// keeps the name unique (the table has no constraint on the name). The new Position is not cross-division unless
-// crossDivision says so. A taken name answers 409.
+// keeps the name unique (the table has no constraint on the name), and passes a name that it has already tidied. A
+// stored name that has the same key (PositionNameKey) or the same lower-case text answers 409. The new Position is not
+// cross-division unless crossDivision says so.
 func CreatePosition(ctx context.Context, d DBTX, name string, crossDivision bool) (string, error) {
 	q := store.New(d)
+	keyTaken, err := PositionNameKeyTaken(ctx, d, name, "")
+	if err != nil {
+		return "", err
+	}
+	if keyTaken {
+		return "", httpx.Conflict("Nama posisi sudah digunakan", "", nil)
+	}
 	taken, err := q.PositionNameTaken(ctx, name)
 	if err != nil {
 		return "", fmt.Errorf("rbacadmin: check position name: %w", err)

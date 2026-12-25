@@ -70,6 +70,13 @@ describe("LoginForm: one identifier field", () => {
     expect(mocks.mutateAsync).not.toHaveBeenCalled();
   });
 
+  it("LF-AC1 UI (issue #122): white space inside the identifier shows a field error and sends nothing", async () => {
+    render(<LoginForm />);
+    submit("staff. name@example.com");
+    expect(await screen.findByText("Email, nomor karyawan, atau username tidak boleh berisi spasi")).toBeTruthy();
+    expect(mocks.mutateAsync).not.toHaveBeenCalled();
+  });
+
   it("AC114 UI: after a successful login the form refreshes the router and opens the safe target (the shell guard sends a flagged account to /me/change-password)", async () => {
     render(<LoginForm next="/employee" />);
     submit("budi01");

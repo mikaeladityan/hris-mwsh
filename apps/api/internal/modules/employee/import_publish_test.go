@@ -20,6 +20,29 @@ import (
 // 1 to 5, 7, 10, 11). A test inserts an approved batch with the fixture of import_fixture_test.go and runs the real
 // worker on the real test database. Nothing is mocked.
 
+// BR47, BR77: the publish job writes the tidy values that the preview stored. It reads no rules and tidies nothing
+// again: a rule change after the preview changes no stored spelling.
+func TestAC165_ThePublishWritesTheStoredSpellingWhenTheRulesChangeAfterThePreview(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	// The raw cell differs from the tidy result, so a worker that copies the cell stores another text. With the first
+	// value `von` is not listed, so the staged tidy name is Hans Von Braun.
+	batch := e.mustStage(ctx, e.goodRow(csvRow{"full_name": "HANS VON BRAUN"}))
+	if got := queryString(t, e.pool, `SELECT full_name_tidy FROM employee_import_rows WHERE batch_id = $1`, batch.Id); got != "Hans Von Braun" {
+		t.Fatalf("staged name = %q, want Hans Von Braun", got)
+	}
+
+	e.setSetting(nameTidyKey, `{"fixed_words":["von"],"short_capitals_max_letters":3}`)
+	e.publishStaged(batch)
+
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employees WHERE full_name = 'Hans Von Braun'`); n != 1 {
+		t.Fatal("the published name changed after the rules changed")
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employees WHERE full_name = 'Hans von Braun'`); n != 0 {
+		t.Fatal("the publish tidied the name again")
+	}
+}
+
 // wantCancel asserts that the job ended with river.JobCancel: a business failure that no retry can fix.
 func wantCancel(t *testing.T, err error) {
 	t.Helper()

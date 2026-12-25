@@ -183,6 +183,27 @@ func TestCreateLocation(t *testing.T) {
 	}
 }
 
+// AC166 (employee BR70): a company legal name and a location name are not tidied. They are stored as typed, after
+// the trim.
+func TestAC166_ACompanyLegalNameAndALocationNameAreStoredAsTyped(t *testing.T) {
+	e := newEnv(t)
+	admin := e.staff(rbac.MasterDataManage, rbac.CompanyAccessAll)
+	wantStatus(t, e.do("POST", base+"/companies", admin.Token, e.companyBody("T66", "  pt maju JAYA ")), http.StatusCreated)
+	company := queryString(t, e.pool, `SELECT id FROM companies WHERE code = 'T66'`)
+	kind := e.item("location_type", "HQ", "Head Office", true)
+	body := e.locationBody(company, kind, "L66")
+	body["name"] = "kantor pusat"
+
+	wantStatus(t, e.do("POST", base+"/locations", admin.Token, body), http.StatusCreated)
+
+	if got := queryString(t, e.pool, `SELECT legal_name FROM companies WHERE code = 'T66'`); got != "pt maju JAYA" {
+		t.Fatalf("legal name = %q, want pt maju JAYA", got)
+	}
+	if got := queryString(t, e.pool, `SELECT name FROM locations WHERE code = 'L66'`); got != "kantor pusat" {
+		t.Fatalf("location name = %q, want kantor pusat", got)
+	}
+}
+
 // AC35 (BR29): a location needs a time zone.
 func TestCreateLocationWithoutATimeZoneAnswers422(t *testing.T) {
 	e := newEnv(t)

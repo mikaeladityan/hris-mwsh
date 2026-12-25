@@ -20,6 +20,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -46,11 +47,22 @@ func (s *Service) Create(ctx context.Context, in contract.RequestEmployeeCreate)
 	if err != nil {
 		return contract.ResponseEmployee{}, err
 	}
-	fullName := strings.TrimSpace(in.FullName)
-	if fullName == "" {
-		return contract.ResponseEmployee{}, invalid(codeRequiredFieldEmpty, "Nama lengkap wajib diisi", "full_name")
+	// The create always sends full_name, so it always reads the tidy rules, before the transaction (BR74, BR75).
+	// A missing value answers 500 and stores nothing (BR79, AC168). The error waits until the replay check under the
+	// idempotency lock: a replay of a finished create returns the first answer even when the rules are gone now (S11, AC13).
+	rules, rulesErr := s.nameTidyRules(ctx, s.businessDate())
+	// The idempotency hash below stays on the raw payload, so a replay of the same raw request matches (BR74).
+	raw := in
+	var fullName string
+	if rulesErr == nil {
+		in.PreferredName = tidyOptional(in.PreferredName, rules)
+		in.BirthPlace = tidyOptional(in.BirthPlace, rules)
+		fullName = nametidy.Tidy(in.FullName, rules)
+		if fullName == "" {
+			return contract.ResponseEmployee{}, invalid(codeRequiredFieldEmpty, "Nama lengkap wajib diisi", "full_name")
+		}
 	}
-	payload := in
+	payload := raw
 	payload.IdempotencyKey = ""
 	req, err := newRequest(user.ID, in.IdempotencyKey, "employee.create", payload)
 	if err != nil {
@@ -72,6 +84,9 @@ func (s *Service) Create(ctx context.Context, in contract.RequestEmployeeCreate)
 		if replayID != "" {
 			out, err = s.view(ctx, q, replayID)
 			return err
+		}
+		if rulesErr != nil {
+			return rulesErr
 		}
 		// Lock step 2 before steps 5 and 6: a manager makes placement take the company lock.
 		if in.ManagerId != nil {
@@ -445,6 +460,33 @@ func (s *Service) viewOn(ctx context.Context, q *store.Queries, id string, on pg
 func splitName(full string) (first, last string) {
 	first, last, _ = strings.Cut(full, " ")
 	return truncate(first, 100), truncate(strings.TrimSpace(last), 100)
+}
+
+// nameTidyRules reads the tidy rules once, on the given business date, outside any write transaction (BR74, decision D2).
+// The caller takes the date once, so one request never mixes two days. The error text names no name; the handler
+// answers 500 with a fixed message (E04, AC168).
+func (s *Service) nameTidyRules(ctx context.Context, on time.Time) (nametidy.Rules, error) {
+	rules, err := s.hr.NameTidyRules(ctx, s.pool, on)
+	if s.onNameTidyRules != nil {
+		s.onNameTidyRules(on)
+	}
+	if err != nil {
+		return nametidy.Rules{}, fmt.Errorf("employee: read name tidy rules: %w", err)
+	}
+	return rules, nil
+}
+
+// tidyOptional tidies a sent optional name. A nil pointer stays nil (the field was not sent or is cleared).
+// A value that tidies to empty also gives nil, so the column stores null and never an empty string (AC161).
+func tidyOptional(p *string, rules nametidy.Rules) *string {
+	if p == nil {
+		return nil
+	}
+	v := nametidy.Tidy(*p, rules)
+	if v == "" {
+		return nil
+	}
+	return &v
 }
 
 func truncate(s string, n int) string {

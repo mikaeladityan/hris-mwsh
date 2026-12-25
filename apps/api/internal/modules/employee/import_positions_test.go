@@ -2,6 +2,8 @@ package employee_test
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 	"testing"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbacadmin"
 )
@@ -227,6 +230,31 @@ func TestAC122_APositionOfAnotherAdminIsReusedAndASecondBatchReusesTheFirst(t *t
 	}
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM roles r JOIN positions p ON p.id = r.position_id WHERE p.name IN ('Admin Gudang', 'Admin Lain')`); n != 2 {
 		t.Fatalf("%d Jabatan, want 2", n)
+	}
+}
+
+// AC182 (employee BR74): the shared create refuses a tidy name that a stored name with two spaces has the key of,
+// although SQL lower sees two different texts. The publish reuses a position by SQL lower only, so it meets this 409.
+func TestAC182_TheSharedPositionCreateAnswers409ForAStoredNameWithTwoSpaces(t *testing.T) {
+	e := newEnv(t)
+	mustExec(t, e.pool, `INSERT INTO positions (id, name, slug, rank, is_system, updated_at)
+		VALUES (gen_random_uuid()::text, 'Admin  Spasi', 'admin-spasi', 900, false, now() AT TIME ZONE 'UTC')`)
+	ctx := context.Background()
+
+	err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+		if err := rbacadmin.LockPositionOrder(ctx, tx); err != nil {
+			return err
+		}
+		_, err := rbacadmin.CreatePosition(ctx, tx, "Admin Spasi", false)
+		return err
+	})
+
+	var app *httpx.AppError
+	if !errors.As(err, &app) || app.Status != http.StatusConflict {
+		t.Fatalf("error = %v, want a 409", err)
+	}
+	if n := e.countPositions("Admin Spasi"); n != 0 {
+		t.Fatalf("%d positions named Admin Spasi, want 0", n)
 	}
 }
 
