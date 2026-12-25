@@ -72,6 +72,10 @@ const (
 	KindCalendarSourceCSVImport = "calendar_source_csv_import"
 	// KindScheduleAssignmentImport writes the valid rows of a previewed assignment CSV import (schedule BR43).
 	KindScheduleAssignmentImport = "schedule_assignment_import"
+	// KindOvertimeOrderExpire sets EXPIRED on the PENDING and APPROVED overtime orders whose window started, every 15 minutes (overtime BR4).
+	KindOvertimeOrderExpire = "overtime_order_expire"
+	// KindOvertimeRealization writes the realization proposal of the ACTIVE overtime orders whose window ended, every 15 minutes (overtime BR8).
+	KindOvertimeRealization = "overtime_realization"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the
