@@ -90,7 +90,7 @@ The table `settings_parameter_versions` gets a new scope column `leave_type_id` 
 | `leave.adjust_import.max_rows` | integer | global | 2,000 [Guessing, HR must confirm before go-live] |
 | `leave.type.max_days_per_request` | days, 1 to 366 | global, leave type | seed per type, global about 30 [Guessing] |
 | `permohonan.backdate.max_work_days` | work days | global, leave type | 1, annual 0, sick 3 |
-| `permohonan.attachment.from_day` | day number | global, leave type | 2 |
+| `permohonan.attachment.from_day` | day number | global, leave type | 3 |
 
 The last two keys belong to the category Permohonan (owner: `permohonan`). One key name, `permohonan.attachment.from_day`, is used in the catalog, the seed, and BR13 of `permohonan`. A seed migration inserts the scoped versions with a `system` actor and an effective date at go-live.
 

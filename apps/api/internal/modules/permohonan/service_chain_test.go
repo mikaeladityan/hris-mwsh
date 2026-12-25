@@ -8,6 +8,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 )
 
 func TestSickChainNeedsFile_AC30(t *testing.T) {
@@ -40,6 +42,93 @@ func TestSickChainNeedsFile_AC30(t *testing.T) {
 				t.Fatalf("needs a file = %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+// BR13, AC13 (Q1 of 2026-12-25, tobp2-r1 s47-F2): the number is 3 (at most 2 days without a doctor's note), and a day
+// that is not a work day does not break the chain. Friday plus Monday are 2 days; the third consecutive work day needs a file.
+func TestSickChainNumber3AcrossTheWeekend_AC13(t *testing.T) {
+	fri, mon := day(2027, time.January, 15), day(2027, time.January, 18)
+	cases := []struct {
+		name     string
+		approved []time.Time
+		dates    []time.Time
+		want     bool
+	}{
+		{"Friday plus Monday are 2 days", []time.Time{fri}, []time.Time{mon}, false},
+		{"Thursday and Friday plus Monday are 3 days", []time.Time{day(2027, time.January, 14), fri}, []time.Time{mon}, true},
+		{"Friday plus Monday and Tuesday are 3 days", []time.Time{fri}, []time.Time{mon, day(2027, time.January, 19)}, true},
+		{"the third consecutive work day needs a file", []time.Time{mon, day(2027, time.January, 19)}, []time.Time{day(2027, time.January, 20)}, true},
+		{"a gap of one work day breaks the chain", []time.Time{day(2027, time.January, 14)}, []time.Time{mon}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.reads.approved = c.approved
+			got, err := e.svc.attachmentNeededAtApproval(context.Background(), nil, e.svc.reads(nil), typeSnapshot{AttachmentFromDay: 3}, "emp", typeSick, c.dates)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != c.want {
+				t.Fatalf("needs a file = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// mondays are the approved days of an employee who works on Monday only: n Mondays before (or after) the date.
+func mondays(from time.Time, step, n int) []time.Time {
+	out := make([]time.Time, 0, n)
+	for i := 1; i <= n; i++ {
+		out = append(out, from.AddDate(0, 0, step*7*i))
+	}
+	return out
+}
+
+// BR13 (tobp2-r1 s47-F2): an employee who works on Monday only has 10 Mondays in a row at 63 days apart. The read window
+// grows by ranges until the chain reaches the number or a work day breaks it.
+func TestSickChainReadsMoreRangesUntilTheNumber_BR13(t *testing.T) {
+	requested := day(2027, time.March, 22) // a Monday
+	mondayOnly := map[time.Weekday]bool{time.Monday: true}
+	skip := func(days []time.Time, i int) []time.Time { // drops the i-th element (1-based)
+		return append(append([]time.Time(nil), days[:i-1]...), days[i:]...)
+	}
+	cases := []struct {
+		name     string
+		approved []time.Time
+		need     int
+		want     bool
+	}{
+		{"10 Mondays: 9 approved before reach 10 (the 9th is 63 days back)", mondays(requested, -1, 9), 10, true},
+		{"8 approved Mondays reach only 9", mondays(requested, -1, 8), 10, false},
+		{"9 approved Mondays after the request reach 10", mondays(requested, 1, 9), 10, true},
+		{"a missing Monday breaks the chain before the number", skip(mondays(requested, -1, 9), 5), 10, false},
+		{"5 Mondays before and 4 after make 10", append(mondays(requested, -1, 5), mondays(requested, 1, 4)...), 10, true},
+		{"one more is needed", mondays(requested, -1, 9), 11, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.svc.Work = fakeWork{kind: plannedwork.KindFixed, weekdays: mondayOnly}
+			e.reads.approved = c.approved
+			got, err := e.svc.attachmentNeededAtApproval(context.Background(), nil, e.svc.reads(nil), typeSnapshot{AttachmentFromDay: c.need}, "emp", typeSick, []time.Time{requested})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != c.want {
+				t.Fatalf("needs a file = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// With no work day at all the walk has no break. It must stop at the bound of the read and answer no.
+func TestSickChainEndsWithNoWorkDay_BR13(t *testing.T) {
+	e := newEnv(t)
+	e.svc.Work = fakeWork{kind: plannedwork.KindFixed, weekdays: map[time.Weekday]bool{}}
+	got, err := e.svc.attachmentNeededAtApproval(context.Background(), nil, e.svc.reads(nil), typeSnapshot{AttachmentFromDay: 3}, "emp", typeSick, []time.Time{day(2027, time.January, 18)})
+	if err != nil || got {
+		t.Fatalf("needs a file = %v, %v, want false and no error", got, err)
 	}
 }
 

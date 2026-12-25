@@ -384,7 +384,7 @@ func (s *service) applyAttachmentRule(ctx context.Context, d dbtx, reads validat
 	typ := c.Type
 	required := typ.AttachmentRequired
 	if !required && typ.AttachmentFromDay > 0 {
-		chain, err := s.consecutiveDays(ctx, d, reads, c.Employee.ID, typ.ID, dates)
+		chain, err := s.consecutiveDays(ctx, d, reads, c.Employee.ID, typ.ID, dates, typ.AttachmentFromDay)
 		if err != nil {
 			return checkedRequest{}, err
 		}
@@ -399,30 +399,57 @@ func (s *service) applyAttachmentRule(ctx context.Context, d dbtx, reads validat
 }
 
 // consecutiveDays measures the chain of BR13: the requested days plus the approved days of the same type that touch
-// them before the first day and after the last day. A day that is not a work day does not break the chain.
-func (s *service) consecutiveDays(ctx context.Context, d dbtx, reads validationReads, employeeID, typeID string, dates []time.Time) (int, error) {
-	first, last := dates[0], dates[len(dates)-1]
-	from, to := first.AddDate(0, 0, -chainReadDays), last.AddDate(0, 0, chainReadDays)
-	approved, err := reads.ApprovedDates(ctx, employeeID, typeID, from, to)
-	if err != nil {
-		return 0, fmt.Errorf("permohonan: read approved days: %w", err)
-	}
-	if len(approved) == 0 {
+// them before the first day and after the last day. A day that is not a work day does not break the chain. The read
+// goes one range of chainReadDays at a time on each side that is still open, and stops when the chain reaches need
+// (the Settings number), at a work day without an approved claim, or at maxChainReadDays. The result is exact up to
+// need: a result at or above need means the chain is long enough.
+func (s *service) consecutiveDays(ctx context.Context, d dbtx, reads validationReads, employeeID, typeID string, dates []time.Time, need int) (int, error) {
+	if len(dates) >= need {
 		return len(dates), nil
 	}
-	approvedSet := make(map[time.Time]bool, len(approved))
-	for _, day := range approved {
-		approvedSet[dateOnly(day)] = true
+	first, last := dates[0], dates[len(dates)-1]
+	approved := map[time.Time]bool{}
+	works := map[time.Time]bool{}
+	readRange := func(from, to time.Time) error {
+		days, err := reads.ApprovedDates(ctx, employeeID, typeID, from, to)
+		if err != nil {
+			return fmt.Errorf("permohonan: read approved days: %w", err)
+		}
+		for _, day := range days {
+			approved[dateOnly(day)] = true
+		}
+		planned, err := s.Work.PlannedWindows(ctx, d, employeeID, from, to)
+		if err != nil {
+			return s.workError(err)
+		}
+		for _, p := range planned {
+			works[dateOnly(p.Date)] = p.Works()
+		}
+		return nil
 	}
-	planned, err := s.Work.PlannedWindows(ctx, d, employeeID, from, to)
-	if err != nil {
-		return 0, s.workError(err)
+	isWork := func(day time.Time) bool { return works[day] }
+
+	before, after := 0, 0 // calendar days read before the first day and after the last day
+	for {
+		// A bound of 0 walks no day, so the first pass reports both sides open.
+		n, openBefore, openAfter := chainLength(dates, approved, isWork, before, after)
+		openBefore, openAfter = openBefore && before < maxChainReadDays, openAfter && after < maxChainReadDays
+		if n >= need || (!openBefore && !openAfter) {
+			return n, nil
+		}
+		if openBefore {
+			if err := readRange(first.AddDate(0, 0, -before-chainReadDays), first.AddDate(0, 0, -before-1)); err != nil {
+				return 0, err
+			}
+			before += chainReadDays
+		}
+		if openAfter {
+			if err := readRange(last.AddDate(0, 0, after+1), last.AddDate(0, 0, after+chainReadDays)); err != nil {
+				return 0, err
+			}
+			after += chainReadDays
+		}
 	}
-	works := make(map[time.Time]bool, len(planned))
-	for _, p := range planned {
-		works[dateOnly(p.Date)] = p.Works()
-	}
-	return chainLength(dates, approvedSet, func(day time.Time) bool { return works[day] }, chainReadDays), nil
 }
 
 func (s *service) inspectDayChange(ctx context.Context, d dbtx, reads validationReads, c checkedRequest) (checkedRequest, error) {

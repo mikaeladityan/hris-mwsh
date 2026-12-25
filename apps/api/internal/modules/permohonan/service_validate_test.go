@@ -48,14 +48,21 @@ func fixed(t timeoffports.LeaveType) func(time.Time) timeoffports.LeaveType {
 	return func(time.Time) timeoffports.LeaveType { return t }
 }
 
-// fakeWork works Monday to Friday except the dates in off.
+// fakeWork works Monday to Friday except the dates in off. A set weekdays replaces Monday to Friday.
 type fakeWork struct {
-	kind plannedwork.Kind
-	off  map[time.Time]bool
+	kind     plannedwork.Kind
+	off      map[time.Time]bool
+	weekdays map[time.Weekday]bool
 }
 
 func (f fakeWork) works(d time.Time) bool {
-	return d.Weekday() != time.Saturday && d.Weekday() != time.Sunday && !f.off[d]
+	if f.off[d] {
+		return false
+	}
+	if f.weekdays != nil {
+		return f.weekdays[d.Weekday()]
+	}
+	return d.Weekday() != time.Saturday && d.Weekday() != time.Sunday
 }
 
 func (f fakeWork) PlannedWindows(_ context.Context, _ timeoffports.DBTX, _ string, from, to time.Time) ([]plannedwork.Day, error) {
@@ -155,7 +162,7 @@ func newEnv(t *testing.T) *env {
 	types := &fakeTypes{types: map[string]func(time.Time) timeoffports.LeaveType{
 		typeAnnual: fixed(timeoffports.LeaveType{ID: typeAnnual, Code: "ANNUAL", Deducts: timeoffports.DeductsAnnual, CountBasis: timeoffports.CountWorkDays, AllowsHalfDay: true, MaxDaysPerRequest: 12}),
 		typeSick: fixed(timeoffports.LeaveType{ID: typeSick, Code: "SICK", Deducts: timeoffports.DeductsNone, CountBasis: timeoffports.CountWorkDays,
-			AttachmentAllowed: true, AttachmentFromDay: 2, BackdateMaxWorkDays: 3, MaxDaysPerRequest: 14}),
+			AttachmentAllowed: true, AttachmentFromDay: 3, BackdateMaxWorkDays: 3, MaxDaysPerRequest: 14}),
 		typeHaid: fixed(timeoffports.LeaveType{ID: typeHaid, Code: "HAID", Gender: "FEMALE", Deducts: timeoffports.DeductsNone, CountBasis: timeoffports.CountWorkDays, MaxDaysPerRequest: 2}),
 		typeLong: fixed(timeoffports.LeaveType{ID: typeLong, Code: "MELAHIRKAN", Deducts: timeoffports.DeductsNone, CountBasis: timeoffports.CountCalendarDays, MaxDaysPerRequest: 90}),
 	}}
@@ -379,23 +386,38 @@ func TestCreateAttachmentRequired_AC13(t *testing.T) {
 	if err != nil || got.AttachmentRequired {
 		t.Fatalf("1 day with no file: required=%v err=%v", got.AttachmentRequired, err)
 	}
-	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), day(2027, 1, 14)))
+	// Two days stay below the number 3 (Q1: at most 2 days without a doctor's note). Three days reach it.
+	if got, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), day(2027, 1, 14))); err != nil || got.AttachmentRequired {
+		t.Fatalf("2 days with no file: required=%v err=%v", got.AttachmentRequired, err)
+	}
+	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), day(2027, 1, 15)))
 	wantCode(t, err, CodeAttachmentRequired)
 
-	// One day that follows an approved sick day: the chain is 2 (Mon 01-11 approved, Tue 01-12 requested).
-	e.reads.approved = []time.Time{day(2027, 1, 11)}
-	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 12), time.Time{}))
-	wantCode(t, err, CodeAttachmentRequired)
-
-	// The chain bridges a weekend: Fri 01-08 approved, Mon 01-11 requested.
-	e.reads.approved = []time.Time{day(2027, 1, 8)}
-	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 11), time.Time{}))
-	wantCode(t, err, CodeAttachmentRequired)
-
-	// The later side counts too (BR13 both directions): Wed 01-13 requested, Thu 01-14 approved.
-	e.reads.approved = []time.Time{day(2027, 1, 14)}
+	// Two approved days and one requested day: the chain is 3 (Mon 01-11 and Tue 01-12 approved, Wed 01-13 requested).
+	e.reads.approved = []time.Time{day(2027, 1, 11), day(2027, 1, 12)}
 	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), time.Time{}))
 	wantCode(t, err, CodeAttachmentRequired)
+
+	// One approved day and one requested day make the chain 2: no file yet.
+	e.reads.approved = []time.Time{day(2027, 1, 12)}
+	if got, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), time.Time{})); err != nil || got.AttachmentRequired {
+		t.Fatalf("chain of 2: required=%v err=%v", got.AttachmentRequired, err)
+	}
+
+	// The chain bridges a weekend: Thu 01-07 and Fri 01-08 approved, Mon 01-11 requested. Friday plus Monday alone are 2.
+	e.reads.approved = []time.Time{day(2027, 1, 7), day(2027, 1, 8)}
+	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 11), time.Time{}))
+	wantCode(t, err, CodeAttachmentRequired)
+	e.reads.approved = []time.Time{day(2027, 1, 8)}
+	if got, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 11), time.Time{})); err != nil || got.AttachmentRequired {
+		t.Fatalf("Friday plus Monday: required=%v err=%v", got.AttachmentRequired, err)
+	}
+
+	// The later side counts too (BR13 both directions): Wed 01-13 requested, Thu 01-14 and Fri 01-15 approved.
+	e.reads.approved = []time.Time{day(2027, 1, 14), day(2027, 1, 15)}
+	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), time.Time{}))
+	wantCode(t, err, CodeAttachmentRequired)
+	e.reads.approved = nil
 
 	pdf := attachmentInput{Name: "surat.pdf", ContentType: "application/pdf", Data: append([]byte("%PDF-1.4\n"), make([]byte, 64)...)}
 	if _, err := e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), time.Time{}, pdf)); err != nil {
@@ -569,7 +591,7 @@ func TestPreviewSameCheckAsSubmit(t *testing.T) {
 	forms := []formInput{
 		timeOff(typeAnnual, day(2027, 1, 20), day(2027, 1, 22), store.PermohonanDayPartFULL),
 		timeOff(typeAnnual, day(2027, 1, 12), time.Time{}, store.PermohonanDayPartFULL),
-		timeOff(typeSick, day(2027, 1, 13), day(2027, 1, 14), store.PermohonanDayPartFULL),
+		timeOff(typeSick, day(2027, 1, 13), day(2027, 1, 15), store.PermohonanDayPartFULL),
 		{EmployeeID: "emp", Kind: store.PermohonanKindDAYCHANGE, WorkDate: day(2027, 1, 12), ChangeKind: dayChangeOff},
 		{EmployeeID: "emp", Kind: store.PermohonanKindDAYCHANGE, WorkDate: day(2027, 3, 10), ChangeKind: dayChangeOff},
 		{EmployeeID: "emp", Kind: store.PermohonanKindATTENDANCE, WorkDate: day(2027, 1, 12), AttendanceKind: attendanceports.RequestForgotClockOut, ProposedOut: &out},
@@ -640,19 +662,24 @@ func TestChainLength(t *testing.T) {
 	approved := map[time.Time]bool{day(2027, 1, 8): true, day(2027, 1, 7): true, day(2027, 1, 14): true, day(2027, 1, 20): true}
 	requested := []time.Time{day(2027, 1, 11), day(2027, 1, 12), day(2027, 1, 13)}
 	// 07, 08 (before, over the weekend) + 11, 12, 13 + 14 (after) = 6. The 20th does not touch.
-	if got := chainLength(requested, approved, work, 62); got != 6 {
-		t.Fatalf("chain %d, want 6", got)
+	if got, openBefore, openAfter := chainLength(requested, approved, work, 62, 62); got != 6 || openBefore || openAfter {
+		t.Fatalf("chain %d (open %v %v), want 6 with both walks closed by a break", got, openBefore, openAfter)
 	}
-	if got := chainLength(requested, map[time.Time]bool{}, work, 62); got != 3 {
+	if got, _, _ := chainLength(requested, map[time.Time]bool{}, work, 62, 62); got != 3 {
 		t.Fatalf("chain %d, want 3", got)
 	}
-	// The read bound stops the walk.
+	// The read bound stops the walk and reports the side as open: the caller may read more days.
 	long := map[time.Time]bool{}
 	for d := day(2026, 10, 1); d.Before(day(2027, 1, 11)); d = d.AddDate(0, 0, 1) {
 		long[d] = true
 	}
-	if got := chainLength([]time.Time{day(2027, 1, 11)}, long, work, 5); got > 1+5 {
-		t.Fatalf("chain %d, want at most 6 with bound 5", got)
+	got, openBefore, openAfter := chainLength([]time.Time{day(2027, 1, 11)}, long, work, 5, 5)
+	if got > 1+5 || !openBefore || openAfter {
+		t.Fatalf("chain %d (open %v %v), want at most 6, open before only (nothing approved after)", got, openBefore, openAfter)
+	}
+	// Bound 0 walks no day: both sides are open.
+	if got, openBefore, openAfter := chainLength(requested, approved, work, 0, 0); got != 3 || !openBefore || !openAfter {
+		t.Fatalf("chain %d (open %v %v), want 3 and both open", got, openBefore, openAfter)
 	}
 }
 

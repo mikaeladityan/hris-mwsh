@@ -2,7 +2,8 @@ package permohonan
 
 // DB tests of the sick chain re-check at approval (plan T86, CI probe C5, BR13, AC30). The requests, the claims, the
 // steps, and the locks are real. The approved days come from the real tables, through a reads wrapper. The sick type
-// has the number 2 (newEnv). Mon 2027-01-18 is day 1 and Tue 2027-01-19 is day 2.
+// has the number 3 (newEnv, user decision Q1 of 2026-12-25). Mon 2027-01-18 is day 1, Tue 2027-01-19 is day 2, and
+// Wed 2027-01-20 is day 3.
 
 import (
 	"context"
@@ -15,6 +16,8 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approval"
 )
+
+var jan20 = day(2027, time.January, 20)
 
 // dbApprovedReads answers ApprovedDates from the database. The rest stays the fake of newEnv.
 type dbApprovedReads struct {
@@ -65,58 +68,69 @@ func (e *decideEnv) wantPending(t *testing.T, id string) {
 	}
 }
 
-// AC30: days 1 and 2 wait side by side with no file. The first approval passes (chain 1). The second one sees the chain of
-// 2 on the other side and answers 422 ATTACHMENT_REQUIRED, in both arrival orders.
+// submitSickDays files the sick requests of days 1 to 3, with no file.
+func (e *decideEnv) submitSickDays(t *testing.T) []store.PermohonanRequest {
+	t.Helper()
+	return []store.PermohonanRequest{e.submitSick(t, "k-d1", jan18, false), e.submitSick(t, "k-d2", jan19, false), e.submitSick(t, "k-d3", jan20, false)}
+}
+
+// AC30: days 1 to 3 wait side by side with no file. The first two approvals pass (chain 1 and 2, below the number 3). The
+// third one sees the chain of 3 and answers 422 ATTACHMENT_REQUIRED, in both arrival orders.
 func TestSickChainApprovalBothOrders_AC30(t *testing.T) {
 	for _, tc := range []struct {
-		name         string
-		first, later int // index into the two requests
-	}{{"day 1 first", 0, 1}, {"day 2 first", 1, 0}} {
+		name  string
+		order []int // index into the three requests, in the order of approval
+	}{{"day 1 first", []int{0, 1, 2}}, {"day 3 first", []int{2, 1, 0}}} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newChainEnv(t)
-			reqs := []store.PermohonanRequest{e.submitSick(t, "k-d1", jan18, false), e.submitSick(t, "k-d2", jan19, false)}
-			if _, err := e.decideAs(e.hr, reqs[tc.first].ID, 2, approval.DecisionApprove, "k-first"); err != nil {
-				t.Fatalf("the first approval: %v", err)
+			reqs := e.submitSickDays(t)
+			for i, idx := range tc.order[:2] {
+				if _, err := e.decideAs(e.hr, reqs[idx].ID, 2, approval.DecisionApprove, "k-first-"+string(rune('a'+i))); err != nil {
+					t.Fatalf("approval %d: %v", i+1, err)
+				}
 			}
-			_, err := e.decideAs(e.hr, reqs[tc.later].ID, 2, approval.DecisionApprove, "k-later")
+			last := reqs[tc.order[2]]
+			_, err := e.decideAs(e.hr, last.ID, 2, approval.DecisionApprove, "k-later")
 			appError(t, err, 422, CodeAttachmentRequired)
-			e.wantPending(t, reqs[tc.later].ID)
-			if e.applier.count() != 1 {
-				t.Fatalf("applier calls %d, want 1: the refused approval applies nothing", e.applier.count())
+			e.wantPending(t, last.ID)
+			if e.applier.count() != 2 {
+				t.Fatalf("applier calls %d, want 2: the refused approval applies nothing", e.applier.count())
 			}
 		})
 	}
 }
 
-// BR13, AC30: the file check runs at every approval, not only at the last one. With the flow Atasan then HR, the second
-// sick day has no file and the chain is 2. The approval of the Atasan answers 422 ATTACHMENT_REQUIRED, step 1 stays
+// BR13, AC30: the file check runs at every approval, not only at the last one. With the flow Atasan then HR, the third
+// sick day has no file and the chain is 3. The approval of the Atasan answers 422 ATTACHMENT_REQUIRED, step 1 stays
 // WAITING, and the HR step has not started (tobp2-r1-r1-s24-F1).
 func TestSickChainChecksTheAtasanApproval_BR13(t *testing.T) {
 	e := newChainEnv(t)
 	e.atasan[e.emp1] = "mgr" // newChainEnv removed the Atasan; this test needs the flow Atasan, then HR
-	d1 := e.submitSick(t, "k-d1", jan18, false)
-	d2 := e.submitSick(t, "k-d2", jan19, false)
+	reqs := e.submitSickDays(t)
+	d3 := reqs[2]
 
-	// Day 1: the chain is 1 while day 2 waits, so both steps pass.
-	if _, err := e.decideAs(e.mgr, d1.ID, 1, approval.DecisionApprove, "k-d1-atasan"); err != nil {
-		t.Fatalf("day 1 Atasan approval: %v", err)
-	}
-	if _, err := e.decideAs(e.hr, d1.ID, 2, approval.DecisionApprove, "k-d1-hr"); err != nil {
-		t.Fatalf("day 1 HR approval: %v", err)
-	}
-	if e.request(t, d1.ID).Status != store.PermohonanStatusAPPROVED {
-		t.Fatal("day 1 must be APPROVED")
+	// Days 1 and 2: the chain is 1 and 2 while day 3 waits, so both steps pass.
+	for i, d := range reqs[:2] {
+		if _, err := e.decideAs(e.mgr, d.ID, 1, approval.DecisionApprove, "k-atasan-"+string(rune('a'+i))); err != nil {
+			t.Fatalf("day %d Atasan approval: %v", i+1, err)
+		}
+		if _, err := e.decideAs(e.hr, d.ID, 2, approval.DecisionApprove, "k-hr-"+string(rune('a'+i))); err != nil {
+			t.Fatalf("day %d HR approval: %v", i+1, err)
+		}
+		if e.request(t, d.ID).Status != store.PermohonanStatusAPPROVED {
+			t.Fatalf("day %d must be APPROVED", i+1)
+		}
 	}
 
-	// Day 2: the Atasan approval is refused. Nothing moves on.
+	// Day 3: the Atasan approval is refused. Nothing moves on.
 	commands, activities := e.commands(t), e.activities(t)
-	_, err := e.decideAs(e.mgr, d2.ID, 1, approval.DecisionApprove, "k-d2-atasan")
+	_, err := e.decideAs(e.mgr, d3.ID, 1, approval.DecisionApprove, "k-d3-atasan")
 	appError(t, err, 422, CodeAttachmentRequired)
-	row := e.request(t, d2.ID)
+	row := e.request(t, d3.ID)
 	if row.Status != store.PermohonanStatusPENDING || !row.CurrentStepOrder.Valid || row.CurrentStepOrder.Int32 != 1 {
 		t.Fatalf("request %+v, want PENDING on step 1", row)
 	}
-	steps := e.steps(t, d2.ID)
+	steps := e.steps(t, d3.ID)
 	if len(steps) != 2 || steps[0].Status != store.PermohonanStepStatusWAITING || steps[1].Status != store.PermohonanStepStatusWAITING || steps[1].ActivatedAt.Valid {
 		t.Fatalf("steps %+v, want step 1 WAITING and step 2 not activated", steps)
 	}
@@ -129,21 +143,25 @@ func TestSickChainChecksTheAtasanApproval_BR13(t *testing.T) {
 func TestSickChainLaterHasFilePasses_AC30(t *testing.T) {
 	e := newChainEnv(t)
 	d1 := e.submitSick(t, "k-d1", jan18, false)
-	d2 := e.submitSick(t, "k-d2", jan19, true)
-	// Day 1 has no file: it is approved first, while the chain is 1.
-	if _, err := e.decideAs(e.hr, d1.ID, 2, approval.DecisionApprove, "k-1"); err != nil {
-		t.Fatal(err)
+	d2 := e.submitSick(t, "k-d2", jan19, false)
+	d3 := e.submitSick(t, "k-d3", jan20, true)
+	// Days 1 and 2 have no file: they are approved first, while the chain is 1 and 2.
+	for i, d := range []store.PermohonanRequest{d1, d2} {
+		if _, err := e.decideAs(e.hr, d.ID, 2, approval.DecisionApprove, "k-"+string(rune('a'+i))); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := e.decideAs(e.hr, d2.ID, 2, approval.DecisionApprove, "k-2"); err != nil {
-		t.Fatalf("day 2 with a file: %v", err)
+	if _, err := e.decideAs(e.hr, d3.ID, 2, approval.DecisionApprove, "k-3"); err != nil {
+		t.Fatalf("day 3 with a file: %v", err)
 	}
 }
 
-// AC30: two approvals at once. The employee lock puts one after the other, so at most one passes without a file.
+// AC30: three approvals at once. The employee lock puts one after the other, so the last one sees the chain of 3 and
+// at most two pass without a file.
 func TestSickChainConcurrentApprove_AC30(t *testing.T) {
 	e := newChainEnv(t)
-	reqs := []store.PermohonanRequest{e.submitSick(t, "k-d1", jan18, false), e.submitSick(t, "k-d2", jan19, false)}
-	errs := make([]error, 2)
+	reqs := e.submitSickDays(t)
+	errs := make([]error, len(reqs))
 	var wg sync.WaitGroup
 	for i := range reqs {
 		wg.Add(1)
@@ -162,32 +180,34 @@ func TestSickChainConcurrentApprove_AC30(t *testing.T) {
 		appError(t, err, 422, CodeAttachmentRequired)
 		e.wantPending(t, reqs[i].ID)
 	}
-	if ok != 1 {
-		t.Fatalf("%d approvals passed (%v), want exactly 1", ok, errs)
+	if ok != 2 {
+		t.Fatalf("%d approvals passed (%v), want exactly 2", ok, errs)
 	}
-	if e.applier.count() != 1 {
-		t.Fatalf("applier calls %d, want 1", e.applier.count())
+	if e.applier.count() != 2 {
+		t.Fatalf("applier calls %d, want 2", e.applier.count())
 	}
 }
 
 // BR13, top1-s1-F8: a missing file is 422 and the request stays PENDING with its step, claims, and no stored command.
 func TestSickChainMissingAttachmentIs422Pending(t *testing.T) {
 	e := newChainEnv(t)
-	d1 := e.submitSick(t, "k-d1", jan18, false)
-	d2 := e.submitSick(t, "k-d2", jan19, false)
-	if _, err := e.decideAs(e.hr, d1.ID, 2, approval.DecisionApprove, "k-1"); err != nil {
-		t.Fatal(err)
+	reqs := e.submitSickDays(t)
+	d3 := reqs[2]
+	for i, d := range reqs[:2] {
+		if _, err := e.decideAs(e.hr, d.ID, 2, approval.DecisionApprove, "k-"+string(rune('a'+i))); err != nil {
+			t.Fatal(err)
+		}
 	}
 	commands, activities := e.commands(t), e.activities(t)
 
-	_, err := e.decideAs(e.hr, d2.ID, 2, approval.DecisionApprove, "k-2")
+	_, err := e.decideAs(e.hr, d3.ID, 2, approval.DecisionApprove, "k-3")
 	appError(t, err, 422, CodeAttachmentRequired)
 
-	e.wantPending(t, d2.ID)
+	e.wantPending(t, d3.ID)
 	if e.commands(t) != commands || e.activities(t) != activities {
 		t.Fatal("a refused approval stored a command or an activity line")
 	}
-	if n := e.count(t, `SELECT count(*) FROM permohonan_day_claims WHERE request_id = $1 AND released_at IS NULL`, d2.ID); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM permohonan_day_claims WHERE request_id = $1 AND released_at IS NULL`, d3.ID); n != 1 {
 		t.Fatalf("%d live claims, want 1: the request keeps its day", n)
 	}
 }
@@ -195,12 +215,13 @@ func TestSickChainMissingAttachmentIs422Pending(t *testing.T) {
 // A rejection needs no file, whatever the chain is.
 func TestSickChainRejectNeedsNoFile(t *testing.T) {
 	e := newChainEnv(t)
-	d1 := e.submitSick(t, "k-d1", jan18, false)
-	d2 := e.submitSick(t, "k-d2", jan19, false)
-	if _, err := e.decideAs(e.hr, d1.ID, 2, approval.DecisionApprove, "k-1"); err != nil {
-		t.Fatal(err)
+	reqs := e.submitSickDays(t)
+	for i, d := range reqs[:2] {
+		if _, err := e.decideAs(e.hr, d.ID, 2, approval.DecisionApprove, "k-"+string(rune('a'+i))); err != nil {
+			t.Fatal(err)
+		}
 	}
-	got, err := e.decideAs(e.hr, d2.ID, 2, approval.DecisionReject, "k-2")
+	got, err := e.decideAs(e.hr, reqs[2].ID, 2, approval.DecisionReject, "k-3")
 	if err != nil {
 		t.Fatal(err)
 	}

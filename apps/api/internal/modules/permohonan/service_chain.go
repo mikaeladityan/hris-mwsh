@@ -76,7 +76,7 @@ func (s *service) attachmentNeededAtApproval(ctx context.Context, d dbtx, reads 
 	if snap.AttachmentFromDay <= 0 || len(dates) == 0 {
 		return false, nil
 	}
-	chain, err := s.consecutiveDays(ctx, d, reads, employeeID, typeID, dates)
+	chain, err := s.consecutiveDays(ctx, d, reads, employeeID, typeID, dates, snap.AttachmentFromDay)
 	if err != nil {
 		return false, err
 	}

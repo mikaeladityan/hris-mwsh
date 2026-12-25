@@ -13,10 +13,14 @@ const (
 	// afternoon (daySlot, the CHECK permohonan_day_claims_slot_check).
 	halfDaySlotEnd = 2
 
-	// chainReadDays bounds the read of the approved days around a request for the chain of BR13. It is a bound of the
-	// read, not a business value: the Settings number counts consecutive work days, and a read of 62 calendar days
-	// each side holds more than 40 work days.
+	// chainReadDays is the size of one read range of the approved days around a request for the chain of BR13. It is a
+	// bound of the read, not a business value. The chain reads more ranges, one side at a time, until it reaches the
+	// Settings number or a work day without an approved claim (tobp2-r1 s47-F2).
 	chainReadDays = 62
+
+	// maxChainReadDays stops the walk on each side when no work day breaks the chain (for example a long run of days
+	// off). It equals the longest range that plannedwork reads.
+	maxChainReadDays = 732
 
 	// maxRequestDates is the longest range of one TIME_OFF request. plannedwork refuses a longer range (its bound is
 	// 732 dates); a request is capped by the Settings key of the type well before that.
@@ -60,34 +64,32 @@ func partSlot(part string) (from, to int32) {
 // chainLength is the number of consecutive days of one type around a request (BR13). requested are the days of the
 // request. approved holds the approved days of the same employee and type. A date that is not a work day does not
 // break the chain, so Friday and Monday are consecutive. The walk on each side stops at the first work day without an
-// approved claim, or after bound calendar days.
-func chainLength(requested []time.Time, approved map[time.Time]bool, isWork func(time.Time) bool, bound int) int {
+// approved claim, or after boundBefore and boundAfter calendar days. openBefore and openAfter are true when a walk
+// ended at its bound with no break: the chain may go on past the days that the caller read.
+func chainLength(requested []time.Time, approved map[time.Time]bool, isWork func(time.Time) bool, boundBefore, boundAfter int) (n int, openBefore, openAfter bool) {
 	if len(requested) == 0 {
-		return 0
+		return 0, false, false
 	}
 	sorted := append([]time.Time(nil), requested...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Before(sorted[j]) })
-	first, last := sorted[0], sorted[len(sorted)-1]
-	n := len(sorted)
-	for d, steps := first.AddDate(0, 0, -1), 0; steps < bound; d, steps = d.AddDate(0, 0, -1), steps+1 {
+	before, openBefore := walkChain(sorted[0], -1, approved, isWork, boundBefore)
+	after, openAfter := walkChain(sorted[len(sorted)-1], 1, approved, isWork, boundAfter)
+	return len(sorted) + before + after, openBefore, openAfter
+}
+
+// walkChain counts the approved work days that follow from in the direction of step (-1 or 1). It stops at the first
+// work day without an approved claim (open is false) or after bound calendar days (open is true).
+func walkChain(from time.Time, step int, approved map[time.Time]bool, isWork func(time.Time) bool, bound int) (count int, open bool) {
+	for d, i := from.AddDate(0, 0, step), 0; i < bound; d, i = d.AddDate(0, 0, step), i+1 {
 		if !isWork(d) {
 			continue
 		}
 		if !approved[d] {
-			break
+			return count, false
 		}
-		n++
+		count++
 	}
-	for d, steps := last.AddDate(0, 0, 1), 0; steps < bound; d, steps = d.AddDate(0, 0, 1), steps+1 {
-		if !isWork(d) {
-			continue
-		}
-		if !approved[d] {
-			break
-		}
-		n++
-	}
-	return n
+	return count, true
 }
 
 // parseClock parses "HH:MM" (24 hours) into minutes after midnight.

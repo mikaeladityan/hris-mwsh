@@ -760,7 +760,8 @@ func TestDeleteUnreferencedObjectsKeepsStoredAttachments(t *testing.T) {
 
 func TestCreateAttachmentRequiredIsChecked(t *testing.T) {
 	e := newCreateEnv(t)
-	form := e.fixedForm(timeOff(typeSick, day(2027, time.January, 11), day(2027, time.January, 12), store.PermohonanDayPartFULL))
+	// Three work days reach the number 3 of the sick type (BR13, Q1).
+	form := e.fixedForm(timeOff(typeSick, day(2027, time.January, 11), day(2027, time.January, 13), store.PermohonanDayPartFULL))
 	_, err := e.svc.Create(e.ctx, e.in(creatorKey, form))
 	appError(t, err, 422, CodeAttachmentRequired)
 }
