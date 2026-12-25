@@ -482,7 +482,6 @@ func TestCreateActivityRow_AC22(t *testing.T) {
 // AC2: the first approver gets one notice, the second approver none. A retry adds none.
 func TestCreateNotifiesFirstApprover_AC2(t *testing.T) {
 	e := newCreateEnv(t)
-	before := time.Now()
 	got, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays())))
 	if err != nil {
 		t.Fatal(err)
@@ -499,8 +498,9 @@ func TestCreateNotifiesFirstApprover_AC2(t *testing.T) {
 	if !step.DueAt.Valid || !step.DueAt.Time.Equal(wantDue) {
 		t.Fatalf("due %v, want the clock plus 72 hours %v", step.DueAt.Time, wantDue)
 	}
-	if !step.ActivatedAt.Valid || step.ActivatedAt.Time.Before(before.Add(-time.Minute)) {
-		t.Fatalf("activated %v, want a time of this run", step.ActivatedAt.Time)
+	// BR21: activated_at and due_at come from one moment, so the gap is the workflow limit.
+	if !step.ActivatedAt.Valid || step.DueAt.Time.Sub(step.ActivatedAt.Time) != stepLimitHr*time.Hour {
+		t.Fatalf("activated %v, due %v, want a gap of %d hours", step.ActivatedAt.Time, step.DueAt.Time, stepLimitHr)
 	}
 	if _, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays()))); err != nil {
 		t.Fatal(err)

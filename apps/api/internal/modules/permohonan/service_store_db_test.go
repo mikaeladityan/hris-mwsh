@@ -360,7 +360,7 @@ func TestPermohonanStoreDecideCurrentStepStale(t *testing.T) {
 	if _, err := f.q.SetCurrentStepOrder(ctx, store.SetCurrentStepOrderParams{ID: req.ID, CurrentStepOrder: pgtype.Int4{Int32: 2, Valid: true}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.q.ActivateStep(ctx, store.ActivateStepParams{RequestID: req.ID, StepOrder: 2, DueAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true}}); err != nil {
+	if _, err := f.q.ActivateStep(ctx, store.ActivateStepParams{RequestID: req.ID, StepOrder: 2, Moment: pgtype.Timestamptz{Time: time.Now(), Valid: true}, DueAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true}}); err != nil {
 		t.Fatalf("activate: %v", err)
 	}
 	if err := decide(2); err != nil {

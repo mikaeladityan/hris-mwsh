@@ -147,9 +147,12 @@ WHERE request_id = @request_id AND status = 'WAITING'
 RETURNING *;
 
 -- name: ActivateStep :one
--- Only the new current step gets "activated_at" and "due_at". The limit is computed by the caller.
+-- Only the new current step gets "activated_at" and "due_at". The caller computes both from one moment, so the gap is
+-- the limit of the workflow even when the transaction waited for a lock (BR21).
 UPDATE permohonan_steps
-SET activated_at = now(), due_at = @due_at, updated_at = now()
+SET activated_at = @moment::timestamptz,
+    due_at = @due_at::timestamptz,
+    updated_at = now()
 WHERE request_id = @request_id AND step_order = @step_order AND status = 'WAITING'
 RETURNING *;
 
@@ -529,13 +532,7 @@ SELECT q.id, q.reference, q.employee_id, q.employee_name, q.kind, q.status, q.su
 FROM (
     SELECT r.id, r.reference, r.employee_id, e.full_name AS employee_name, r.kind, r.status, r.submitted_at,
            COALESCE(t.type_snapshot ->> 'name', '')::text AS type_name,
-           COALESCE(t.start_date, dc.work_date, a.work_date,
-                    (SELECT c.work_date
-                     FROM permohonan_cancellation_days cd
-                     JOIN permohonan_day_claims c ON c.id = cd.claim_id
-                     WHERE cd.request_id = r.id
-                     ORDER BY c.work_date
-                     LIMIT 1)) AS start_date,
+           COALESCE(t.start_date, dc.work_date, a.work_date, cx.first_date) AS start_date,
            COALESCE(t.end_date, dc.work_date, a.work_date) AS end_date,
            t.units AS units,
            s.step_order AS step_order,
@@ -547,6 +544,12 @@ FROM (
     LEFT JOIN permohonan_time_off t ON t.request_id = r.id
     LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
     LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+    LEFT JOIN LATERAL (
+        SELECT min(c.work_date) AS first_date, max(c.work_date) AS last_date
+        FROM permohonan_cancellation_days cd
+        JOIN permohonan_day_claims c ON c.id = cd.claim_id
+        WHERE cd.request_id = r.id AND r.kind = 'CANCELLATION'
+    ) cx ON true
     LEFT JOIN permohonan_steps s
       ON s.request_id = r.id AND s.step_order = r.current_step_order AND s.status = 'WAITING'
     LEFT JOIN employees ae ON ae.id = s.resolved_approver_employee_id
@@ -554,8 +557,8 @@ FROM (
       AND (sqlc.narg('status')::permohonan_status IS NULL OR r.status = sqlc.narg('status')::permohonan_status)
       AND (sqlc.narg('kind')::permohonan_kind IS NULL OR r.kind = sqlc.narg('kind')::permohonan_kind)
       AND (sqlc.narg('filter_employee_id')::text IS NULL OR r.employee_id = sqlc.narg('filter_employee_id')::text)
-      AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= sqlc.narg('from_date')::date)
-      AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= sqlc.narg('to_date')::date)
+      AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, cx.last_date, r.submit_date) >= sqlc.narg('from_date')::date)
+      AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, cx.first_date, r.submit_date) <= sqlc.narg('to_date')::date)
 ) q
 ORDER BY
     CASE WHEN @sort_by::text = 'submitted_at' AND @sort_order::text = 'asc' THEN q.submitted_at END ASC,
@@ -572,12 +575,18 @@ FROM permohonan_requests r
 LEFT JOIN permohonan_time_off t ON t.request_id = r.id
 LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
 LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+LEFT JOIN LATERAL (
+    SELECT min(c.work_date) AS first_date, max(c.work_date) AS last_date
+    FROM permohonan_cancellation_days cd
+    JOIN permohonan_day_claims c ON c.id = cd.claim_id
+    WHERE cd.request_id = r.id AND r.kind = 'CANCELLATION'
+) cx ON true
 WHERE (@all_companies::boolean OR r.company_id = ANY (@company_ids::text[]))
   AND (sqlc.narg('status')::permohonan_status IS NULL OR r.status = sqlc.narg('status')::permohonan_status)
   AND (sqlc.narg('kind')::permohonan_kind IS NULL OR r.kind = sqlc.narg('kind')::permohonan_kind)
   AND (sqlc.narg('filter_employee_id')::text IS NULL OR r.employee_id = sqlc.narg('filter_employee_id')::text)
-  AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= sqlc.narg('from_date')::date)
-  AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= sqlc.narg('to_date')::date);
+  AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, cx.last_date, r.submit_date) >= sqlc.narg('from_date')::date)
+  AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, cx.first_date, r.submit_date) <= sqlc.narg('to_date')::date);
 
 -- name: ListLookupEmployees :many
 -- The employee picker of the HR create form: the id, the number, and the name of ACTIVE employees inside the company
@@ -596,19 +605,23 @@ LIMIT @row_limit;
 
 -- name: ReadTimeOffForDates :many
 -- TimeOffReader: the live claims of APPROVED TIME_OFF requests for a batch of employees and dates, in one statement.
--- The two arrays give a superset (every listed employee on every listed date); the service keeps the exact pairs.
+-- The two arrays are parallel: element i of each one is one asked (employee, date) pair, so no other combination is read.
 -- A PENDING request never matches (BR14, AC14). Two half-day claims on one date give two rows. The slot comes back as
--- its two bounds: [0,2) FULL, [0,1) MORNING, [1,2) AFTERNOON.
-SELECT c.employee_id, c.work_date, ri.code AS type_code, ri.name AS type_name,
+-- its two bounds: [0,2) FULL, [0,1) MORNING, [1,2) AFTERNOON. The code and the name come from the snapshot of the
+-- request, so a later rename of the leave type does not change an approved claim (BR14). A row with no such snapshot
+-- key falls back to the master. excuses_attendance still comes from the master: the snapshot does not hold it yet.
+SELECT c.employee_id, c.work_date,
+       COALESCE(t.type_snapshot ->> 'code', ri.code)::text AS type_code,
+       COALESCE(t.type_snapshot ->> 'name', ri.name)::text AS type_name,
        lower(c.slot)::int4 AS slot_from, upper(c.slot)::int4 AS slot_to, lt.excuses_attendance
-FROM permohonan_day_claims c
+FROM unnest(@employee_ids::text[]) WITH ORDINALITY AS pe(employee_id, n)
+JOIN unnest(@work_dates::date[]) WITH ORDINALITY AS pd(work_date, n) ON pd.n = pe.n
+JOIN permohonan_day_claims c ON c.employee_id = pe.employee_id AND c.work_date = pd.work_date
 JOIN permohonan_requests r ON r.id = c.request_id
 JOIN permohonan_time_off t ON t.request_id = r.id
 JOIN reference_list_items ri ON ri.kind = t.leave_type_kind AND ri.id = t.leave_type_id
 JOIN leave_types lt ON lt.item_id = t.leave_type_id
-WHERE c.employee_id = ANY (@employee_ids::text[])
-  AND c.work_date = ANY (@work_dates::date[])
-  AND r.status = 'APPROVED'
+WHERE r.status = 'APPROVED'
   AND r.kind = 'TIME_OFF'
   AND c.released_at IS NULL
 ORDER BY c.employee_id, c.work_date, lower(c.slot);
@@ -620,8 +633,8 @@ FROM permohonan_attendance
 WHERE punch_id = ANY (@punch_ids::text[]) AND open;
 
 -- name: GetPunchWorkDate :one
--- RequestOpener: the work date of a punch of the employee. Another employee's punch gives no row.
-SELECT r.work_date
+-- RequestOpener: the work date and the occurrence of a punch of the employee. Another employee's punch gives no row.
+SELECT r.work_date, r.occurrence_no
 FROM attendance_punches p
 JOIN attendance_records r ON r.id = p.record_id
 WHERE p.id = @punch_id AND p.employee_id = @employee_id;

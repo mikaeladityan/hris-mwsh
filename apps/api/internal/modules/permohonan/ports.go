@@ -12,6 +12,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -61,20 +63,23 @@ func (timeOffReader) TimeOffForDates(ctx context.Context, d timeoffports.DBTX, p
 	if len(pairs) == 0 {
 		return map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim{}, nil
 	}
-	seenEmployee := map[string]bool{}
-	seenDate := map[string]bool{}
+	// Two parallel arrays: element i of each one is one distinct asked pair, so the statement reads no other combination.
+	type key struct {
+		employee string
+		date     string
+	}
+	seen := map[key]bool{}
 	var employees []string
 	var dates []pgtype.Date
 	for _, p := range pairs {
-		if !seenEmployee[p.EmployeeID] {
-			seenEmployee[p.EmployeeID] = true
-			employees = append(employees, p.EmployeeID)
-		}
 		day := dateOnly(p.Date)
-		if key := day.Format("2006-01-02"); !seenDate[key] {
-			seenDate[key] = true
-			dates = append(dates, pgDate(day))
+		k := key{p.EmployeeID, day.Format("2006-01-02")}
+		if seen[k] {
+			continue
 		}
+		seen[k] = true
+		employees = append(employees, p.EmployeeID)
+		dates = append(dates, pgDate(day))
 	}
 	rows, err := store.New(d).ReadTimeOffForDates(ctx, store.ReadTimeOffForDatesParams{EmployeeIds: employees, WorkDates: dates})
 	if err != nil {
@@ -83,8 +88,8 @@ func (timeOffReader) TimeOffForDates(ctx context.Context, d timeoffports.DBTX, p
 	return groupClaims(rows, pairs)
 }
 
-// groupClaims keeps the rows of the asked pairs and keys the result by the pair as the caller sent it. The statement
-// reads every asked employee on every asked date, so a row of a pair that nobody asked for is dropped here.
+// groupClaims keys the rows by the pair as the caller sent it. The statement reads only the asked pairs; the lookup
+// below still drops a row of a pair that nobody asked for. A pair sent twice keeps one claim list.
 func groupClaims(rows []store.ReadTimeOffForDatesRow, pairs []timeoffports.EmployeeDate) (map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim, error) {
 	type key struct {
 		employee string
@@ -93,7 +98,9 @@ func groupClaims(rows []store.ReadTimeOffForDatesRow, pairs []timeoffports.Emplo
 	asked := make(map[key][]timeoffports.EmployeeDate, len(pairs))
 	for _, p := range pairs {
 		k := key{p.EmployeeID, dateOnly(p.Date).Format("2006-01-02")}
-		asked[k] = append(asked[k], p)
+		if !slices.Contains(asked[k], p) {
+			asked[k] = append(asked[k], p)
+		}
 	}
 	out := map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim{}
 	for _, row := range rows {
@@ -166,30 +173,56 @@ func (o requestOpener) OpenRequest(ctx context.Context, tx attendanceports.DBTX,
 	if in.Kind != attendanceports.RequestOutOfZoneReview {
 		return "", fmt.Errorf("permohonan: the opener supports only %s, got %s", attendanceports.RequestOutOfZoneReview, in.Kind)
 	}
-	s := o.svc
 	q := store.New(tx)
 
-	punchDate, err := q.GetPunchWorkDate(ctx, store.GetPunchWorkDateParams{PunchID: in.PunchID, EmployeeID: in.EmployeeID})
+	punch, err := q.GetPunchWorkDate(ctx, store.GetPunchWorkDateParams{PunchID: in.PunchID, EmployeeID: in.EmployeeID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("permohonan: punch %s of employee %s not found", in.PunchID, in.EmployeeID)
 	}
 	if err != nil {
 		return "", fmt.Errorf("permohonan: read punch work date: %w", err)
 	}
-	workDate := dateOnly(punchDate.Time)
+	workDate := dateOnly(punch.WorkDate.Time)
 
-	// Lock order: the employee lock of permohonan, as the submit takes it (flow.md rule 0a and the lock registry).
-	if err := q.LockEmployeeRequests(ctx, in.EmployeeID); err != nil {
-		return "", fmt.Errorf("permohonan: lock employee: %w", err)
-	}
-	reads := s.reads(tx)
-	open, err := reads.OpenAttendance(ctx, in.EmployeeID, workDate, in.Kind)
+	// No employee lock: the punch transaction already holds the attendance lock, and the permohonan employee lock would
+	// reverse the lock order of a submit (D03). The partial unique index of BR10 is the guard. A read first skips the
+	// common case; a race ends in the unique violation, which a savepoint turns into "the open request stays".
+	open, err := o.svc.reads(tx).OpenAttendance(ctx, in.EmployeeID, workDate, in.Kind)
 	if err != nil {
 		return "", fmt.Errorf("permohonan: read open attendance request: %w", err)
 	}
 	if open {
 		return "", nil
 	}
+	beginner, ok := tx.(interface {
+		Begin(context.Context) (pgx.Tx, error)
+	})
+	if !ok {
+		return "", errors.New("permohonan: the punch transaction cannot open a savepoint")
+	}
+	sp, err := beginner.Begin(ctx)
+	if err != nil {
+		return "", fmt.Errorf("permohonan: open savepoint: %w", err)
+	}
+	id, err := o.open(ctx, sp, in, workDate, int16(punch.OccurrenceNo)) //nolint:gosec // occurrence_no is 1 to 3 (CHECK)
+	if err != nil {
+		_ = sp.Rollback(ctx)
+		if isUniqueViolation(err, constraintAttendanceOpen) {
+			return "", nil
+		}
+		return "", err
+	}
+	if err := sp.Commit(ctx); err != nil {
+		return "", fmt.Errorf("permohonan: release savepoint: %w", err)
+	}
+	return id, nil
+}
+
+// open writes the request, its detail, steps, notice, and activity line inside the savepoint of OpenRequest.
+func (o requestOpener) open(ctx context.Context, tx dbtx, in attendanceports.OpenRequestInput, workDate time.Time, occurrenceNo int16) (string, error) {
+	s := o.svc
+	q := store.New(tx)
+	reads := s.reads(tx)
 
 	emp, err := reads.Employee(ctx, in.EmployeeID)
 	if err != nil {
@@ -233,7 +266,7 @@ func (o requestOpener) OpenRequest(ctx context.Context, tx attendanceports.DBTX,
 		return "", err
 	}
 	if _, err := q.InsertAttendance(ctx, store.InsertAttendanceParams{
-		RequestID: header.ID, EmployeeID: header.EmployeeID, WorkDate: pgDate(workDate), OccurrenceNo: 1,
+		RequestID: header.ID, EmployeeID: header.EmployeeID, WorkDate: pgDate(workDate), OccurrenceNo: occurrenceNo,
 		AttendanceKind: store.AttendanceRequestKindOUTOFZONEREVIEW, PunchID: db.TextOrNull(in.PunchID),
 	}); err != nil {
 		return "", fmt.Errorf("permohonan: insert zone review detail: %w", err)

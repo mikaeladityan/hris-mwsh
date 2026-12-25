@@ -54,10 +54,12 @@ func (s *service) openNextStep(ctx context.Context, tx dbtx, header store.Permoh
 	if err != nil {
 		return fmt.Errorf("permohonan: read step limits: %w", err)
 	}
-	due := s.Now().UTC().Add(time.Duration(stepLimitHours(limits, next)) * time.Hour)
+	// One moment for both columns, so the gap is the workflow limit (BR21, tobp2-r1-r1-s11-F1).
+	now := s.Now().UTC()
+	due := now.Add(time.Duration(stepLimitHours(limits, next)) * time.Hour)
 	opened, err := q.ActivateStep(ctx, store.ActivateStepParams{
 		RequestID: header.ID, StepOrder: int32(next), //nolint:gosec // a step order is at most 11
-		DueAt: pgtype.Timestamptz{Time: due, Valid: true},
+		Moment: pgtype.Timestamptz{Time: now, Valid: true}, DueAt: pgtype.Timestamptz{Time: due, Valid: true},
 	})
 	if err != nil {
 		return fmt.Errorf("permohonan: activate step %d: %w", next, err)

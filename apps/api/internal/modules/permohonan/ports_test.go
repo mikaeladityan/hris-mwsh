@@ -84,6 +84,19 @@ func TestGroupClaimsKeyIsTheCallerPair(t *testing.T) {
 	}
 }
 
+// T85 (s8-F3): the same pair sent twice, with one claim, gives exactly one entry.
+func TestGroupClaimsDuplicatePair(t *testing.T) {
+	d := time.Date(2027, time.January, 18, 0, 0, 0, 0, time.UTC)
+	p := timeoffports.EmployeeDate{EmployeeID: "e1", Date: d}
+	got, err := groupClaims([]store.ReadTimeOffForDatesRow{claimRow("e1", d, "ANNUAL", 0, 1, true)}, []timeoffports.EmployeeDate{p, p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || len(got[p]) != 1 {
+		t.Fatalf("got %v, want one entry with one claim", got)
+	}
+}
+
 func TestGroupClaimsBadSlot(t *testing.T) {
 	d := time.Date(2027, time.January, 18, 0, 0, 0, 0, time.UTC)
 	rows := []store.ReadTimeOffForDatesRow{claimRow("e1", d, "ANNUAL", 3, 5, true)}

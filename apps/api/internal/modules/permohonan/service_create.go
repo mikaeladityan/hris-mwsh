@@ -404,7 +404,7 @@ func insertSteps(ctx context.Context, q *store.Queries, requestID string, plan [
 	due := now.UTC().Add(time.Duration(current.TimeLimitHours) * time.Hour)
 	if _, err := q.ActivateStep(ctx, store.ActivateStepParams{
 		RequestID: requestID, StepOrder: int32(current.Order), //nolint:gosec // a step order is at most 11
-		DueAt: pgtype.Timestamptz{Time: due, Valid: true},
+		Moment: pgtype.Timestamptz{Time: now.UTC(), Valid: true}, DueAt: pgtype.Timestamptz{Time: due, Valid: true},
 	}); err != nil {
 		return fmt.Errorf("permohonan: activate step %d: %w", current.Order, err)
 	}
