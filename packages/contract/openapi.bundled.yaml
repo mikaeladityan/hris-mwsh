@@ -28414,11 +28414,17 @@ components:
           description: The consecutive day from which an attachment is needed. Null unless `document_rule` is `FROM_NTH_DAY`.
     ResponsePermohonanFormOptions:
       type: object
+      description: The options of one employee. `time_zone` is the IANA zone of the current work location of that employee. The `ATTENDANCE` form uses it to turn the local times of the employee into instants. It is the employee of the token on `GET /me/form-options` and the employee in `employee_id` on `GET /form-options`.
       required:
         - types
         - attendance_kinds
         - day_change_allowed
+        - time_zone
       properties:
+        time_zone:
+          type: string
+          readOnly: true
+          description: An IANA zone name. The zone of the work location of the employee today.
         types:
           type: array
           items:
@@ -30298,6 +30304,7 @@ components:
         - id
         - reference
         - work_date
+        - time_zone
         - window_start
         - window_end
         - day_type
@@ -30309,6 +30316,10 @@ components:
           type: string
         work_date:
           $ref: '#/components/schemas/PermohonanDate'
+        time_zone:
+          type: string
+          readOnly: true
+          description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
         window_start:
           $ref: '#/components/schemas/PermohonanInstant'
         window_end:
@@ -30349,6 +30360,7 @@ components:
         - reference
         - status
         - work_date
+        - time_zone
         - window_start
         - window_end
         - window_minutes
@@ -30366,6 +30378,10 @@ components:
           $ref: '#/components/schemas/OvertimeOrderStatus'
         work_date:
           $ref: '#/components/schemas/PermohonanDate'
+        time_zone:
+          type: string
+          readOnly: true
+          description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
         window_start:
           $ref: '#/components/schemas/PermohonanInstant'
         window_end:
@@ -30556,6 +30572,7 @@ components:
         - reason
         - current_step_order
         - my_step_order
+        - can_cancel
         - steps
         - realization
         - accepted_at
@@ -30564,6 +30581,10 @@ components:
         - created_at
         - row_version
       properties:
+        can_cancel:
+          type: boolean
+          readOnly: true
+          description: Computed by the server for the caller (S10). True only when the caller is the creator of the order, the order is `PENDING`, `APPROVED`, or `ACTIVE`, the window has not started, and the session is not an act-as session. The page shows Batalkan only when it is true.
         id:
           $ref: '#/components/schemas/Guid'
         reference:

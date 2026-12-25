@@ -9633,7 +9633,10 @@ export interface components {
             /** @description The consecutive day from which an attachment is needed. Null unless `document_rule` is `FROM_NTH_DAY`. */
             attachment_from_day: number | null;
         };
+        /** @description The options of one employee. `time_zone` is the IANA zone of the current work location of that employee. The `ATTENDANCE` form uses it to turn the local times of the employee into instants. It is the employee of the token on `GET /me/form-options` and the employee in `employee_id` on `GET /form-options`. */
         ResponsePermohonanFormOptions: {
+            /** @description An IANA zone name. The zone of the work location of the employee today. */
+            readonly time_zone: string;
             types: components["schemas"]["PermohonanTypeOption"][];
             attendance_kinds: components["schemas"]["AttendanceRequestKind"][];
             /** @description True for a FIXED or FLEXIBLE employee. A SHIFT employee changes the roster instead (BR19). */
@@ -10262,6 +10265,8 @@ export interface components {
             id: components["schemas"]["Guid"];
             reference: string;
             work_date: components["schemas"]["PermohonanDate"];
+            /** @description An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it. */
+            readonly time_zone: string;
             window_start: components["schemas"]["PermohonanInstant"];
             window_end: components["schemas"]["PermohonanInstant"];
             day_type: components["schemas"]["OvertimeDayType"];
@@ -10282,6 +10287,8 @@ export interface components {
             reference: string;
             status: components["schemas"]["OvertimeOrderStatus"];
             work_date: components["schemas"]["PermohonanDate"];
+            /** @description An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it. */
+            readonly time_zone: string;
             window_start: components["schemas"]["PermohonanInstant"];
             window_end: components["schemas"]["PermohonanInstant"];
             window_minutes: components["schemas"]["OvertimeMinutes"];
@@ -10352,6 +10359,8 @@ export interface components {
         };
         /** @description One order with its steps and its realization. `row_version` is the version that cancel sends as `expected_version`. `current_step_order` is the step that decides now and is null when the order is not `PENDING`. `my_step_order` is the `PENDING` step that waits for the caller and is null when no step waits for the caller; the page shows the link to the Antrean Persetujuan only when `my_step_order` is non-null. An order outside the scope and a missing order give the same 404 body. */
         ResponseOvertimeOrder: {
+            /** @description Computed by the server for the caller (S10). True only when the caller is the creator of the order, the order is `PENDING`, `APPROVED`, or `ACTIVE`, the window has not started, and the session is not an act-as session. The page shows Batalkan only when it is true. */
+            readonly can_cancel: boolean;
             id: components["schemas"]["Guid"];
             reference: string;
             status: components["schemas"]["OvertimeOrderStatus"];
