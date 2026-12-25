@@ -115,10 +115,10 @@ describe("sidebar group Absensi (FS01)", () => {
     expect(titles([PERMISSIONS.attendance.auditRead])).toEqual([["Laporan Koreksi", "/attendance/reports/corrections"]]);
   });
 
-  it("sits after Jadwal Kerja and before Administrasi", () => {
+  it("sits after Jadwal Kerja and before Cuti dan Lembur", () => {
     const labels = filterSidebarGroups(SIDEBAR_GROUPS, () => true).map((group) => group.label);
     expect(labels.indexOf("Absensi")).toBe(labels.indexOf("Jadwal Kerja") + 1);
-    expect(labels.indexOf("Administrasi")).toBe(labels.indexOf("Absensi") + 1);
+    expect(labels.indexOf("Cuti dan Lembur")).toBe(labels.indexOf("Absensi") + 1);
   });
 
   it("names no item with a word the UI rules forbid (AC24, DS-W)", () => {

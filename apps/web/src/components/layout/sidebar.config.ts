@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   TriangleAlert,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
@@ -124,6 +125,15 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       { title: "Pengecualian Titik Absen", url: "/attendance/geofence-exceptions", icon: MapPinOff, perm: PERMISSIONS.attendance.geofenceManage },
       { title: "Tarik Data", url: "/attendance/export", icon: Download, perm: PERMISSIONS.attendance.export },
       { title: "Laporan Koreksi", url: "/attendance/reports/corrections", icon: FileClock, perm: PERMISSIONS.attendance.auditRead },
+    ],
+  },
+  // The other items of this group (Permohonan, Lembur) come with the permohonan and overtime screens.
+  {
+    label: "Cuti dan Lembur",
+    keywords: ["cuti", "saldo cuti", "penyesuaian saldo", "unggah penyesuaian"],
+    items: [
+      { title: "Saldo Cuti", url: "/cuti/saldo", icon: Wallet, perm: PERMISSIONS.leave.balanceRead },
+      { title: "Riwayat Unggah", url: "/cuti/penyesuaian", icon: History, perm: PERMISSIONS.leave.balanceAdjust },
     ],
   },
   {

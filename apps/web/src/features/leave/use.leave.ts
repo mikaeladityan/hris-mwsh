@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -7,6 +8,7 @@ import { useSessionCommand, type SessionCommandIdentity, type SessionCommandSlot
 import type { ApiClientError } from "@/lib/api-error";
 import type {
     ImportEnqueuedDTO,
+    LeaveAdjustmentImportPreviewDTO,
     QueryLeaveAdjustmentImportListDTO,
     QueryLeaveBalanceLedgerDTO,
     QueryLeaveBalanceListDTO,
@@ -90,11 +92,23 @@ export function useLeaveImportList(params: QueryLeaveAdjustmentImportListDTO) {
     return useQuery({ ...options, queryFn: canAdjust ? options.queryFn : skipToken });
 }
 
-/** Polls while the run is queued or active and stops at `completed`, `failed`, and on 401, 403, and 429. */
+/**
+ * Polls while the run is queued or active and stops at `completed`, `failed`, and on 401, 403, and 429. The leave root is
+ * marked stale once per `import_id` after a final state: the job wrote the balances after the execute answered (FD05).
+ */
 export function useLeaveImportStatus(importId: string | null | undefined) {
+    const qc = useQueryClient();
     const { accountScope, canAdjust } = useLeaveAccess();
     const options = leaveQueries.importStatus(accountScope, importId ?? "");
-    return useQuery({ ...options, queryFn: canAdjust && importId ? options.queryFn : skipToken });
+    const query = useQuery({ ...options, queryFn: canAdjust && importId ? options.queryFn : skipToken });
+    const state = query.data?.state;
+    const invalidated = useRef<string | null>(null);
+    useEffect(() => {
+        if (!importId || (state !== "completed" && state !== "failed") || invalidated.current === importId) return;
+        invalidated.current = importId;
+        void qc.invalidateQueries({ queryKey: [...LEAVE_KEY], type: "all" });
+    }, [importId, state, qc]);
+    return query;
 }
 
 // ── READ: leave types (`master-data:manage`) ──────────────────────────────────
@@ -199,6 +213,13 @@ export function useActionLeaveTypeToggle(slot: LeaveTypeToggleSlot, id: string) 
             command.active
                 ? { title: "Aktifkan Jenis Cuti", message: "Jenis cuti diaktifkan." }
                 : { title: "Nonaktifkan Jenis Cuti", message: "Jenis cuti dinonaktifkan." },
+    });
+}
+
+/** Step 1 of the wizard: uploads the file with the one reason and returns the preview. A preview stores a run, no balance. */
+export function useFormLeaveAdjustmentPreview() {
+    return useMutation<LeaveAdjustmentImportPreviewDTO, ApiClientError, { file: File; reason: string }>({
+        mutationFn: ({ file, reason }) => leaveService.uploadAdjustmentPreview(file, reason),
     });
 }
 

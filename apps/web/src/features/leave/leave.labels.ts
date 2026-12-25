@@ -1,6 +1,21 @@
 // Indonesian labels of the leave enums (leave ui.md → Names, FU07). `Record<Enum, string>` makes a new contract value a type
 // error here.
-import type { LeaveBucketDTO, LeaveEntryKindDTO } from "@/lib/contract-types";
+import type { LeaveAdjustmentRunStateDTO, LeaveBucketDTO, LeaveEntryKindDTO } from "@/lib/contract-types";
+
+/** The state of an upload run (`leave_adjustment_runs`) and the pill style of the history (DS-C08). */
+export const RUN_STATE_LABELS: Record<LeaveAdjustmentRunStateDTO, string> = {
+    QUEUED: "Menunggu",
+    ACTIVE: "Berjalan",
+    COMPLETED: "Selesai",
+    FAILED: "Gagal",
+};
+
+export const RUN_STATE_STYLES: Record<LeaveAdjustmentRunStateDTO, string> = {
+    QUEUED: "border-border bg-muted text-muted-foreground",
+    ACTIVE: "border-primary/25 bg-primary/10 text-primary",
+    COMPLETED: "border-success/25 bg-success/10 text-success",
+    FAILED: "border-destructive/25 bg-destructive/10 text-destructive",
+};
 
 export const BUCKET_LABELS: Record<LeaveBucketDTO, string> = {
     ANNUAL: "Cuti Tahunan",

@@ -1,7 +1,9 @@
 import { unwrapBff } from "@/lib/bff-result";
+import { uploadCsv } from "@/lib/import-upload";
 import type {
     ImportEnqueuedDTO,
     ImportRunStatusDTO,
+    LeaveAdjustmentImportPreviewDTO,
     QueryLeaveAdjustmentImportListDTO,
     QueryLeaveBalanceLedgerDTO,
     QueryLeaveBalanceListDTO,
@@ -41,6 +43,7 @@ import {
     leaveTypeListFn,
     leaveTypeUpdateFn,
 } from "./leave.functions";
+import { LEAVE_IMPORT_UPLOAD_PATH } from "./leave.import.rules";
 
 // ── Employee, own rows ────────────────────────────────────────────────────────
 export const myBalances = async (): Promise<ResponseLeaveMyBalancesDTO> => unwrapBff(await leaveMyBalancesFn({ data: {} }));
@@ -61,6 +64,9 @@ export const lookupEmployees = async (query: QueryLeaveLookupEmployeesDTO = {}):
     unwrapBff(await leaveEmployeeLookupFn({ data: { query } }));
 
 // ── Adjustment import ─────────────────────────────────────────────────────────
+/** `POST /adjustment-imports/preview`: the file and the one reason go to the app route, never to the API (BR16). */
+export const uploadAdjustmentPreview = (file: File, reason: string): Promise<LeaveAdjustmentImportPreviewDTO> =>
+    uploadCsv<LeaveAdjustmentImportPreviewDTO>(LEAVE_IMPORT_UPLOAD_PATH, file, { reason });
 /** The body holds the `import_id` only. A second execute of one run answers 409 `NOT_PREVIEWED`. */
 export const executeImport = async (importId: string): Promise<ImportEnqueuedDTO> =>
     unwrapBff(await leaveImportExecuteFn({ data: { body: { import_id: importId } } }));

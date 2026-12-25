@@ -62,7 +62,7 @@ describe("shared navigation visibility", () => {
             "/calendar", "/calendar/changes", "/calendar/source", "/privacy-notice",
             "/schedule/patterns", "/schedule/assignments", "/schedule/rosters/entry", "/schedule/cycles",
             "/attendance/records", "/attendance/anomalies", "/attendance/geofences", "/attendance/geofence-exceptions",
-            "/attendance/export", "/attendance/reports/corrections", "/user", "/settings",
+            "/attendance/export", "/attendance/reports/corrections", "/cuti/saldo", "/cuti/penyesuaian", "/user", "/settings",
             "/master-data/companies", "/master-data/assignment-types", "/master-data/contract-types",
             "/master-data/day-types", "/master-data/privacy-change-categories", "/system-settings", "/activity-log"]);
     });

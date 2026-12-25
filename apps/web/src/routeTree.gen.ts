@@ -50,6 +50,8 @@ import { Route as ApiFilesCalendarSourceTemplateRouteImport } from './app/api/fi
 import { Route as ApiFilesEmployeeImportRouteImport } from './app/api/files/employee-import'
 import { Route as ApiFilesEmployeeImportCredentialsRouteImport } from './app/api/files/employee-import-credentials'
 import { Route as ApiFilesEmployeeImportTemplateRouteImport } from './app/api/files/employee-import-template'
+import { Route as ApiFilesLeaveAdjustmentImportRouteImport } from './app/api/files/leave-adjustment-import'
+import { Route as ApiFilesLeaveAdjustmentImportTemplateRouteImport } from './app/api/files/leave-adjustment-import-template'
 import { Route as ApiFilesOrganizationContractTypeImportRouteImport } from './app/api/files/organization-contract-type-import'
 import { Route as ApiFilesRbacImportRouteImport } from './app/api/files/rbac-import'
 import { Route as ApiFilesScheduleAssignmentImportRouteImport } from './app/api/files/schedule-assignment-import'
@@ -71,6 +73,11 @@ import { Route as applicationCalendarChangesImportRouteImport } from './app/(app
 import { Route as applicationCalendarChangesNewRouteImport } from './app/(application)/calendar/changes/new'
 import { Route as applicationCalendarSourceIndexRouteImport } from './app/(application)/calendar/source/index'
 import { Route as applicationCalendarSourceImportRouteImport } from './app/(application)/calendar/source/import'
+import { Route as applicationCutiPenyesuaianIndexRouteImport } from './app/(application)/cuti/penyesuaian/index'
+import { Route as applicationCutiPenyesuaianImportIdRouteImport } from './app/(application)/cuti/penyesuaian/$importId'
+import { Route as applicationCutiPenyesuaianUnggahRouteImport } from './app/(application)/cuti/penyesuaian/unggah'
+import { Route as applicationCutiSaldoIndexRouteImport } from './app/(application)/cuti/saldo/index'
+import { Route as applicationCutiSaldoEmployeeIdRouteImport } from './app/(application)/cuti/saldo/$employeeId'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
 import { Route as applicationEmployeeAccountLinksResultRouteImport } from './app/(application)/employee/account-links/result'
 import { Route as applicationEmployeeImportIndexRouteImport } from './app/(application)/employee/import/index'
@@ -339,6 +346,18 @@ const ApiFilesEmployeeImportTemplateRoute =
     path: '/api/files/employee-import-template',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiFilesLeaveAdjustmentImportRoute =
+  ApiFilesLeaveAdjustmentImportRouteImport.update({
+    id: '/api/files/leave-adjustment-import',
+    path: '/api/files/leave-adjustment-import',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesLeaveAdjustmentImportTemplateRoute =
+  ApiFilesLeaveAdjustmentImportTemplateRouteImport.update({
+    id: '/api/files/leave-adjustment-import-template',
+    path: '/api/files/leave-adjustment-import-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiFilesOrganizationContractTypeImportRoute =
   ApiFilesOrganizationContractTypeImportRouteImport.update({
     id: '/api/files/organization-contract-type-import',
@@ -461,6 +480,36 @@ const applicationCalendarSourceImportRoute =
   applicationCalendarSourceImportRouteImport.update({
     id: '/calendar/source/import',
     path: '/calendar/source/import',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationCutiPenyesuaianIndexRoute =
+  applicationCutiPenyesuaianIndexRouteImport.update({
+    id: '/cuti/penyesuaian/',
+    path: '/cuti/penyesuaian/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationCutiPenyesuaianImportIdRoute =
+  applicationCutiPenyesuaianImportIdRouteImport.update({
+    id: '/cuti/penyesuaian/$importId',
+    path: '/cuti/penyesuaian/$importId',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationCutiPenyesuaianUnggahRoute =
+  applicationCutiPenyesuaianUnggahRouteImport.update({
+    id: '/cuti/penyesuaian/unggah',
+    path: '/cuti/penyesuaian/unggah',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationCutiSaldoIndexRoute =
+  applicationCutiSaldoIndexRouteImport.update({
+    id: '/cuti/saldo/',
+    path: '/cuti/saldo/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationCutiSaldoEmployeeIdRoute =
+  applicationCutiSaldoEmployeeIdRouteImport.update({
+    id: '/cuti/saldo/$employeeId',
+    path: '/cuti/saldo/$employeeId',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationEmployeeIdIndexRoute =
@@ -754,6 +803,8 @@ export interface FileRoutesByFullPath {
   '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
   '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
   '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
+  '/api/files/leave-adjustment-import': typeof ApiFilesLeaveAdjustmentImportRoute
+  '/api/files/leave-adjustment-import-template': typeof ApiFilesLeaveAdjustmentImportTemplateRoute
   '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
   '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
   '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
@@ -777,6 +828,9 @@ export interface FileRoutesByFullPath {
   '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/cuti/penyesuaian/$importId': typeof applicationCutiPenyesuaianImportIdRoute
+  '/cuti/penyesuaian/unggah': typeof applicationCutiPenyesuaianUnggahRoute
+  '/cuti/saldo/$employeeId': typeof applicationCutiSaldoEmployeeIdRoute
   '/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
@@ -801,6 +855,8 @@ export interface FileRoutesByFullPath {
   '/attendance/records/': typeof applicationAttendanceRecordsIndexRoute
   '/calendar/changes/': typeof applicationCalendarChangesIndexRoute
   '/calendar/source/': typeof applicationCalendarSourceIndexRoute
+  '/cuti/penyesuaian/': typeof applicationCutiPenyesuaianIndexRoute
+  '/cuti/saldo/': typeof applicationCutiSaldoIndexRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
@@ -858,6 +914,8 @@ export interface FileRoutesByTo {
   '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
   '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
   '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
+  '/api/files/leave-adjustment-import': typeof ApiFilesLeaveAdjustmentImportRoute
+  '/api/files/leave-adjustment-import-template': typeof ApiFilesLeaveAdjustmentImportTemplateRoute
   '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
   '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
   '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
@@ -881,6 +939,9 @@ export interface FileRoutesByTo {
   '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/cuti/penyesuaian/$importId': typeof applicationCutiPenyesuaianImportIdRoute
+  '/cuti/penyesuaian/unggah': typeof applicationCutiPenyesuaianUnggahRoute
+  '/cuti/saldo/$employeeId': typeof applicationCutiSaldoEmployeeIdRoute
   '/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
@@ -905,6 +966,8 @@ export interface FileRoutesByTo {
   '/attendance/records': typeof applicationAttendanceRecordsIndexRoute
   '/calendar/changes': typeof applicationCalendarChangesIndexRoute
   '/calendar/source': typeof applicationCalendarSourceIndexRoute
+  '/cuti/penyesuaian': typeof applicationCutiPenyesuaianIndexRoute
+  '/cuti/saldo': typeof applicationCutiSaldoIndexRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
   '/employee/import': typeof applicationEmployeeImportIndexRoute
   '/schedule/assignments': typeof applicationScheduleAssignmentsIndexRoute
@@ -966,6 +1029,8 @@ export interface FileRoutesById {
   '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
   '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
   '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
+  '/api/files/leave-adjustment-import': typeof ApiFilesLeaveAdjustmentImportRoute
+  '/api/files/leave-adjustment-import-template': typeof ApiFilesLeaveAdjustmentImportTemplateRoute
   '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
   '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
   '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
@@ -989,6 +1054,9 @@ export interface FileRoutesById {
   '/(application)/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/(application)/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/(application)/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/(application)/cuti/penyesuaian/$importId': typeof applicationCutiPenyesuaianImportIdRoute
+  '/(application)/cuti/penyesuaian/unggah': typeof applicationCutiPenyesuaianUnggahRoute
+  '/(application)/cuti/saldo/$employeeId': typeof applicationCutiSaldoEmployeeIdRoute
   '/(application)/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/(application)/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/(application)/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
@@ -1013,6 +1081,8 @@ export interface FileRoutesById {
   '/(application)/attendance/records/': typeof applicationAttendanceRecordsIndexRoute
   '/(application)/calendar/changes/': typeof applicationCalendarChangesIndexRoute
   '/(application)/calendar/source/': typeof applicationCalendarSourceIndexRoute
+  '/(application)/cuti/penyesuaian/': typeof applicationCutiPenyesuaianIndexRoute
+  '/(application)/cuti/saldo/': typeof applicationCutiSaldoIndexRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/(application)/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/(application)/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
@@ -1073,6 +1143,8 @@ export interface FileRouteTypes {
     | '/api/files/employee-import'
     | '/api/files/employee-import-credentials'
     | '/api/files/employee-import-template'
+    | '/api/files/leave-adjustment-import'
+    | '/api/files/leave-adjustment-import-template'
     | '/api/files/organization-contract-type-import'
     | '/api/files/rbac-import'
     | '/api/files/schedule-assignment-import'
@@ -1096,6 +1168,9 @@ export interface FileRouteTypes {
     | '/calendar/changes/import'
     | '/calendar/changes/new'
     | '/calendar/source/import'
+    | '/cuti/penyesuaian/$importId'
+    | '/cuti/penyesuaian/unggah'
+    | '/cuti/saldo/$employeeId'
     | '/employee/account-links/result'
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
@@ -1120,6 +1195,8 @@ export interface FileRouteTypes {
     | '/attendance/records/'
     | '/calendar/changes/'
     | '/calendar/source/'
+    | '/cuti/penyesuaian/'
+    | '/cuti/saldo/'
     | '/employee/$id/'
     | '/employee/import/'
     | '/schedule/assignments/'
@@ -1177,6 +1254,8 @@ export interface FileRouteTypes {
     | '/api/files/employee-import'
     | '/api/files/employee-import-credentials'
     | '/api/files/employee-import-template'
+    | '/api/files/leave-adjustment-import'
+    | '/api/files/leave-adjustment-import-template'
     | '/api/files/organization-contract-type-import'
     | '/api/files/rbac-import'
     | '/api/files/schedule-assignment-import'
@@ -1200,6 +1279,9 @@ export interface FileRouteTypes {
     | '/calendar/changes/import'
     | '/calendar/changes/new'
     | '/calendar/source/import'
+    | '/cuti/penyesuaian/$importId'
+    | '/cuti/penyesuaian/unggah'
+    | '/cuti/saldo/$employeeId'
     | '/employee/account-links/result'
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
@@ -1224,6 +1306,8 @@ export interface FileRouteTypes {
     | '/attendance/records'
     | '/calendar/changes'
     | '/calendar/source'
+    | '/cuti/penyesuaian'
+    | '/cuti/saldo'
     | '/employee/$id'
     | '/employee/import'
     | '/schedule/assignments'
@@ -1284,6 +1368,8 @@ export interface FileRouteTypes {
     | '/api/files/employee-import'
     | '/api/files/employee-import-credentials'
     | '/api/files/employee-import-template'
+    | '/api/files/leave-adjustment-import'
+    | '/api/files/leave-adjustment-import-template'
     | '/api/files/organization-contract-type-import'
     | '/api/files/rbac-import'
     | '/api/files/schedule-assignment-import'
@@ -1307,6 +1393,9 @@ export interface FileRouteTypes {
     | '/(application)/calendar/changes/import'
     | '/(application)/calendar/changes/new'
     | '/(application)/calendar/source/import'
+    | '/(application)/cuti/penyesuaian/$importId'
+    | '/(application)/cuti/penyesuaian/unggah'
+    | '/(application)/cuti/saldo/$employeeId'
     | '/(application)/employee/account-links/result'
     | '/(application)/master-data/import/$list'
     | '/(application)/master-data/import/contract-types'
@@ -1331,6 +1420,8 @@ export interface FileRouteTypes {
     | '/(application)/attendance/records/'
     | '/(application)/calendar/changes/'
     | '/(application)/calendar/source/'
+    | '/(application)/cuti/penyesuaian/'
+    | '/(application)/cuti/saldo/'
     | '/(application)/employee/$id/'
     | '/(application)/employee/import/'
     | '/(application)/schedule/assignments/'
@@ -1376,6 +1467,8 @@ export interface RootRouteChildren {
   ApiFilesEmployeeImportRoute: typeof ApiFilesEmployeeImportRoute
   ApiFilesEmployeeImportCredentialsRoute: typeof ApiFilesEmployeeImportCredentialsRoute
   ApiFilesEmployeeImportTemplateRoute: typeof ApiFilesEmployeeImportTemplateRoute
+  ApiFilesLeaveAdjustmentImportRoute: typeof ApiFilesLeaveAdjustmentImportRoute
+  ApiFilesLeaveAdjustmentImportTemplateRoute: typeof ApiFilesLeaveAdjustmentImportTemplateRoute
   ApiFilesOrganizationContractTypeImportRoute: typeof ApiFilesOrganizationContractTypeImportRoute
   ApiFilesRbacImportRoute: typeof ApiFilesRbacImportRoute
   ApiFilesScheduleAssignmentImportRoute: typeof ApiFilesScheduleAssignmentImportRoute
@@ -1673,6 +1766,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFilesEmployeeImportTemplateRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/files/leave-adjustment-import': {
+      id: '/api/files/leave-adjustment-import'
+      path: '/api/files/leave-adjustment-import'
+      fullPath: '/api/files/leave-adjustment-import'
+      preLoaderRoute: typeof ApiFilesLeaveAdjustmentImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/leave-adjustment-import-template': {
+      id: '/api/files/leave-adjustment-import-template'
+      path: '/api/files/leave-adjustment-import-template'
+      fullPath: '/api/files/leave-adjustment-import-template'
+      preLoaderRoute: typeof ApiFilesLeaveAdjustmentImportTemplateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/files/organization-contract-type-import': {
       id: '/api/files/organization-contract-type-import'
       path: '/api/files/organization-contract-type-import'
@@ -1818,6 +1925,41 @@ declare module '@tanstack/react-router' {
       path: '/calendar/source/import'
       fullPath: '/calendar/source/import'
       preLoaderRoute: typeof applicationCalendarSourceImportRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/cuti/penyesuaian/': {
+      id: '/(application)/cuti/penyesuaian/'
+      path: '/cuti/penyesuaian'
+      fullPath: '/cuti/penyesuaian/'
+      preLoaderRoute: typeof applicationCutiPenyesuaianIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/cuti/penyesuaian/$importId': {
+      id: '/(application)/cuti/penyesuaian/$importId'
+      path: '/cuti/penyesuaian/$importId'
+      fullPath: '/cuti/penyesuaian/$importId'
+      preLoaderRoute: typeof applicationCutiPenyesuaianImportIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/cuti/penyesuaian/unggah': {
+      id: '/(application)/cuti/penyesuaian/unggah'
+      path: '/cuti/penyesuaian/unggah'
+      fullPath: '/cuti/penyesuaian/unggah'
+      preLoaderRoute: typeof applicationCutiPenyesuaianUnggahRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/cuti/saldo/': {
+      id: '/(application)/cuti/saldo/'
+      path: '/cuti/saldo'
+      fullPath: '/cuti/saldo/'
+      preLoaderRoute: typeof applicationCutiSaldoIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/cuti/saldo/$employeeId': {
+      id: '/(application)/cuti/saldo/$employeeId'
+      path: '/cuti/saldo/$employeeId'
+      fullPath: '/cuti/saldo/$employeeId'
+      preLoaderRoute: typeof applicationCutiSaldoEmployeeIdRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/employee/$id/': {
@@ -2201,6 +2343,9 @@ interface applicationRouteRouteChildren {
   applicationCalendarChangesImportRoute: typeof applicationCalendarChangesImportRoute
   applicationCalendarChangesNewRoute: typeof applicationCalendarChangesNewRoute
   applicationCalendarSourceImportRoute: typeof applicationCalendarSourceImportRoute
+  applicationCutiPenyesuaianImportIdRoute: typeof applicationCutiPenyesuaianImportIdRoute
+  applicationCutiPenyesuaianUnggahRoute: typeof applicationCutiPenyesuaianUnggahRoute
+  applicationCutiSaldoEmployeeIdRoute: typeof applicationCutiSaldoEmployeeIdRoute
   applicationEmployeeAccountLinksResultRoute: typeof applicationEmployeeAccountLinksResultRoute
   applicationMasterDataImportListRoute: typeof applicationMasterDataImportListRoute
   applicationMasterDataImportContractTypesRoute: typeof applicationMasterDataImportContractTypesRoute
@@ -2221,6 +2366,8 @@ interface applicationRouteRouteChildren {
   applicationAttendanceRecordsIndexRoute: typeof applicationAttendanceRecordsIndexRoute
   applicationCalendarChangesIndexRoute: typeof applicationCalendarChangesIndexRoute
   applicationCalendarSourceIndexRoute: typeof applicationCalendarSourceIndexRoute
+  applicationCutiPenyesuaianIndexRoute: typeof applicationCutiPenyesuaianIndexRoute
+  applicationCutiSaldoIndexRoute: typeof applicationCutiSaldoIndexRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
   applicationEmployeeImportIndexRoute: typeof applicationEmployeeImportIndexRoute
   applicationScheduleAssignmentsIndexRoute: typeof applicationScheduleAssignmentsIndexRoute
@@ -2267,6 +2414,10 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationCalendarChangesImportRoute: applicationCalendarChangesImportRoute,
   applicationCalendarChangesNewRoute: applicationCalendarChangesNewRoute,
   applicationCalendarSourceImportRoute: applicationCalendarSourceImportRoute,
+  applicationCutiPenyesuaianImportIdRoute:
+    applicationCutiPenyesuaianImportIdRoute,
+  applicationCutiPenyesuaianUnggahRoute: applicationCutiPenyesuaianUnggahRoute,
+  applicationCutiSaldoEmployeeIdRoute: applicationCutiSaldoEmployeeIdRoute,
   applicationEmployeeAccountLinksResultRoute:
     applicationEmployeeAccountLinksResultRoute,
   applicationMasterDataImportListRoute: applicationMasterDataImportListRoute,
@@ -2295,6 +2446,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationAttendanceRecordsIndexRoute,
   applicationCalendarChangesIndexRoute: applicationCalendarChangesIndexRoute,
   applicationCalendarSourceIndexRoute: applicationCalendarSourceIndexRoute,
+  applicationCutiPenyesuaianIndexRoute: applicationCutiPenyesuaianIndexRoute,
+  applicationCutiSaldoIndexRoute: applicationCutiSaldoIndexRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
   applicationEmployeeImportIndexRoute: applicationEmployeeImportIndexRoute,
   applicationScheduleAssignmentsIndexRoute:
@@ -2372,6 +2525,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFilesEmployeeImportCredentialsRoute:
     ApiFilesEmployeeImportCredentialsRoute,
   ApiFilesEmployeeImportTemplateRoute: ApiFilesEmployeeImportTemplateRoute,
+  ApiFilesLeaveAdjustmentImportRoute: ApiFilesLeaveAdjustmentImportRoute,
+  ApiFilesLeaveAdjustmentImportTemplateRoute:
+    ApiFilesLeaveAdjustmentImportTemplateRoute,
   ApiFilesOrganizationContractTypeImportRoute:
     ApiFilesOrganizationContractTypeImportRoute,
   ApiFilesRbacImportRoute: ApiFilesRbacImportRoute,
