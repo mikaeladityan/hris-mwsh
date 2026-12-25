@@ -622,6 +622,7 @@ PermohonanAttendanceDetail:
       $ref: "#/PermohonanDate"
     time_zone:
       type: string
+      readOnly: true
       description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `proposed_in` and `proposed_out` in it.
     occurrence_no:
       type: integer
@@ -1011,6 +1012,7 @@ ResponsePermohonanInboxOvertimeOrder:
       $ref: "./overtime.yaml#/OvertimeCompensation"
     time_zone:
       type: string
+      readOnly: true
       description: An IANA zone name. The zone of the work location of the employee on the work date of the order; show `window_start` and `window_end` in it.
     window_start:
       $ref: "#/PermohonanInstant"

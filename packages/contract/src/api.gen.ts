@@ -9783,7 +9783,7 @@ export interface components {
         PermohonanAttendanceDetail: {
             work_date: components["schemas"]["PermohonanDate"];
             /** @description An IANA zone name. The zone of the work location of the employee on `work_date`; show `proposed_in` and `proposed_out` in it. */
-            time_zone: string;
+            readonly time_zone: string;
             occurrence_no: number;
             attendance_kind: components["schemas"]["AttendanceRequestKind"];
             proposed_in: components["schemas"]["PermohonanInstant"] | null;
@@ -9937,7 +9937,7 @@ export interface components {
             day_type: components["schemas"]["OvertimeDayType"];
             compensation: components["schemas"]["OvertimeCompensation"];
             /** @description An IANA zone name. The zone of the work location of the employee on the work date of the order; show `window_start` and `window_end` in it. */
-            time_zone: string;
+            readonly time_zone: string;
             window_start: components["schemas"]["PermohonanInstant"];
             window_end: components["schemas"]["PermohonanInstant"];
             reason: string;
@@ -10316,7 +10316,7 @@ export interface components {
             employee_name: string;
             work_date: components["schemas"]["PermohonanDate"];
             /** @description An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it. */
-            time_zone: string;
+            readonly time_zone: string;
             window_start: components["schemas"]["PermohonanInstant"];
             window_end: components["schemas"]["PermohonanInstant"];
             window_minutes: components["schemas"]["OvertimeMinutes"];
@@ -10361,7 +10361,7 @@ export interface components {
             created_by_name: string;
             work_date: components["schemas"]["PermohonanDate"];
             /** @description An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it. */
-            time_zone: string;
+            readonly time_zone: string;
             window_start: components["schemas"]["PermohonanInstant"];
             window_end: components["schemas"]["PermohonanInstant"];
             window_minutes: components["schemas"]["OvertimeMinutes"];
@@ -10425,7 +10425,7 @@ export interface components {
             employee_name: string;
             work_date: components["schemas"]["PermohonanDate"];
             /** @description An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it. */
-            time_zone: string;
+            readonly time_zone: string;
             window_start: components["schemas"]["PermohonanInstant"];
             window_end: components["schemas"]["PermohonanInstant"];
             proposed_minutes: components["schemas"]["OvertimeMinutes"];
@@ -10458,7 +10458,7 @@ export interface components {
             employee_name: string;
             work_date: components["schemas"]["PermohonanDate"];
             /** @description An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start`, `window_end`, and `worked_intervals` in it. */
-            time_zone: string;
+            readonly time_zone: string;
             window_start: components["schemas"]["PermohonanInstant"];
             window_end: components["schemas"]["PermohonanInstant"];
             day_type: components["schemas"]["OvertimeDayType"];
