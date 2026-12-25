@@ -8,7 +8,7 @@ Scope: apps/api (internal/modules/{settings,schedule,attendance}, internal/platf
 Skill: backend-security-review
 Findings: no high and no medium finding. 5 low findings, all accepted with an owner: L1 (the attendance default time off reader answers "no claim" until T66 binds the real reader; owner T66 and T70), L2 (the status job reads the claims once for a run, outside the record transaction; the rejudge job corrects a late change), L3 (the roster board shows the leave type name of an employee to every reader of the board; the contract fixes this field), L4 (`DayChangeApplier` trusts its caller for the maker rule and the permission; owner T50 to T52 in `permohonan`), L5 (the board reads one time off batch of employees times days; bounded by the board itself). Details are below.
 Remediation: none needed in this track. L1 to L4 move to the tasks that bind or call the port. L2 and L5 need no change.
-Re-review: see the last scan line below. No fix was made after the review, so there is no second pass.
+Re-review: no fix after the review. Scan on commit `5b890d34`: `security-quality: PASS (92 changed files, 1 security scope(s))`. The full line is at the end of this file.
 Status: PASS
 
 ## Entry points reviewed: 0 new routes
@@ -125,6 +125,6 @@ This track adds no endpoint. The walk covers the mutating paths it changes.
 - A09 logging and alerting: not found. Checked: the activity lines hold ids, counts, and validated kinds only.
 - A10 exceptional conditions: not found. Checked: a unique violation maps to 409, a bad job payload cancels the job, an unwired port has a defined result.
 
-Re-review: no fix after the review. The last line of `bun run check:security -- --base 7c20a275 --head HEAD` is below.
+Re-review: no fix after the review. The last line of `bun run check:security -- --base 7c20a275 --head HEAD` on commit `5b890d34` is `security-quality: PASS (92 changed files, 1 security scope(s))`. The full Go gates run in CI probe C3.
 
 Status: PASS
