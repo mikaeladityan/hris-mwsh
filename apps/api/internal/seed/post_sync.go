@@ -35,6 +35,7 @@ type leaveTypeSeed struct {
 	EligibleGender     string // empty: every gender
 	MaxDaysPerRequest  int    // 0: the global value applies
 	BackdateMaxWorkDay *int   // nil: the global value applies
+	AttachmentFromDay  *int   // nil: the global value applies
 }
 
 func intp(n int) *int { return &n }
@@ -46,7 +47,7 @@ var leaveTypeSeeds = []leaveTypeSeed{
 	{Code: "ANNUAL", Name: "Tahunan", Deducts: "ANNUAL", Paid: true, DocumentRule: "NEVER", CountBasis: "WORK_DAYS",
 		AllowsHalfDay: true, ExcusesAttendance: true, MaxDaysPerRequest: 12, BackdateMaxWorkDay: intp(0)},
 	{Code: "SICK", Name: "Sakit", Deducts: "NONE", Paid: true, DocumentRule: "FROM_NTH_DAY", CountBasis: "WORK_DAYS",
-		ExcusesAttendance: true, BackdateMaxWorkDay: intp(3)},
+		ExcusesAttendance: true, BackdateMaxWorkDay: intp(3), AttachmentFromDay: intp(3)},
 	{Code: "MENSTRUAL", Name: "Haid", Deducts: "NONE", Paid: true, DocumentRule: "NEVER", CountBasis: "WORK_DAYS",
 		ExcusesAttendance: true, EligibleGender: "FEMALE", MaxDaysPerRequest: 2},
 	{Code: "MATERNITY", Name: "Melahirkan", Deducts: "NONE", Paid: true, DocumentRule: "ALWAYS", CountBasis: "CALENDAR_DAYS",
@@ -107,7 +108,8 @@ var globalSeeds = []struct{ Key, Value string }{
 // periodMonthsHeldFrom is the start of the first value of leave.annual.period_months. The key is the one value that the
 // leave ledger reads on a past date: the first annual adjustment of an employee reads the period length on the join
 // date, which is before the go-live date. The other keys are read on the business date, so they start on the go-live date.
-var periodMonthsHeldFrom = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
+// The value holds from 1900-01-01, earlier than any join date that HR can enter (towire-r1-s14-F1, BR3).
+var periodMonthsHeldFrom = time.Date(1900, time.January, 1, 0, 0, 0, 0, time.UTC)
 
 // PostSyncResult counts the rows that one run wrote. A second run reports zero in every field.
 type PostSyncResult struct {
@@ -185,6 +187,14 @@ func PostSync(ctx context.Context, pool *pgxpool.Pool, today time.Time) (PostSyn
 			}
 			if t.BackdateMaxWorkDay != nil {
 				n, err := seedTypeVersion(ctx, q, keyBackdateMaxWorkDays, ids[t.Code], *t.BackdateMaxWorkDay, day)
+				if err != nil {
+					return err
+				}
+				result.LeaveTypeVersions += n
+			}
+			// Sick leave keeps its own threshold: a later change of the global value must not move it (BR13).
+			if t.AttachmentFromDay != nil {
+				n, err := seedTypeVersion(ctx, q, keyAttachmentFromDay, ids[t.Code], *t.AttachmentFromDay, day)
 				if err != nil {
 					return err
 				}

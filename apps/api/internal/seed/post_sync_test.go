@@ -2,6 +2,7 @@ package seed_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/app"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/referencelist"
+	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/seed"
 )
 
@@ -75,13 +77,13 @@ func TestPostSyncSeedEmptyDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := seed.PostSyncResult{LeaveTypes: 10, LeaveTypeAttributes: 10, GlobalVersions: 14, LeaveTypeVersions: 7, Cursors: 1}
+	want := seed.PostSyncResult{LeaveTypes: 10, LeaveTypeAttributes: 10, GlobalVersions: 14, LeaveTypeVersions: 8, Cursors: 1}
 	if first != want {
 		t.Fatalf("first run = %+v; want %+v", first, want)
 	}
 	afterFirst := seedCounts(t, pool)
-	if afterFirst != [5]int{1, 10, 10, 21, 1} {
-		t.Fatalf("row counts after the first run = %v; want [1 10 10 21 1]", afterFirst)
+	if afterFirst != [5]int{1, 10, 10, 22, 1} {
+		t.Fatalf("row counts after the first run = %v; want [1 10 10 22 1]", afterFirst)
 	}
 
 	second, err := seed.PostSync(ctx(t), pool, seedDay.AddDate(0, 0, 3))
@@ -105,9 +107,21 @@ func TestPostSyncSeedPeriodMonthsHoldsOnAPastJoinDate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if n := count(t, pool, `SELECT count(*) FROM settings_parameter_versions
-		WHERE parameter_key = 'leave.annual.period_months' AND scope_key = 'global' AND effective_from <= DATE '2000-01-01'`); n != 1 {
-		t.Fatalf("%d versions of leave.annual.period_months hold on 2000-01-01, want 1", n)
+	// Read through the Settings resolver, so an ended or cancelled version cannot pass (towire-r1-s15-F1). 1999-12-31 is the
+	// day before the year 2000 and 1900-01-01 is the first day that the seed covers (towire-r1-s14-F1, BR3).
+	reader := platformsettings.NewReader()
+	for _, on := range []time.Time{
+		time.Date(1900, time.January, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(1999, time.December, 31, 0, 0, 0, 0, time.UTC),
+		time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC),
+	} {
+		got, err := reader.Resolve(ctx(t), pool, platformsettings.NewKey("leave.annual.period_months"), platformsettings.Subject{}, on)
+		if err != nil {
+			t.Fatalf("leave.annual.period_months on %s: %v", on.Format(time.DateOnly), err)
+		}
+		if string(got.Value) != "12" {
+			t.Fatalf("leave.annual.period_months on %s = %s, want 12", on.Format(time.DateOnly), got.Value)
+		}
 	}
 	if n := count(t, pool, `SELECT count(*) FROM settings_parameter_versions
 		WHERE parameter_key = 'leave.annual.days' AND scope_key = 'global' AND effective_from = $1::date`, seedDay); n != 1 {
@@ -138,15 +152,20 @@ func TestPostSyncSeedFailsBeforeTheCatalogSync(t *testing.T) {
 }
 
 func TestPostSyncSeedLeaveCursor(t *testing.T) {
-	pool := freshTimeOffSeed(t)
+	base := freshTimeOffSeed(t)
 	jakarta, err := time.LoadLocation("Asia/Jakarta")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 2026-12-27 00:30 in Jakarta is 2026-12-26 17:30 UTC: a session in UTC would give the 26th.
-	if _, err := pool.Exec(ctx(t), `SET TIME ZONE 'UTC'`); err != nil {
+	// 2026-12-27 00:30 in Jakarta is 2026-12-26 17:30 UTC: a session in UTC would give the 26th. Every connection of this
+	// pool runs in UTC, so any connection that PostSync takes has the zone (towire-r1-s15-F2).
+	cfg := base.Config().Copy()
+	cfg.ConnConfig.RuntimeParams["TimeZone"] = "UTC"
+	pool, err := pgxpool.NewWithConfig(ctx(t), cfg)
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(pool.Close)
 	if _, err := seed.PostSync(ctx(t), pool, time.Date(2026, 12, 27, 0, 30, 0, 0, jakarta)); err != nil {
 		t.Fatal(err)
 	}
@@ -200,8 +219,22 @@ func TestPostSyncSeedLeaveTypes_AC14(t *testing.T) {
 			t.Errorf("%s = %+v; want %+v", name, got, want)
 		}
 	}
-	if n := count(t, pool, `SELECT count(*) FROM leave_types WHERE eligible_gender = 'FEMALE'`); n != 2 {
-		t.Errorf("types for women = %d; want 2 (haid, melahirkan)", n)
+	rows, err := pool.Query(ctx(t), `SELECT i.name FROM leave_types lt JOIN reference_list_items i ON i.id = lt.item_id
+		WHERE lt.eligible_gender = 'FEMALE' ORDER BY i.name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var forWomen []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		forWomen = append(forWomen, name)
+	}
+	rows.Close()
+	if !slices.Equal(forWomen, []string{"Haid", "Melahirkan"}) {
+		t.Errorf("types for women = %v; want [Haid Melahirkan]", forWomen)
 	}
 
 	value := func(key, typeName string) string {
@@ -220,6 +253,7 @@ func TestPostSyncSeedLeaveTypes_AC14(t *testing.T) {
 	}
 	for _, c := range []struct{ key, typeName, want string }{
 		{"permohonan.attachment.from_day", "", "3"},
+		{"permohonan.attachment.from_day", "Sakit", "3"},
 		{"permohonan.backdate.max_work_days", "", "1"},
 		{"permohonan.backdate.max_work_days", "Tahunan", "0"},
 		{"permohonan.backdate.max_work_days", "Sakit", "3"},
@@ -232,6 +266,42 @@ func TestPostSyncSeedLeaveTypes_AC14(t *testing.T) {
 	} {
 		if got := value(c.key, c.typeName); got != c.want {
 			t.Errorf("%s for %q = %s; want %s", c.key, c.typeName, got, c.want)
+		}
+	}
+}
+
+// towire-r1-s14-F2 (BR13): sick leave has its own attachment threshold. A change of the global value and a second run of
+// the seed leave the sick threshold at 3 days.
+func TestPostSyncSeedKeepsTheSickAttachmentThreshold(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx(t), `UPDATE settings_parameter_versions SET value = '5'::jsonb
+		WHERE parameter_key = 'permohonan.attachment.from_day' AND scope_key = 'global'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seed.PostSync(ctx(t), pool, seedDay.AddDate(0, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+
+	reader := platformsettings.NewReader()
+	key := platformsettings.NewKey("permohonan.attachment.from_day")
+	sickID := ""
+	if err := pool.QueryRow(ctx(t), `SELECT id FROM reference_list_items WHERE kind = 'leave_type' AND code = 'SICK'`).Scan(&sickID); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name    string
+		subject platformsettings.Subject
+		want    string
+	}{
+		{"sick", platformsettings.Subject{LeaveTypeID: sickID}, "3"},
+		{"no type", platformsettings.Subject{}, "5"},
+	} {
+		got, err := reader.Resolve(ctx(t), pool, key, c.subject, seedDay.AddDate(0, 0, 2))
+		if err != nil || string(got.Value) != c.want {
+			t.Errorf("%s: attachment from_day = %s, %v; want %s", c.name, got.Value, err, c.want)
 		}
 	}
 }
