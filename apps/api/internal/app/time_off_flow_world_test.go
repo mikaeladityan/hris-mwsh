@@ -103,17 +103,14 @@ func newFlowWorld(t *testing.T, seedAtasan bool) *flowWorld {
 	w := &flowWorld{t: t, ctx: ctx, pool: pool, zone: zone, today: flowToday(t)}
 
 	// The reset empties the settings versions too (CASCADE through divisions), so the sync and the seed come after it.
-	w.exec(`TRUNCATE schedule_day_exceptions`)
-	w.exec(`TRUNCATE schedule_roster_warn_reasons, schedule_roster_entries, schedule_rosters, schedule_shifts, schedule_pattern_days,
-		schedule_pattern_versions, schedule_assignments, schedule_patterns CASCADE`)
-	dbtest.ResetAccessData(t, pool)
-	dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
-	w.exec(`DELETE FROM locations`)
-	w.exec(`DELETE FROM companies`)
+	w.reset()
 	dbtest.SeedBase(t, pool, nil)
 	// The queue starts empty, so a scenario runs only the jobs that it caused.
 	w.exec(`DELETE FROM river_job`)
+	// The world leaves no row that blocks another test: the same reset runs again when the test ends, so the result of
+	// the other tests does not depend on the test order (towire-r2-s0-F3).
 	t.Cleanup(func() {
+		w.reset()
 		_, _ = pool.Exec(context.Background(), `DELETE FROM river_job`)
 		_, _ = pool.Exec(context.Background(), `DELETE FROM workflow_versions WHERE process_key IN (`+flowProcessList+`)`)
 	})
@@ -169,6 +166,18 @@ func newFlowWorld(t *testing.T, seedAtasan bool) *flowWorld {
 
 	w.buildOrganization()
 	return w
+}
+
+// reset empties the time off, schedule, organization, and access data that a scenario writes.
+func (w *flowWorld) reset() {
+	w.t.Helper()
+	w.exec(`TRUNCATE schedule_day_exceptions`)
+	w.exec(`TRUNCATE schedule_roster_warn_reasons, schedule_roster_entries, schedule_rosters, schedule_shifts, schedule_pattern_days,
+		schedule_pattern_versions, schedule_assignments, schedule_patterns CASCADE`)
+	dbtest.ResetAccessData(w.t, w.pool)
+	dbtest.TruncateCascade(w.t, w.pool, `TRUNCATE employees CASCADE`)
+	w.exec(`DELETE FROM locations`)
+	w.exec(`DELETE FROM companies`)
 }
 
 func (w *flowWorld) exec(sql string, args ...any) {

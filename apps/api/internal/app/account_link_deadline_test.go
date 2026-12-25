@@ -34,6 +34,15 @@ func TestAC33_ASuspendedAccountWithALiveLinkAnswers404AndTheLinkWorksAfterReacti
 	pool := dbtest.Pool(t)
 	id := "deadline-link"
 	linkFlaggedAccount(t, id)
+	// A catalog test may have emptied the parameter rows before this test ran: the sync puts them back (idempotent), so the
+	// result does not depend on the test order (towire-r2-s0-F3).
+	reg, err := NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SyncCatalog(ctx, pool, reg, time.Now()); err != nil {
+		t.Fatalf("catalog sync: %v", err)
+	}
 	linkSQL(t, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
 		SELECT 'employee.password_change.deadline_days', 'global', '30'::jsonb, '2020-01-01', now()
 		WHERE NOT EXISTS (SELECT 1 FROM settings_parameter_versions
