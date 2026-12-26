@@ -278,7 +278,8 @@ func rowGone(ctx context.Context, q *store.Queries, claims platformauth.RefreshC
 	_, err := q.GetAccountEmail(ctx, claims.Sub)
 	switch {
 	case err == nil:
-		return endedError("")
+		// The code is SESSION_ENDED; the message keeps its old text, as the contract says (T12 F1).
+		return httpx.Unauthorized("Refresh token not recognized", "SESSION_ENDED")
 	case errors.Is(err, pgx.ErrNoRows):
 		return notRecognized()
 	}

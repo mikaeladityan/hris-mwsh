@@ -25,7 +25,7 @@ func TestSRAC8_RowGoneBeforeTheLockAnswersSessionEnded(t *testing.T) {
 	mustExec(t, e.pool, `DELETE FROM refresh_tokens`)
 	mustExec(t, e.pool, `DELETE FROM auth_sessions`)
 
-	wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", "SESSION_ENDED", "Session ended")
+	wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", "SESSION_ENDED", "Refresh token not recognized")
 }
 
 // SR-AC8: another request or the cleanup deletes the rows after this refresh read the row and before it took the lock.
@@ -37,7 +37,7 @@ func TestSRAC8_RowGoneBetweenTheTwoReadsAnswersSessionEnded(t *testing.T) {
 		mustExec(t, e.pool, `DELETE FROM auth_sessions`)
 	})
 
-	wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", "SESSION_ENDED", "Session ended")
+	wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", "SESSION_ENDED", "Refresh token not recognized")
 }
 
 // Green guard: the token row lives and the session row is gone.

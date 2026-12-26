@@ -230,8 +230,8 @@ func TestATokenWhoseRowTheJobDeletedGets401AndNoNewToken(t *testing.T) {
 	}
 	rec := e.post("/api/auth/refresh", map[string]string{"refreshToken": rt})
 
-	// SR-BR4: the token reads, the row is gone, so the session ended.
-	wantError(t, rec, 401, "UnauthorizedError", "SESSION_ENDED", "Session ended")
+	// SR-BR4: the token reads, the row is gone, so the session ended. The message text stays as the contract says.
+	wantError(t, rec, 401, "UnauthorizedError", "SESSION_ENDED", "Refresh token not recognized")
 	if n := countTokens(t, e.pool, `account_id = 'acc'`); n != 0 {
 		t.Fatalf("a new row exists: %d", n)
 	}

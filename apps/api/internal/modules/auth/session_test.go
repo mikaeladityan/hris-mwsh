@@ -256,7 +256,7 @@ func TestRefreshWithAnUnknownRowAnswersSessionEnded(t *testing.T) {
 	email := e.account("acc")
 	rt := str(t, e.login(email), "refreshToken")
 	mustExec(t, e.pool, `DELETE FROM refresh_tokens`)
-	wantError(t, e.post("/api/auth/refresh", map[string]string{"refreshToken": rt}), 401, "UnauthorizedError", "SESSION_ENDED", "Session ended")
+	wantError(t, e.post("/api/auth/refresh", map[string]string{"refreshToken": rt}), 401, "UnauthorizedError", "SESSION_ENDED", "Refresh token not recognized")
 }
 
 // Reuse detection: a rotated token used again revokes the whole family, and the live token too.
