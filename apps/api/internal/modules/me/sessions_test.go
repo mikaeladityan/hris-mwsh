@@ -256,16 +256,6 @@ func TestSRAC11_ReauthWithAStaleTokenAnswersUnauthorized(t *testing.T) {
 	wantError(t, e.as(stale, http.MethodPost, reauthPath, map[string]any{"password": password}), 401, "UnauthorizedError", "UNAUTHORIZED")
 }
 
-// SR-BR5: a session whose row is gone while the token still passes the guard keeps SESSION_ENDED (the race of the reauth).
-func TestSRAC11_ReauthOfASessionWhoseRowIsGoneKeepsSessionEnded(t *testing.T) {
-	e, tokenA := sessionsEnv(t)
-	mustExec(t, e.pool, `DELETE FROM auth_sessions WHERE family_id = 'famA'`)
-
-	rec := e.as(tokenA, http.MethodPost, reauthPath, map[string]any{"password": password})
-
-	wantError(t, rec, 401, "UnauthorizedError", "SESSION_ENDED")
-}
-
 func TestReauthValidatesTheBody(t *testing.T) {
 	e, tokenA := sessionsEnv(t)
 	for _, body := range []map[string]any{{}, {"password": ""}, {"password": string(make([]byte, 129))}} {

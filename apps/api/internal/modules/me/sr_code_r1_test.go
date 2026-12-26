@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// CODE r1 C, SR-BR5: a session that ended during the reauth keeps 401 SESSION_ENDED, with a wrong or a right password.
+// SR-AC11, CODE r1 C, SR-BR5: a session whose row is gone while the token still passes the guard (the race of the reauth)
+// keeps 401 SESSION_ENDED, with a wrong or a right password.
 func TestCodeR1C_ReauthOfAnEndedSessionAnswersSessionEndedWithAnyPassword(t *testing.T) {
 	for name, pw := range map[string]string{"wrong password": "WrongPass1!", "right password": password} {
 		t.Run(name, func(t *testing.T) {

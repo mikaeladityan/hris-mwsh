@@ -26,9 +26,3 @@ func RegisterWithRefreshHook(mux *http.ServeMux, d deps.Deps, verify func(hash, 
 	svc := registerAll(mux, d, verify, accountlink.New(), decide)
 	return func(hook func(context.Context)) { svc.afterFirstRead = hook }
 }
-
-// RegisterWithVerifier mounts the auth routes with a given password check. A test uses it to count the checks of
-// a login (employee AC89). The check belongs to the service of that mount, so no package state changes.
-func RegisterWithVerifier(mux *http.ServeMux, d deps.Deps, verify func(hash, plain string) (bool, error)) {
-	register(mux, d, verify)
-}
