@@ -14,10 +14,10 @@ Modules: `-`
 
 Flow §7 already lists `verify` as a ledger `Stage`. `branch-finish` §1 already puts the Fast verify output in the PR body.
 
-1. Flow §2.1: `## Record` holds the task Verification output, written before the final review round. The final verify of
-   `branch-finish` §2 goes in a `verify` ledger row and the PR. After the final `APPROVED`, `## Record` stays unchanged.
+1. Flow §2.1: `## Record` holds the task Verification output of the implementation tasks: with a reviewer, before the
+   first round, updated after a `REVISE`; reviewer `none`, after the task checks. The full verify output goes in a `verify` ledger row and the PR.
 2. Template `plan-mini.md` → `## Record` note: the same rule for Fast; Bug points to `bug-fix` §8.
-3. `branch-finish` §1 Fast line: add the `verify` ledger row next to the PR body.
+3. `branch-finish` §1 Fast line: add the `verify` ledger row. §2: a commit that only adds ledger rows keeps the verify result.
 
 Coverage: flow §2.1 and §7, the plan mini template, `branch-finish` §1 and §2, `bug-fix` §8, `import-pipeline` cross-track note, `POLICY.md` item 3.
 
@@ -44,9 +44,9 @@ Coverage: flow §2.1 and §7, the plan mini template, `branch-finish` §1 and §
 
 ## Record
 
-Verify output of T1 on `08b19afe`:
+Task Verification output of T1 on `8e123692`:
 - the no-match grep: exit 1
-- the positive control: 1 hit in each of `docs/ai-development-flow.md`, `plan-mini.md`, and `branch-finish/SKILL.md`
+- the positive control: `docs/ai-development-flow.md` 1, `plan-mini.md` 1, `branch-finish/SKILL.md` 2
 - `bun run check:skills`: 39 skills, 0 error · `bun run check:workflow`: 0 error
 
 QA report: n/a — agent-doc change; no endpoint, screen, or form.
@@ -61,3 +61,4 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | task | T1 | claude:opus-5.5 | `c24371f9` → `08b19afe` | the T1 Verification commands | 0 | no match; 1 hit per file; `check:skills` 0 error; `check:workflow` 0 error |
+| review-DESIGN | r1 | codex:gpt-6.2-astra high | `004e993c` → this commit | `codex exec -s read-only` | REVISE on `004e993c`; 0 high, 4 medium | [r1](../reviews/2026-12-26-fast-verify-after-approval-design-r1.md) |
