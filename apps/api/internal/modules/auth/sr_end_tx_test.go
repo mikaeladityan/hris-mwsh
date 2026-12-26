@@ -74,12 +74,19 @@ func (e *env) count(q string, args ...any) int {
 // reuseState is a rotated session and the instant of a presentation of T1 after the grace.
 func reuseState(t *testing.T, e *env) (fam, t1 string, at time.Time) {
 	t.Helper()
+	fam, t1, _, at = reuseStateWithT2(t, e)
+	return fam, t1, at
+}
+
+// reuseStateWithT2 is reuseState that also returns the refresh token T2 that the rotation issued.
+func reuseStateWithT2(t *testing.T, e *env) (fam, t1, t2 string, at time.Time) {
+	t.Helper()
 	base := srBase()
 	t1 = str(t, e.liveSession("acc", base), "refreshToken")
 	fam = e.familyOf(t1)
 	d := base.Add(time.Hour)
-	e.rotateAtDecision(t1, attemptX, d, d)
-	return fam, t1, d.Add(60*time.Second + time.Millisecond)
+	t2 = e.rotateAtDecision(t1, attemptX, d, d)
+	return fam, t1, t2, d.Add(60*time.Second + time.Millisecond)
 }
 
 func (e *env) fanoutNaming(notificationID string) int {
@@ -112,13 +119,16 @@ func TestSRAC6_ReuseEndCommitsEntryNotificationAndPushJobTogether(t *testing.T) 
 }
 
 // wantReuseEndWritesNothing checks a reuse end that rolled back: the session lives with T2 and nothing was written.
-func wantReuseEndWritesNothing(t *testing.T, e *env, fam string) {
+func wantReuseEndWritesNothing(t *testing.T, e *env, fam, t2 string) {
 	t.Helper()
 	if s := e.session(fam); s.Ended != nil {
 		t.Fatalf("session ended with %v after the rollback", s.Reason)
 	}
 	if n := countTokens(t, e.pool, `family_id = $1 AND revoked_at IS NULL`, fam); n != 1 {
 		t.Fatalf("live rows of the family = %d, want 1 (T2)", n)
+	}
+	if n := countTokens(t, e.pool, `family_id = $1 AND revoked_at IS NULL AND jti = $2`, fam, e.jtiOf(t2)); n != 1 {
+		t.Fatalf("live rows of the family with the T2 JTI = %d, want 1: the live row is not T2", n)
 	}
 	wantReuseEndRows(t, e, 0)
 }
@@ -143,7 +153,7 @@ func TestSRAC7_FailingInsertRollsBackTheWholeReuseEnd(t *testing.T) {
 	for _, table := range []string{"river_job", "notifications", "logging_activities"} {
 		t.Run(table, func(t *testing.T) {
 			e := newPushEnv(t)
-			fam, t1, at := reuseState(t, e)
+			fam, t1, t2, at := reuseStateWithT2(t, e)
 			restore := failInsertsInto(t, e, table)
 
 			rec := e.refreshAt(t1, attemptX, at, at)
@@ -151,7 +161,7 @@ func TestSRAC7_FailingInsertRollsBackTheWholeReuseEnd(t *testing.T) {
 			if rec.Code != http.StatusInternalServerError {
 				t.Fatalf("status = %d, want 500: %s", rec.Code, rec.Body.String())
 			}
-			wantReuseEndWritesNothing(t, e, fam)
+			wantReuseEndWritesNothing(t, e, fam, t2)
 
 			restore()
 			wantError(t, e.refreshAt(t1, attemptX, at, at), 401, "UnauthorizedError", "SESSION_REUSE", "")
