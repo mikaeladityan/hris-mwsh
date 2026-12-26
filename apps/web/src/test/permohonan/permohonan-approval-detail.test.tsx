@@ -24,7 +24,7 @@ function render(node: ReactNode, permissions: string[] = [PERMISSIONS.permohonan
     });
     // The provider is the wrapper, so `rerender` keeps the component mounted and the dialog state alive (tofe-r2-r2-s18-F1).
     const wrapper = ({ children }: { children: ReactNode }) => <JotaiProvider store={store}>{children}</JotaiProvider>;
-    return plainRender(node, { wrapper });
+    return { ...plainRender(node, { wrapper }), store };
 }
 
 const mocks = vi.hoisted(() => ({
@@ -195,6 +195,24 @@ describe("PermohonanApprovalDetail", () => {
         view.rerender(<PermohonanApprovalDetail id={ID} />);
         await waitFor(() => expect(screen.queryByLabelText("Catatan (opsional)")).toBeNull());
         expect(mocks.decide.submit).not.toHaveBeenCalled();
+    });
+
+    // AC29, toqa-r2 s5-F1: a 409 STALE_STEP names the changed step and never says the request is decided. Another 409
+    // (the request is no longer PENDING) keeps the general text. Both load the request again.
+    it.each([
+        ["STALE_STEP", "Langkah persetujuan sudah berubah. Muat ulang halaman ini lalu putuskan lagi."],
+        ["CONFLICT", "Permohonan sudah berubah. Muat ulang halaman ini lalu putuskan lagi."],
+    ])("shows the message of a 409 %s and loads the request again", async (code, message) => {
+        const { ApiClientError } = await import("@/lib/api-error");
+        const { errorAtom } = await import("@/shared/store");
+        mocks.decide.submit.mockRejectedValue(new ApiClientError(409, "x", { success: false, code, message: "x" }));
+        const view = render(<PermohonanApprovalDetail id={ID} />);
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        await screen.findByLabelText("Catatan (opsional)");
+        fireEvent.click(screen.getAllByRole("button", { name: "Setujui" }).at(-1)!);
+        await waitFor(() => expect(view.store.get(errorAtom).message).toBe(message));
+        expect(mocks.request.refetch).toHaveBeenCalled();
+        expect(view.store.get(errorAtom).message).not.toContain("sudah diputuskan");
     });
 
     it("closes the dialog when another request opens in the same page, even with the same step, and sends nothing (AC29, tofe-r2-r2-s6-F1)", async () => {

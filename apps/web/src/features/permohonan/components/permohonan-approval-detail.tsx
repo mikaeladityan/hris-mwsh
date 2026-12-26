@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import type { CommandOutcomeResult } from "@/hooks/use-command-outcome";
 import { SESSION_CHANGED_MESSAGE } from "@/hooks/use-submit-flow";
-import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
+import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api-error";
 import type { ResponsePermohonanRequestDTO } from "@/lib/contract-types";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -24,6 +24,8 @@ import { PermohonanStatusBadge } from "./permohonan-status-badge";
 
 const FAILED_MESSAGE = "Keputusan belum terkirim. Coba lagi.";
 const STALE_MESSAGE = "Permohonan sudah berubah. Muat ulang halaman ini lalu putuskan lagi.";
+/** 409 `STALE_STEP`: the approver saw another step than the current one. The request may still be open, so the text never says it is decided. */
+const STALE_STEP_MESSAGE = "Langkah persetujuan sudah berubah. Muat ulang halaman ini lalu putuskan lagi.";
 
 /** The facts that the approver decides on, beyond the key facts of the requester's page (ui.md → Decision). */
 export function decisionFacts(request: ResponsePermohonanRequestDTO): Array<[string, string]> {
@@ -113,7 +115,7 @@ export function PermohonanApprovalDetail({ id }: Props) {
             decide.settle();
             if (failure instanceof ApiClientError && failure.status === 409) {
                 void refetch();
-                return setErr({ message: STALE_MESSAGE });
+                return setErr({ message: apiErrorCode(failure) === "STALE_STEP" ? STALE_STEP_MESSAGE : STALE_MESSAGE });
             }
             setErr({ message: failure instanceof Error && failure.message ? failure.message : FAILED_MESSAGE });
         }
