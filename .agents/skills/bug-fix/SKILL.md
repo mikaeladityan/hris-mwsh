@@ -163,48 +163,55 @@ this order:
    Do not edit the evidence for an identical PASS line.
    If a security fix changed source or tests, rerun the affected tests and the typecheck.
    Report reused and fresh results separately (bounded verification).
-2. **CODE.** The builder never closes it on its own fix. Send the diff to the reviewer named in
-   the `start-feature` step 0 line (another model family) with `.agents/prompt-review.md`,
-   stage CODE, launched read-only with the reviewer row of
-   `orchestrator/references/transports.md`, the plan mini as `Plan`, and the bug report as
-   `Bug report`. Write and commit the report (§8) before the round. OpenCode is never valid.
-   When the reviewer row has no `pass` for the installed CLI version, run its reviewer probe (`transports.md` §4) first; a `partial` or
-   `fail` row is not valid.
+2. **CODE.** The builder never closes it on its own fix. Before each round, commit the bug report
+   (§8). Then send the diff to the reviewer named in the `start-feature` step 0 line. The reviewer
+   is of another model family. Use `.agents/prompt-review.md`, stage CODE. Pass the plan mini as
+   `Plan` and the bug report as `Bug report`. Launch the reviewer read-only with the reviewer row of
+   `orchestrator/references/transports.md`. OpenCode is never valid. When the reviewer row has no
+   `pass` for the installed CLI version, run its reviewer probe (`transports.md` §4) first. A
+   `partial` or `fail` row is not valid.
    Save each round in `docs/reviews/<date>-<topic>-code-branch-r<n>.md` with the dispositions.
    Add one `review-CODE` ledger row per round (`orchestrator/references/review-loop.md` → Ledger row per round).
    - `bugfix`: the normal loop (`orchestrator/references/review-loop.md`), review cap 5.
    - `hotfix`: the same loop, review cap 2. If round 2 is not `APPROVED`, stop and report to the
-     user. The user decides: ship with the open findings listed in the PR (readiness at most
-     "Ready for PR"), or continue the loop on the same `hotfix/` branch with review cap 5.
-     Write the decision in the bug report. Never close the gate on a
-     commit the reviewer did not see.
-   - Reviewer `none` (the user said so): write `Review: none (user decision)` in the report.
+     user. The user decides one of two paths. Never close the gate on a commit the reviewer did not see.
+     - Ship: list the open findings in the PR. The readiness stays at "Ready for PR"; `POLICY.md`
+       → Manual merge rule decides the merge. Record the decision in a ledger row.
+     - Continue: the loop goes on, on the same `hotfix/` branch, with review cap 5. This is a user
+       exception to `.agents/prompt-review.md` rule 5. Write the decision in the bug report and
+       commit it before the next round.
+   - Reviewer `none` (the user said so): write `Review: none (user decision)` in the report. The PR
+     body says so, and the user approves the PR (`POLICY.md` → Manual merge rule, item 3).
 
 ## 8. Report
 
 The CODE approval covers the plan text up to `## Ledger` (`POLICY.md` → Manual merge rule, item 3).
 So the report is complete before the CODE round that approves it:
 
-1. Write the report into the plan mini's `## Record` after the §7 security gate. Commit it before the
-   first CODE round.
-2. Update it in the fix commit before each later round, when the fix changes a line.
+1. After the §7 security gate, run the close-out below once. Then write the report into the plan
+   mini's `## Record`. Commit it before the first CODE round.
+2. A round answers `REVISE`: commit the fix first. Run the affected §7 checks on it. When a line of
+   the report changes, commit the updated report with the new SHA and the new output. Record a
+   lesson of the round in the fix commit (L032) and update `Lessons:`. Then send that HEAD to the
+   next round.
 3. After the final `APPROVED`, do not edit `## Record`. Add only ledger rows and review files. A
    lesson or a report change after the `APPROVED` needs a new CODE round.
-4. Reviewer `none` (the user said so): write the report before `branch-finish`. No approval applies.
+4. Reviewer `none` (the user said so): run the same security gate and close-out. Write the report
+   before `branch-finish`. The report is the evidence for the exception.
 
-This is the one close-out of a Bug job (`lessons-learned` → Close-out). `branch-finish` §3 does
-not run it again. Run it before each report commit of step 1 or 2. The report ends with its
-`Lessons:` line: the lesson ids, or `none` with the reason. Add `Fold due: N active lessons` when
-`check` warns.
+The close-out of step 1 is the one close-out of a Bug job (`lessons-learned` → Close-out).
+`branch-finish` §3 does not run it again. The report ends with its `Lessons:` line: the lesson ids,
+or `none` with the reason. Add `Fold due: N active lessons` when `check` warns.
 
 Use the §7 affected-test and typecheck runs, any reruns after security fixes, and the final
 security output. Write the report in this format:
 
 ```markdown
 Bug: <symptom>
+Repro: <the trigger and steps, or "see ## Design">
 Root cause: <one or two sentences> — evidence: <path:line, log, test>
 Fix: <what changed> (<commit>)
-Test: <test name> — failed before, passes after (outputs attached)
+Test: <test name> — failed before, passes after (outputs attached); for a rendering-only bug (§3): <repro steps and screenshot paths, before and after>
 Verification: <§7 affected tests and typecheck, reruns after security fixes, final security scan output; the full gate follows in `branch-finish` §2; note unavailable steps>
 Security: <findings and dispositions, or "none — checked: <what>">
 Review: <"CODE review: the review-CODE rows in ## Ledger", or "none (user decision)">
