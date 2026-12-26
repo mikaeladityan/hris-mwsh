@@ -1,0 +1,104 @@
+package parity
+
+import (
+	"net/http"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// The routes that must not exist (QA toqa-r1-s1-F5, P-AB12, O-AB10). A parity test shows that the mux and the contract agree,
+// but a route that nobody wrote proves nothing by itself. These tests fail when someone adds the route:
+//  1. The mutating operations of permohonan and overtime are a closed list. A route that sets a status by itself is a new
+//     entry, so the list fails.
+//  2. A request to each forbidden path answers the 404 NOT_FOUND of the router, for every method, with a system token.
+
+// permohonanMutations are the exact mutating operations of permohonan. Each one runs a rule of the module (create, cancel, decide).
+var permohonanMutations = []string{
+	"POST /api/app/permohonan/inbox/overtime-orders/{id}/decisions",
+	"POST /api/app/permohonan/me/requests",
+	"POST /api/app/permohonan/me/requests/preview",
+	"POST /api/app/permohonan/me/requests/{id}/cancel",
+	"POST /api/app/permohonan/me/requests/{id}/cancellations",
+	"POST /api/app/permohonan/requests",
+	"POST /api/app/permohonan/requests/preview",
+	"POST /api/app/permohonan/requests/{id}/decisions",
+}
+
+// overtimeMutations are the exact mutating operations of overtime.
+var overtimeMutations = []string{
+	"POST /api/app/overtime/holiday-work/{id}/decisions",
+	"POST /api/app/overtime/me/orders/{id}/accept",
+	"POST /api/app/overtime/me/orders/{id}/decline",
+	"POST /api/app/overtime/orders",
+	"POST /api/app/overtime/orders/preview",
+	"POST /api/app/overtime/orders/{id}/cancel",
+	"POST /api/app/overtime/realizations/{id}/verifications",
+}
+
+func mutatingOperations(t *testing.T, prefix string) []string {
+	t.Helper()
+	var out []string
+	for _, op := range operations(t) {
+		if strings.HasPrefix(op.Path, prefix) && op.Method != http.MethodGet {
+			out = append(out, op.String())
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// P-AB12: no permohonan route sets a status, an applier result, or a day claim by itself.
+// O-AB10: overtime has no route that exposes a port (the active order windows, the effective punches).
+func TestTimeOffMutatingRoutesAreAClosedList_PAB12_OAB10(t *testing.T) {
+	for _, c := range []struct {
+		name, prefix string
+		want         []string
+	}{
+		{"permohonan", "/api/app/permohonan/", permohonanMutations},
+		{"overtime", "/api/app/overtime/", overtimeMutations},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if !sort.StringsAreSorted(c.want) {
+				t.Fatal("the expected list is not sorted")
+			}
+			got := mutatingOperations(t, c.prefix)
+			if !slices.Equal(got, c.want) {
+				t.Fatalf("mutating operations of %s changed:\n got %v\nwant %v\nA new route needs a review against P-AB12 and O-AB10 before it enters this list.", c.name, got, c.want)
+			}
+		})
+	}
+}
+
+func TestTimeOffForbiddenRoutesAnswer404_PAB12_OAB10(t *testing.T) {
+	forbidden := []string{
+		// P-AB12: a route that sets a status or runs an applier directly.
+		"/api/app/permohonan/requests/x/status",
+		"/api/app/permohonan/requests/x/apply",
+		"/api/app/permohonan/requests/x/applier",
+		"/api/app/permohonan/me/requests/x/status",
+		"/api/app/permohonan/me/requests/x/approve",
+		// O-AB10: a route that reads a port for any employee.
+		"/api/app/overtime/active-windows",
+		"/api/app/overtime/windows",
+		"/api/app/overtime/orders/x/windows",
+		"/api/app/overtime/employees/x/windows",
+		"/api/app/overtime/effective-punches",
+		"/api/app/overtime/punches",
+	}
+	ops := operations(t)
+	r := newRig(t)
+	for _, path := range forbidden {
+		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+			if covered(ops, method, path) {
+				t.Errorf("%s %s is an operation of the contract", method, path)
+				continue
+			}
+			rec := r.send(method, path, testSecret, r.userToken(true))
+			if body := readError(t, rec); rec.Code != http.StatusNotFound || body.Code != "NOT_FOUND" {
+				t.Errorf("%s %s = %d %+v, want 404 NOT_FOUND", method, path, rec.Code, body)
+			}
+		}
+	}
+}
