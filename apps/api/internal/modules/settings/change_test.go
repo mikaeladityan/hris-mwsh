@@ -113,7 +113,11 @@ func TestSRAC10_AWrongApprovalPasswordAnswersPasswordIncorrectAndKeepsTheSession
 	c := e.submitted(e.maker(), key, e.versionBody("global", nil, 5.5, "2027-04-01", "Naikkan"))
 	checker := e.approver()
 
-	wantError(t, e.approve(checker, c.Id, "wrong-password"), http.StatusUnauthorized, "PASSWORD_INCORRECT")
+	body := wantError(t, e.approve(checker, c.Id, "wrong-password"), http.StatusUnauthorized, "PASSWORD_INCORRECT")
+	// SR-AB4: the message adds no information beyond the code.
+	if body["message"] != "Kata sandi salah" {
+		t.Fatalf("message = %v, want Kata sandi salah", body["message"])
+	}
 
 	wantStatus(t, e.do(http.MethodGet, changePath(c.Id), checker.Token, nil), http.StatusOK)
 }
