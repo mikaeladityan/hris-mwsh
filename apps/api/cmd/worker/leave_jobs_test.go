@@ -148,12 +148,14 @@ func TestLeaveBuiltPeriodicJobsBindTheScheduleToTheJob(t *testing.T) {
 	kinds := map[string]int{}
 	for _, pj := range periodic {
 		id, schedule, args := periodicParts(t, pj)
+		// Every registration counts by kind before the ID filter (tofinal r3 s0-F1): a third registration with a new ID
+		// and a leave kind must fail.
+		kinds[args.Kind()]++
 		w, ok := want[id]
 		if !ok {
 			continue
 		}
 		seen[id]++
-		kinds[args.Kind()]++
 		if args.Kind() != w.kind {
 			t.Errorf("periodic job %q inserts kind %q, want %q", id, args.Kind(), w.kind)
 		}

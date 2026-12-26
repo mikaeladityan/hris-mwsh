@@ -80,6 +80,50 @@ func TestOvertimeReadRoutesAreAClosedList_OAB10(t *testing.T) {
 	}
 }
 
+// O-AB10, toqa-r3 s1-F2: the routes that the router registers under the overtime base path are exactly the approved
+// operations. The scan reads the registrations in the source, so a route that was added to the router alone (with a path
+// outside every fixed probe list) fails here, and so does a route that is added to the contract and the router together.
+func TestOvertimeRegisteredRoutesAreTheApprovedOperations_OAB10(t *testing.T) {
+	approved := map[string]bool{}
+	for _, entry := range append(slices.Clone(overtimeReads), overtimeMutations...) {
+		approved[shape(entry)] = true
+	}
+	found := 0
+	for pattern, file := range routePatterns(t) {
+		_, path, ok := strings.Cut(pattern, " ")
+		if !ok || !inModule(path, "/api/app/overtime") {
+			continue
+		}
+		found++
+		if !approved[pattern] {
+			t.Errorf("route %q is registered in %s and is not an approved overtime operation (O-AB10)", pattern, file)
+		}
+	}
+	if found != len(approved) {
+		t.Errorf("found %d overtime routes in the source, want the %d approved operations", found, len(approved))
+	}
+}
+
+// O-AB10: the base path of the module, with and without a trailing slash, answers the 404 of the router for every
+// method, unless the contract has the operation. The probe list comes from the contract: the module paths that the
+// contract lists are skipped, and the base path is probed.
+func TestOvertimeBasePathAnswers404_OAB10(t *testing.T) {
+	ops := operations(t)
+	r := newRig(t)
+	for _, path := range []string{"/api/app/overtime", "/api/app/overtime/"} {
+		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+			if covered(ops, method, path) {
+				t.Errorf("%s %s is an operation of the contract", method, path)
+				continue
+			}
+			rec := r.send(method, path, testSecret, r.userToken(true))
+			if body := readError(t, rec); rec.Code != http.StatusNotFound || body.Code != "NOT_FOUND" {
+				t.Errorf("%s %s = %d %+v, want 404 NOT_FOUND", method, path, rec.Code, body)
+			}
+		}
+	}
+}
+
 func mutatingOperations(t *testing.T, prefix string) []string {
 	t.Helper()
 	var out []string
