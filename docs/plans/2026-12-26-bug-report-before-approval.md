@@ -47,7 +47,10 @@ Coverage: `bug-fix` §7 and §8, `branch-finish` §1 and §3, `POLICY.md` items 
 
 ## Record
 
-Verify output of T1: PENDING (written before the final review round).
+Verify output of T1 on `ab329550`:
+- ``rg -n -e 'file and verdict' .agents/skills/bug-fix/SKILL.md``: exit 1 (no match)
+- ``rg -c -e 'review-CODE' .agents/skills/bug-fix/SKILL.md``: 2
+- `bun run check:skills`: 39 skills, 0 error · `bun run check:workflow`: 0 error
 
 QA report: n/a — agent-doc change; no endpoint, screen, or form.
 
@@ -60,3 +63,4 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:opus-5.5 | `7e272ee7` → `ab329550` | the T1 Verification commands | 0 | no match; positive control 2; `check:skills` 0 error; `check:workflow` 0 error |
