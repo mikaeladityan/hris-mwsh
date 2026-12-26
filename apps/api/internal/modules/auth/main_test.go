@@ -23,6 +23,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
@@ -78,6 +79,12 @@ func (c *testClock) Now() time.Time {
 	return time.Now()
 }
 
+func (c *testClock) isSet() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.fixed != nil
+}
+
 func (c *testClock) set(t time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -95,6 +102,9 @@ type env struct {
 	cfg    config.Config
 	d      deps.Deps
 	clk    *testClock
+	// dec is the decision clock of a refresh when a test sets it; prodRead switches to the production Postgres read.
+	dec      *testClock
+	prodRead *atomic.Bool
 	// checks counts the password checks of the login service of this env (AC89).
 	checks *atomic.Int64
 }
@@ -150,12 +160,26 @@ func newEnv(t *testing.T, tune ...func(*config.Config)) *env {
 	}
 	mux := httpx.NewRouter()
 	checks := &atomic.Int64{}
-	auth.RegisterWithVerifier(mux, d, func(hash, plain string) (bool, error) {
+	// The decision clock of a refresh (SR-BR2). It follows the service clock, so a device session test that sets that
+	// clock decides at the same instant. A test that sets `dec` makes the decision time unlike the host clock and the
+	// database clock; a test that sets `prodRead` uses the production read of the Postgres clock.
+	dec := &testClock{}
+	prodRead := &atomic.Bool{}
+	decide := func(ctx context.Context, q devicesession.DBTX) (time.Time, error) {
+		if prodRead.Load() {
+			return devicesession.DecisionTime(ctx, q)
+		}
+		if dec.isSet() {
+			return dec.Now(), nil
+		}
+		return clk.Now(), nil
+	}
+	auth.RegisterWithDecisionClock(mux, d, func(hash, plain string) (bool, error) {
 		checks.Add(1)
 		return platformauth.VerifyPassword(hash, plain)
-	})
+	}, decide)
 	h := dbtest.ValidateResponses(t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
-	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, clk: clk, checks: checks}
+	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, clk: clk, dec: dec, prodRead: prodRead, checks: checks}
 }
 
 func mustExec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {

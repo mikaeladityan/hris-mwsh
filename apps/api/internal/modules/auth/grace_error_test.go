@@ -14,6 +14,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth/store"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 )
 
 // Retro s5-F4: a read error of T2 is no proof of reuse. graceApplies returns the error, and the caller rolls back, so
@@ -112,7 +113,8 @@ func TestDecideRefreshReturnsTheT2ReadErrorWithoutEndingTheSession(t *testing.T)
 		session:   []any{"s1", "acc", tstz(now.Add(-time.Hour)), tstz(now.Add(-time.Minute)), tstz(now.Add(24 * time.Hour)), pgtype.Timestamptz{}, pgtype.Text{}, "Perangkat uji"},
 		readT2Err: boom,
 	}
-	svc := &service{now: func() time.Time { return now }}
+	// The fake transaction has no clock: the decision time is a fixed read (SR-BR2).
+	svc := &service{now: func() time.Time { return now }, decide: func(context.Context, devicesession.DBTX) (time.Time, error) { return now, nil }}
 
 	_, err := svc.decideRefresh(t.Context(), tx, platformauth.RefreshClaims{Sub: "acc", JTI: "jti1", FID: "fam"}, attemptHashSample, Device{})
 

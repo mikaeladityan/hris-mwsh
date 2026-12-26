@@ -83,3 +83,23 @@ WHERE account_id = sqlc.arg(account_id) AND revoked_at IS NULL;
 UPDATE accounts
 SET sessions_revoked_at = GREATEST(sessions_revoked_at + interval '1 millisecond', clock_timestamp())
 WHERE id = sqlc.arg(id);
+
+-- name: DecisionClock :one
+-- SR-BR2: the Postgres clock as epoch milliseconds. A refresh reads it once under the account lock; the caller rounds
+-- it to the millisecond. Epoch milliseconds cross the boundary so the value is the same instant in every session time zone.
+SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS decision_ms;
+
+-- name: AccountTokenIssuedAtFrom :one
+-- SR-BR2: the `iat` of a token issued at the decision time of a refresh: the later of that time and 1 ms after the
+-- account revocation time. It reads no clock. A null revocation time is ignored by GREATEST.
+SELECT (extract(epoch FROM GREATEST(sqlc.arg(decision)::timestamptz, sessions_revoked_at + interval '1 millisecond')) * 1000)::float8 AS issued_ms
+FROM accounts
+WHERE id = sqlc.arg(id);
+
+-- name: InsertRotatedRefreshToken :one
+-- SR-BR2: the row that a rotation writes. `created_at` is the decision time of the refresh, not the column default.
+-- Both times hold the UTC wall clock.
+INSERT INTO refresh_tokens (id, jti, family_id, account_id, expires_at, created_at, user_agent, ip, rotation_attempt_hash)
+VALUES (gen_random_uuid()::text, sqlc.arg(jti), sqlc.arg(family_id), sqlc.arg(account_id), sqlc.arg(expires_at),
+        sqlc.arg(created_at), sqlc.arg(user_agent), sqlc.arg(ip), sqlc.narg(rotation_attempt_hash))
+RETURNING id;

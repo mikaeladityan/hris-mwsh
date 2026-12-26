@@ -71,6 +71,9 @@ type service struct {
 	tokens *platformauth.Tokens
 	cfg    config.Config
 	now    func() time.Time
+	// decide reads the decision time of a refresh under the account lock: the Postgres clock, rounded to the
+	// millisecond (SR-BR2). A test replaces it.
+	decide func(ctx context.Context, d devicesession.DBTX) (time.Time, error)
 	log    *slog.Logger
 	// activity writes the LOGIN and LOGOUT entries (platform/activity).
 	activity *activity.Writer
@@ -92,7 +95,7 @@ type service struct {
 type passwordVerifier func(hash, plain string) (bool, error)
 
 func newService(d deps.Deps) *service {
-	s := &service{pool: d.Pool, rdb: d.Redis, tokens: d.Tokens, cfg: d.Config, now: d.Now, log: d.Logger, pusher: d.Pusher, verify: platformauth.VerifyPassword}
+	s := &service{pool: d.Pool, rdb: d.Redis, tokens: d.Tokens, cfg: d.Config, now: d.Now, decide: devicesession.DecisionTime, log: d.Logger, pusher: d.Pusher, verify: platformauth.VerifyPassword}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -313,7 +316,11 @@ func (s *service) Refresh(ctx context.Context, raw, attemptID string, dev Device
 // commits what it changed.
 func (s *service) decideRefresh(ctx context.Context, tx pgx.Tx, claims platformauth.RefreshClaims, attemptID string, dev Device) (refreshState, error) {
 	q := store.New(tx)
-	now := s.now()
+	// SR-BR2: one clock read under the account lock. Every compare and write of this refresh uses it.
+	now, err := s.decide(ctx, tx)
+	if err != nil {
+		return refreshState{}, err
+	}
 	// The token is read again under the lock: a refresh that waited for it may have rotated the token.
 	cur, err := q.GetRefreshTokenByJTI(ctx, claims.JTI)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (cur.AccountID != claims.Sub || cur.FamilyID != claims.FID)) {
@@ -442,15 +449,15 @@ func (s *service) rotate(ctx context.Context, tx pgx.Tx, q *store.Queries, cur s
 	if n == 0 {
 		return s.endSession(ctx, q, cur, sess, devicesession.ReasonReuse, r.now)
 	}
-	issuedAt, err := devicesession.IssuedAt(ctx, tx, cur.AccountID, r.now)
+	issuedAt, err := devicesession.IssuedAtFrom(ctx, tx, cur.AccountID, r.now)
 	if err != nil {
 		return refreshState{}, err
 	}
 	newJTI := platformauth.NewJTI()
 	newExpiry := devicesession.EarlierOf(r.now.Add(r.limits.Idle()), r.absoluteEnd)
-	newID, err := devicesession.InsertRefreshToken(ctx, tx, devicesession.RefreshRow{
+	newID, err := devicesession.InsertRotatedRefreshToken(ctx, tx, devicesession.RefreshRow{
 		JTI: newJTI, FamilyID: cur.FamilyID, AccountID: cur.AccountID, ExpiresAt: newExpiry, Device: r.dev, AttemptHash: attemptHash(r.attemptID),
-	})
+	}, r.now)
 	if err != nil {
 		return refreshState{}, err
 	}
@@ -478,7 +485,7 @@ func (s *service) grace(ctx context.Context, tx pgx.Tx, q *store.Queries, t1 sto
 	if errors.Is(err, pgx.ErrNoRows) || !isActive(row.Status) {
 		return refreshState{denied: invalidCredentials()}, nil
 	}
-	issuedAt, err := devicesession.IssuedAt(ctx, tx, t1.AccountID, r.now)
+	issuedAt, err := devicesession.IssuedAtFrom(ctx, tx, t1.AccountID, r.now)
 	if err != nil {
 		return refreshState{}, err
 	}

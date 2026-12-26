@@ -62,6 +62,29 @@ func IssuedAt(ctx context.Context, d DBTX, accountID string, fallback time.Time)
 	return time.UnixMilli(int64(math.Round(ms))), nil
 }
 
+// DecisionTime reads the Postgres clock once, rounded to the millisecond (SR-BR2). A refresh calls it in the transaction
+// that holds the account lock; every compare and write of that refresh uses the value.
+func DecisionTime(ctx context.Context, d DBTX) (time.Time, error) {
+	ms, err := store.New(d).DecisionClock(ctx)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("devicesession: decision time: %w", err)
+	}
+	return time.UnixMilli(int64(math.Round(ms))), nil
+}
+
+// IssuedAtFrom is the `iat` of a token that a refresh issues at its decision time: max(decision, stamp + 1 ms) (SR-BR2).
+// It reads no clock. An absent account row gives the decision time: the caller refuses the token then.
+func IssuedAtFrom(ctx context.Context, d DBTX, accountID string, decision time.Time) (time.Time, error) {
+	ms, err := store.New(d).AccountTokenIssuedAtFrom(ctx, store.AccountTokenIssuedAtFromParams{Decision: tstz(decision), ID: accountID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return decision, nil
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("devicesession: token issue time: %w", err)
+	}
+	return time.UnixMilli(int64(math.Round(ms))), nil
+}
+
 // UTC is a timestamp column value: the UTC wall clock.
 func UTC(t time.Time) pgtype.Timestamp { return pgtype.Timestamp{Time: t.UTC(), Valid: true} }
 
@@ -172,6 +195,20 @@ func InsertRefreshToken(ctx context.Context, d DBTX, r RefreshRow) (string, erro
 	})
 	if err != nil {
 		return "", fmt.Errorf("devicesession: insert refresh token: %w", err)
+	}
+	return id, nil
+}
+
+// InsertRotatedRefreshToken writes the replacement row of a rotation with `created_at` set to the decision time of the
+// refresh (SR-BR2). Login and password change use InsertRefreshToken and the column default.
+func InsertRotatedRefreshToken(ctx context.Context, d DBTX, r RefreshRow, createdAt time.Time) (string, error) {
+	id, err := store.New(d).InsertRotatedRefreshToken(ctx, store.InsertRotatedRefreshTokenParams{
+		Jti: r.JTI, FamilyID: r.FamilyID, AccountID: r.AccountID, ExpiresAt: UTC(r.ExpiresAt), CreatedAt: UTC(createdAt),
+		UserAgent: db.TextOrNull(r.Device.UserAgent), Ip: db.TextOrNull(r.Device.IP),
+		RotationAttemptHash: db.TextOrNull(r.AttemptHash),
+	})
+	if err != nil {
+		return "", fmt.Errorf("devicesession: insert rotated refresh token: %w", err)
 	}
 	return id, nil
 }
