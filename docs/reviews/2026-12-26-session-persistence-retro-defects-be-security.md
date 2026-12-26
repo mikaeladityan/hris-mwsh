@@ -158,4 +158,9 @@ Section result: no must-fix and no should-fix finding. Status stays `Status: PAS
 Command (after `git fetch origin main staging`, exit code 0):
 `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`
 
-SCAN_PLACEHOLDER
+```
+$ bun scripts/check-security-quality.ts --base "f88b809edecf1a163fded399aefb444ff748961c" --head HEAD
+security-quality: PASS (63 changed files, 1 security scope(s))
+```
+
+Exit code: 0.
