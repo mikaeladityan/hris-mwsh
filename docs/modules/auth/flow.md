@@ -209,6 +209,20 @@ sequenceDiagram
 - The whole decision runs in the transaction under `LockAccountSessions` (D14).
 - The grace window is a code invariant (60 s). No Settings key: a longer window is a security change, not a business choice.
 
+### Change 2026-12-26: one clock and committed follow-ups (SR-BR2, SR-BR3, planned)
+
+- **Decision time.** After `LockAccountSessions`, the refresh reads `clock_timestamp()` once and uses that value for every
+  compare and write of the decision: the grace window (`now - revoked_at <= 60 s`), the rotation `revoked_at`, the idle end,
+  the absolute end, the new refresh expiry, and `last_seen_at`. Today it takes the API host clock (`service.go:316`). Tests
+  replace the read through a clock seam of the service (a function that returns the decision time inside the transaction), so
+  the boundary tests (SP-AC3, SP-AC4, SP-AC7, SP-AC7a) keep a fixed time.
+- **Follow-ups of an end.** When the refresh ends the session (`REUSE`, `IDLE`, `ABSOLUTE`, or another reason found here), the
+  same transaction writes the activity entry (`LogAsTx`) and, for `REUSE`, the notification (`InsertAndPush`, which inserts
+  its push job with `InsertTx`). The best-effort `afterEnd` step after the commit goes away. If a follow-up write fails, the
+  whole transaction rolls back: the answer is 500 and the session stays live until the next presentation (README A2).
+- **A token whose session is gone.** A well-formed token with no refresh row or no session row answers 401 `SESSION_ENDED`
+  (SR-BR4). A missing or unreadable token answers 401 with no session code.
+
 ## Refresh at the BFF
 
 ```mermaid
@@ -260,6 +274,9 @@ sequenceDiagram
 | Role change or assignment | `sessions_revoked_at` only (SP-BR12). The refresh rows stay live | the next call: 401, BFF refreshes once, the new token has the new role |
 | Remote end | the family revoked; `end_reason REMOTE` | activity |
 | Reuse | the family revoked; `end_reason REUSE` | one notification (web push and in-app) and activity |
+
+Change 2026-12-26 (SR-BR1, planned): every writer above stamps `GREATEST(sessions_revoked_at + 1 ms, clock_timestamp())`, so a
+new stamp is always later than the `iat` of every token issued before it ([data.md](data.md)).
 
 `sessions_revoked_at` keeps ADR 0010 meaning: an access token with `iat` at or before it answers 401. It is a mark on the
 account, not on a session. A password change stamps it too, so the access tokens of this device end as well; its new session

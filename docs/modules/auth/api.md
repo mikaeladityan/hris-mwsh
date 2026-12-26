@@ -60,6 +60,25 @@ If the stored `absolute_expires_at` is later than `started_at + the current limi
 
 ---
 
+# Session persistence retro defects — API (change 2026-12-26, planned (`docs/plans/2026-12-26-session-persistence-retro-defects.md`))
+
+Rules: `README.md` → Change 2026-12-26 (SR-BR4, SR-BR5). No new endpoint, no new field, no status change: each change adds a
+stable `code` to an existing 401 (H06: additive; ADR 0032: the spec text follows the behavior).
+
+| Method | Path | Change | Error codes after the change |
+|---|---|---|---|
+| POST | `/api/auth/refresh` | A well-formed refresh token whose refresh row or session no longer exists (for example deleted by the cleanup) answers `SESSION_ENDED`. A missing body token or one that does not decrypt keeps 401 with no session code | 401 `SESSION_IDLE_EXPIRED`, `SESSION_ABSOLUTE_EXPIRED`, `SESSION_REUSE`, `SESSION_REMOTE_ENDED`, `SESSION_PASSWORD_CHANGED`, `SESSION_ENDED`; 401 `UNAUTHORIZED` (no session code) for a missing or unreadable token and for a suspended account (unchanged) |
+| POST | `/api/app/me/reauth` | A wrong password answers `PASSWORD_INCORRECT` | 401 `PASSWORD_INCORRECT`; 401 `UNAUTHORIZED` for a stale or missing access token |
+| POST | `/api/app/me/password` | A wrong current password answers `PASSWORD_INCORRECT` | same as above |
+| POST | `/api/app/settings/changes/{changeId}/approve` | A wrong password answers `PASSWORD_INCORRECT` (settings `api.md` → Error cases) | same as above |
+
+Contract text (`packages/contract/openapi/`): `components/responses.yaml` → `Unauthorized` lists the refresh codes, says which
+refresh 401s carry no session code, and adds `PASSWORD_INCORRECT` for the three password-entry operations. `paths/auth.yaml`
+(refresh) and the operations of the three routes repeat the case in their 401 text. Messages keep their text.
+
+The BFF use of `PASSWORD_INCORRECT` (keep the session only for that code; refresh once and retry once for any other 401) is
+branch C (PRD row "Session persistence web fixes (C)"). Until then the BFF keeps `keepSessionOn401`, so nothing regresses.
+
 # Account links — API (change 2026-12-24, implemented)
 
 After the contract lock, the source of truth is the OpenAPI files (`packages/contract/openapi/paths/auth.yaml`, `employee.yaml`, `user.yaml`). This section lists the delta. Rules: [README.md](README.md) → AA-BR1 to AA-BR20.

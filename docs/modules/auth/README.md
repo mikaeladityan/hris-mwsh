@@ -1066,9 +1066,9 @@ Checked at `staging` `f88b809e` (QA run 2026-12-26; draft `.design-board/qa/sess
 |---|---|---|---|---|
 | SR-BR1 | A revocation stamp is at least 1 ms later than the previous stamp of the account and never earlier than the Postgres clock. So every token issued before the stamp has `iat` at or before it. | H3; D14 | API, SQL | planned |
 | SR-BR2 | Every time that a refresh compares or writes (grace window, rotation `revoked_at`, idle end, absolute end, `last_seen_at`) comes from one Postgres clock read, taken after the account lock. | M6; SP-BR6(a); D14; user Q2 | API, SQL | planned |
-| SR-BR3 | A session end, its activity entry, and (for `REUSE`) its notification commit in one transaction. None of them exists without the others. | M7; SP-BR5; SP-BR20; J02 | API | planned |
+| SR-BR3 | A session end that a refresh makes (`REUSE`, `IDLE`, `ABSOLUTE`, or another reason found at the refresh), its activity entry, and (for `REUSE`) its notification commit in one transaction. None of them exists without the others. Other session ends (logout, remote end, password change, admin events) keep the S02 handler pattern. | M7; SP-BR5; SP-BR20; J02; user Q7 | API | planned |
 | SR-BR4 | A refresh 401 for a token that this API issued names a reason code. A well-formed token whose session or refresh row no longer exists answers `SESSION_ENDED`. A token that the API cannot read answers 401 with no session code. The contract text lists both cases. | M34; SP-BR17; ADR 0032; user Q5 | API, contract | planned |
-| SR-BR5 | A wrong password on the step-up route, the password change, and the settings approval answers 401 with its own stable code (name set in design, for example `PASSWORD_INCORRECT`). A stale access token on these routes keeps the code `UNAUTHORIZED`. | M24; SP-BR12; user Q6 | API, contract | planned |
+| SR-BR5 | A wrong password on the step-up route, the password change, and the settings approval answers 401 with the code `PASSWORD_INCORRECT`. A stale access token on these routes keeps the code `UNAUTHORIZED`. | M24; SP-BR12; user Q6, Q8 | API, contract | planned |
 
 ## SR Acceptance criteria
 
@@ -1085,8 +1085,8 @@ Times are Postgres clock times; `TIMESTAMPTZ(3)` rounds to the millisecond.
 | SR-AC7 | SR-BR3 | Negative: given the same refresh and a failing notification insert, then the transaction rolls back, the answer is 500, and the session stays live. The next presentation ends it with 1 entry and 1 notification. | service test |
 | SR-AC8 | SR-BR4 | Given a session whose rows the cleanup deleted 10 days ago, when its refresh token is presented, then the answer is 401 `SESSION_ENDED`, and the sign-in page shows the `expired` notice. | service test; QA black box |
 | SR-AC9 | SR-BR4 | Negative: given a refresh token that does not decrypt, or no token, then the answer is 401 with no session code, and the sign-in page shows no notice. | service test |
-| SR-AC10 | SR-BR5 | Given a fresh access token, when a wrong password is sent to the step-up route, the password change, or the settings approval, then each answers 401 with the wrong-password code, and the session stays live. | route test |
-| SR-AC11 | SR-BR5 | Negative: given an access token issued before the account stamp, when the correct password is sent to the step-up route, then the answer is 401 `UNAUTHORIZED`, not the wrong-password code. | route test |
+| SR-AC10 | SR-BR5 | Given a fresh access token, when a wrong password is sent to the step-up route, the password change, or the settings approval, then each answers 401 `PASSWORD_INCORRECT`, and the session stays live. | route test |
+| SR-AC11 | SR-BR5 | Negative: given an access token issued before the account stamp, when the correct password is sent to the step-up route, then the answer is 401 `UNAUTHORIZED`, not `PASSWORD_INCORRECT`. | route test |
 
 ## SR Abuse cases
 
@@ -1126,12 +1126,30 @@ Times are Postgres clock times; `TIMESTAMPTZ(3)` rounds to the millisecond.
 - Q5 → a token whose session is gone answers `SESSION_ENDED`; the sign-in page shows the `expired` notice (SR-BR4).
 - Q6 → a wrong password answers 401 with its own code (SR-BR5).
 
+### Design session 2026-12-26 (feature-design, ARC, solo)
+
+- Q7 → SR-BR3 covers only the ends that a refresh makes; other ends keep the S02 handler pattern. The user chose the narrower rule
+  explicitly ("Aturan diubah lewat jalur discovery"): this answer re-confirms Ready for the changed row.
+- Q8 → the wrong-password code is `PASSWORD_INCORRECT` (SR-BR5).
+- Q9 → SR-BR3 writes the activity entry (`LogAsTx`) and the notification (`InsertAndPush`, whose push job goes in with `InsertTx`)
+  in the refresh transaction. No new River job kind.
+
 ### ASSUMPTION rows (the Ready stop shows them)
 
 - A1: the `expired` notice keeps its current text "Sesi Anda sudah mencapai batas waktu. Masuk lagi untuk melanjutkan."
   (`login-notice.ts:42-45`). A new text is a web change for branch C.
 - A2: under SR-BR3, a failing notification insert rolls back the reuse end (SR-AC7); the session stays live until the next
   presentation of the old token ends it.
+
+## SR SOP decisions
+
+| Choice | Rule |
+|---|---|
+| One Postgres clock read after the account lock for every refresh decision | D14 (SR-BR2) |
+| The revocation stamp moves at least 1 ms; no schema change | D13, D14 (SR-BR1) |
+| The refresh end follow-ups commit in the refresh transaction; no new job kind | J02, ADR 0034 `InsertTx` (SR-BR3) |
+| Other session ends keep the activity in the handler after the commit | S02 (SR-BR3, user Q7) |
+| New 401 codes are additive; status codes stay | H06, ADR 0032 (SR-BR4, SR-BR5) |
 
 ## SR Ready
 
