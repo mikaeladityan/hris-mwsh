@@ -69,3 +69,6 @@ its hand-off.
 | task | T1 | claude:opus-5.5 | `7e272ee7` → `ab329550` | the T1 Verification commands | 0 | no match; positive control 2; `check:skills` 0 error; `check:workflow` 0 error |
 | review-DESIGN | r1 | codex:gpt-6.2-astra high | `99970271` → `a83f4f53` | `codex exec -s read-only` | REVISE on `99970271`; 0 high, 5 medium | [r1](../reviews/2026-12-26-bug-report-before-approval-design-r1.md) |
 | review-DESIGN | r2 | codex:gpt-6.2-astra high | `a83f4f53` → this commit | `codex exec -s read-only` | REVISE on `a83f4f53`; 0 high, 3 medium | [r2](../reviews/2026-12-26-bug-report-before-approval-design-r2.md) |
+| review-DESIGN | r3 | codex:gpt-6.2-astra high | `4833e99b` | `codex exec -s read-only` | APPROVED on `4833e99b`; 0 high, 0 medium | [r3](../reviews/2026-12-26-bug-report-before-approval-design-r3.md); the r2 fix commit is `4833e99b` |
+| self-review ARC | T3 | claude:opus-5.5 | – | workflow docs self-check (`.agents/prompt-review.md`): sentence length, twin files | – | no long sentence; `branch-finish` §1 and §3, `POLICY.md` items 3 and 4, flow §7, `prompt-review` agree |
+| hand-off | T3 | claude:opus-5.5 | – | `branch-finish`; PR; merge when `ci-ok` is green | – | – |
