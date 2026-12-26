@@ -175,8 +175,9 @@ this order:
    - `bugfix`: the normal loop (`orchestrator/references/review-loop.md`), review cap 5.
    - `hotfix`: the same loop, review cap 2. If round 2 is not `APPROVED`, stop and report to the
      user. The user decides one of two paths. Never close the gate on a commit the reviewer did not see.
-     - Ship: list the open findings in the PR. The readiness stays at "Ready for PR"; `POLICY.md`
-       → Manual merge rule decides the merge. Record the decision in a ledger row.
+     - Ship: list the open findings in the PR. The readiness is at most "Ready for PR"; the
+       verify evidence sets it (`branch-finish` §4). `POLICY.md` → Manual merge rule decides the
+       merge. Record the decision in a ledger row.
      - Continue: the loop goes on, on the same `hotfix/` branch, with review cap 5. This is a user
        exception to `.agents/prompt-review.md` rule 5. Write the decision in the bug report and
        commit it before the next round.
@@ -190,9 +191,9 @@ So the report is complete before the CODE round that approves it:
 
 1. After the §7 security gate, run the close-out below once. Then write the report into the plan
    mini's `## Record`. Commit it before the first CODE round.
-2. A round answers `REVISE`: commit the fix first. Run the affected §7 checks on it. When a line of
-   the report changes, commit the updated report with the new SHA and the new output. Record a
-   lesson of the round in the fix commit (L032) and update `Lessons:`. Then send that HEAD to the
+2. A round answers `REVISE`: commit the fix first. Put a lesson of the round in that commit (L032).
+   Run the affected §7 checks on it. When a line of the report changes, commit the updated report.
+   It holds the new SHA, the new output, and the new `Lessons:` line. Then send that HEAD to the
    next round.
 3. After the final `APPROVED`, do not edit `## Record`. Add only ledger rows and review files. A
    lesson or a report change after the `APPROVED` needs a new CODE round.
