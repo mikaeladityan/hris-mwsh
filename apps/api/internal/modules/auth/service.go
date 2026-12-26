@@ -261,7 +261,7 @@ type refreshState struct {
 	// denied is the 401 to answer after the transaction committed. The transaction commits first when the state
 	// changed (a session ended), so the end is never lost.
 	denied *httpx.AppError
-	// ended names the reason when this call ended the session, so the caller writes the activity entry.
+	// ended names the reason when this call ended the session, so the caller writes the activity entry in the same transaction.
 	ended string
 	label string
 }
@@ -298,13 +298,14 @@ func (s *service) Refresh(ctx context.Context, raw, attemptID string, dev Device
 		}
 		var err error
 		st, err = s.decideRefresh(ctx, tx, claims, attemptID, dev)
-		return err
+		if err != nil || st.ended == "" {
+			return err
+		}
+		// SR-BR3: the end, its activity entry, its notification, and its push job commit together or not at all.
+		return s.recordEnd(ctx, tx, rec.AccountID, st)
 	})
 	if err != nil {
 		return RefreshResult{}, err
-	}
-	if st.ended != "" {
-		s.afterEnd(ctx, rec.AccountID, st)
 	}
 	if st.denied != nil {
 		return RefreshResult{}, st.denied
@@ -494,27 +495,31 @@ func (s *service) grace(ctx context.Context, tx pgx.Tx, q *store.Queries, t1 sto
 	return refreshState{result: session}, err
 }
 
-// afterEnd writes what follows an end that a refresh made: the activity entry, and for reuse one notification to the
-// account (SP-BR5, SP-BR20). Both are best effort: the end is committed already and the 401 does not wait on them.
-func (s *service) afterEnd(ctx context.Context, accountID string, st refreshState) {
-	email, err := store.New(s.pool).GetAccountEmail(ctx, accountID)
+// recordEnd writes what belongs to an end that a refresh made, in the transaction of that end: the activity entry, and
+// for reuse one notification row with its push job (SR-BR3, SP-BR5, SP-BR20; J02). An error rolls the whole end back:
+// the answer is 500, and the next presentation of the token ends the session again.
+func (s *service) recordEnd(ctx context.Context, tx pgx.Tx, accountID string, st refreshState) error {
+	email, err := store.New(tx).GetAccountEmail(ctx, accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The account is gone: no actor email for the entry, and no row to notify.
+		return nil
+	}
 	if err != nil {
-		s.log.ErrorContext(ctx, "could not read the account of an ended session", "error", err.Error())
-		return
+		return fmt.Errorf("auth: read the account of an ended session: %w", err)
 	}
 	if text, ok := endActivity[st.ended]; ok {
-		s.logActivity(ctx, email, activity.Logout, text)
+		if err := s.activity.LogAsTx(ctx, tx, email, "", activity.Logout, text); err != nil {
+			return fmt.Errorf("auth: write the end activity: %w", err)
+		}
 	}
 	if st.ended != devicesession.ReasonReuse {
-		return
+		return nil
 	}
-	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		return s.pusher.InsertAndPush(ctx, tx, s.now(), []string{accountID},
-			"Sesi dihentikan demi keamanan", "Sesi di "+st.label+" dihentikan demi keamanan.", "/me")
-	})
-	if err != nil {
-		s.log.ErrorContext(ctx, "could not write the reuse notification", "error", err.Error())
+	if err := s.pusher.InsertAndPush(ctx, tx, s.now(), []string{accountID},
+		"Sesi dihentikan demi keamanan", "Sesi di "+st.label+" dihentikan demi keamanan.", "/me"); err != nil {
+		return fmt.Errorf("auth: write the reuse notification: %w", err)
 	}
+	return nil
 }
 
 // Logout revokes the whole family of the refresh token and returns the email of the account for the

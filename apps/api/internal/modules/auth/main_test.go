@@ -113,6 +113,12 @@ type env struct {
 // tune changes the config before the module reads it.
 func newEnv(t *testing.T, tune ...func(*config.Config)) *env {
 	t.Helper()
+	return newEnvWithDeps(t, nil, tune...)
+}
+
+// newEnvWithDeps is newEnv with a hook that changes the deps (for example the Pusher) before the module reads them.
+func newEnvWithDeps(t *testing.T, tuneDeps func(*deps.Deps), tune ...func(*config.Config)) *env {
+	t.Helper()
 	pool := dbtest.Pool(t)
 	dbtest.ResetAccessData(t, pool)
 	mustExec(t, pool, `TRUNCATE logging_activities, notifications, auth_sessions`)
@@ -157,6 +163,9 @@ func newEnv(t *testing.T, tune ...func(*config.Config)) *env {
 		Guard:    middleware.NewGuard(middleware.GuardOptions{DB: pool, Tokens: tokens, ActAs: rbac.NewActAsStore(rdb)}),
 		Validate: validate,
 		Now:      clk.Now,
+	}
+	if tuneDeps != nil {
+		tuneDeps(&d)
 	}
 	mux := httpx.NewRouter()
 	checks := &atomic.Int64{}
