@@ -44,7 +44,10 @@ Coverage: flow §2.1 and §7, the plan mini template, `branch-finish` §1 and §
 
 ## Record
 
-Verify output of T1: PENDING (written before the final review round).
+Verify output of T1 on `08b19afe`:
+- the no-match grep: exit 1
+- the positive control: 1 hit in each of `docs/ai-development-flow.md`, `plan-mini.md`, and `branch-finish/SKILL.md`
+- `bun run check:skills`: 39 skills, 0 error · `bun run check:workflow`: 0 error
 
 QA report: n/a — agent-doc change; no endpoint, screen, or form.
 
@@ -57,3 +60,4 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:opus-5.5 | `c24371f9` → `08b19afe` | the T1 Verification commands | 0 | no match; 1 hit per file; `check:skills` 0 error; `check:workflow` 0 error |
