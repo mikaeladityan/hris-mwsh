@@ -13,7 +13,7 @@ The plan mini template had no `Coverage:` placeholder, and no file defined the l
 
 ## Rule
 
-Write the plan mini Coverage line with the C1–C13 categories of feature-discovery coverage.md, grouped by status.
+Write the Fast plan mini Coverage line with the C1–C13 categories of feature-discovery coverage.md, grouped by status.
 
 ## Guard
 

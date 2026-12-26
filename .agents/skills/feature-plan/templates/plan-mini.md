@@ -16,8 +16,8 @@ the expected result with its source (doc, test, or the user's confirmation), the
 `path:line`, and the fix. Link the module doc section the change follows.>
 
 Coverage: <Fast only. Group the categories C1–C13 of `feature-discovery/references/coverage.md` §1 by
-status: `Clear — C1 (<source>), C3 (<source>); Partial — <ids or none>; Missing — <ids or none>;
-N/A — C2, C5–C10 (<reason>)`. Ask one question round for each `Missing` category (`feature-discovery`).>
+status. Format: Clear — C1 (source), C3 (source); Partial — ids or none; Missing — ids or none; N/A —
+ids (reason). If any category is Missing, ask about all of them in one round (`feature-discovery`).>
 
 ## Tasks
 
