@@ -138,4 +138,4 @@ Section result: F1 closed. The orchestrator decided to fix it in the code, not i
 
 Re-review: CODE r1 item Q. The fix 2b commits are `c0998977`, `a213c135`, `bda2cc74`, and `b96c8715`. They change test files only; no production code changed.
 
-Section result: the wording of check 3 is corrected. A failed rollback gives the T1 request a 500, and the family stays live after the rollback. A later presentation of T1 ends the family once the writes succeed. The earlier text said that no session lives longer because of it; that was too strong. Security impact: none, because the code did not change. The final status stays `Status: PASS` above.
+Section result: the wording of check 3 is corrected. When a write fails, the transaction rolls back. T1 receives 500, and the family remains live. A later presentation of T1 ends the family once the writes succeed. The earlier text said that no session lives longer because of it; that was too strong. Security impact: none, because the code did not change. The final status stays `Status: PASS` above.
