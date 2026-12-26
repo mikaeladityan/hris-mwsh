@@ -112,4 +112,12 @@ Result: clean. [Certain]
 
 ## Scan
 
-The output of `bun run check:security` follows in the section below.
+Command (after `git fetch origin main staging`, evidence committed as `0fedfd0a`):
+`bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`
+
+```
+$ bun scripts/check-security-quality.ts --base "f88b809edecf1a163fded399aefb444ff748961c" --head HEAD
+security-quality: PASS (47 changed files, 1 security scope(s))
+```
+
+Exit code: 0.
