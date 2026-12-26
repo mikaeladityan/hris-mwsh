@@ -64,7 +64,7 @@ Result: clean. [Certain]
 
 1. Authorization (S01, S05): no route chain changed. `routes.go` adds only the unexported constructor. `/api/auth/refresh` stays public by design (S24) behind the BFF credential and its rate limit. The three password-entry routes keep their chains; only the error code changed. A stale token still answers `UNAUTHORIZED` before the handler runs (SR-BR5).
 2. SQL (D04, D05, D09): all SQL is in `queries.sql` with `sqlc.arg`. The three new queries are single-row and bounded; no loop query was added.
-3. Integrity and races (D03, D14, J02): every stamp writer keeps the account lock. `+ 1 ms` makes the stamp strictly increase, so a token that was issued after the previous stamp does not survive the next one (SR-BR1). The refresh decision time is read once under the lock (SR-BR2). The end, activity, notification, and push job use `InsertAndPush` on the same `tx` (J02). An error rolls back all of them: the answer is 500 and the next presentation ends the session again. This fails closed (no session lives longer because of it).
+3. Integrity and races (D03, D14, J02): every stamp writer keeps the account lock. `+ 1 ms` makes the stamp strictly increase, so a token that was issued after the previous stamp does not survive the next one (SR-BR1). The refresh decision time is read once under the lock (SR-BR2). The end, activity, notification, and push job use `InsertAndPush` on the same `tx` (J02). An error rolls back all of them: the T1 request gets 500 and the family stays live after the rollback. A later presentation of T1 ends the family once the writes succeed. The family stays live until then; no end is lost.
 4. Revocation (S25, L276): the stamp comes from the Postgres clock in the revoking transaction. `AccountTokenIssuedAtFrom` reads no clock. A null stamp is ignored by `GREATEST`.
 5. Data exposure (S03, E04): errors carry no database text. 500 answers come from `fmt.Errorf` wrapped errors through the standard handler.
 6. Input (H02, H03): no new input.
@@ -133,3 +133,9 @@ Section result: F1 closed. The orchestrator decided to fix it in the code, not i
 - GREEN: the same four tests pass after the code change, with `TestSRAC8_SessionRowGoneWithALiveTokenRowAnswersSessionEnded` still green.
 - Track checks after the fix, all exit code 0: `bun run --cwd apps/api gate` (0 issues), `go test -race -count=1` of auth, me, settings, rbac, devicesession, and httpx/..., and `bun run check:parity` (0 error, 0 warn).
 - Security impact: none. The code is the same as before; only the message text returns to its older value.
+
+## Re-review (CODE r1 fix 2b)
+
+Re-review: CODE r1 item Q. The fix 2b commits are `c0998977`, `a213c135`, `bda2cc74`, and `b96c8715`. They change test files only; no production code changed.
+
+Section result: the wording of check 3 is corrected. A failed rollback gives the T1 request a 500, and the family stays live after the rollback. A later presentation of T1 ends the family once the writes succeed. The earlier text said that no session lives longer because of it; that was too strong. Security impact: none, because the code did not change. The final status stays `Status: PASS` above.
