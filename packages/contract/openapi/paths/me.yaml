@@ -166,7 +166,8 @@
     tags: [me]
     summary: Change the password of the token account
     description: >-
-      A wrong current password answers 401 (`Current password is incorrect`). It clears `must_change_password`.
+      A wrong current password answers 401 `PASSWORD_INCORRECT` (`Current password is incorrect`). A stale or missing
+      access token answers 401 `UNAUTHORIZED`; an ended act-as session answers 401 `ACT_AS_ENDED`. It clears `must_change_password`.
       It ends every other session of the account and every old refresh token, and keeps the device that changed the
       password signed in: the answer is the new session of that device (session persistence SP-BR10). The old refresh
       token of the caller answers 401 afterwards, so the BFF must store the new tokens.
@@ -220,7 +221,9 @@
     summary: Enter the password again (step-up)
     description: >-
       Checks the password of the token account and sets `reauth_at` of the session of the token. Routes with the guard
-      `step-up` then pass for 5 minutes (SP-BR12). A wrong password answers 401 and the BFF keeps the session. A rate limiter
+      `step-up` then pass for 5 minutes (SP-BR12). A wrong password answers 401 `PASSWORD_INCORRECT` and the BFF keeps the
+      session. A session that ended during the check answers 401 `SESSION_ENDED`. A stale or missing access token answers
+      401 `UNAUTHORIZED`; an ended act-as session answers 401 `ACT_AS_ENDED`. A rate limiter
       (`auth-reauth`, 5 per 300 s per session) answers 429.
     x-permission: "-"
     x-guards: [forbid-act-as]
