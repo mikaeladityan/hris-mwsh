@@ -195,3 +195,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | self-review QA | T18 | claude:opus-5.5 | `8a3d5958` | `docs/qa/README.md` → Findings and result | – | every SR-AC has a BB row (16), every SR-BR and SR-AB a WB row (9), every finding a status; cell counts match the headers |
 | review-QA | r1 | codex:gpt-6.2-astra high | `a78f6ead` | `codex exec -s read-only` | REVISE on `a78f6ead`; 0 high, 4 medium | [r1](../reviews/2026-12-26-session-persistence-retro-defects-qa-final-r1.md) |
 | correction | review-CODE be r1 | claude:opus-5.5 | – | – | – | the review-CODE be r1 row says 16 medium; the record holds 24 raw medium findings, 12 after deduplication (QA review r1 F7) |
+| launch | QA fix 7 | claude:sonnet (Orca worker) | `ea72af33` | worker-start, spec /tmp/sp-retro/spec-fix7.md | – | SR-AC6 xmin; SR-BR1 clock side per writer |
