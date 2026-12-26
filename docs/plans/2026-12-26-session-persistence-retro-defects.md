@@ -149,3 +149,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | launch | T4 | claude:opus (Orca worker) | `bb4b5516` | worker-start dispatch `ctx_0910db1b295b`, spec /tmp/sp-retro/spec-T4.md | – | contract lock started in `sp-retro-contract` |
 | task | T4 | claude:opus (Orca worker) | `bb4b5516` → `1350eefd` | `bun run --cwd packages/contract gate`; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck` | 0; 0; 0 | worker report; the orchestrator reran the contract gate: 70 pass, 0 fail; 7 files, all in the contract ownership row |
 | hand-off | T6 | claude:opus-5.5 | `1350eefd` → `b90a4023` | `git merge --no-ff` | 0 | contract SHA recorded; next BE (Mikael) |
+| launch | T7 | claude:sonnet (Orca worker) | `b90a4023` | worker-start, spec /tmp/sp-retro/spec-T7.md | – | be track started in `sp-retro-be` (fork SHA) |
