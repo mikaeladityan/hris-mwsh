@@ -8,7 +8,7 @@ Modules: `-`
 - Goal: flow §2 (Fast row) asks for a `Coverage:` line in the plan mini `## Design`. `feature-discovery` points to it.
   The template has no placeholder, and no file defines its format.
 - Expected result: the template has the `Coverage:` placeholder with its format; `feature-plan` → Plan mini step 2 names it.
-- Non-goals: no edit of existing plans. Four plans of 2026-12-26 used `Coverage:` as a list of checked files; they stay as records.
+- Non-goals: no edit of existing plans. Three plans of 2026-12-26 used `Coverage:` as a list of checked files, and three had none; they stay as records.
 
 ## Design
 
@@ -43,11 +43,14 @@ Coverage: Clear — C1 (flow §2 Fast row), C3 (Non-goals), C11 (`feature-plan`,
 
 ## Record
 
-Task Verification output of T1: PENDING (committed before the first review round, flow §2.1).
+Task Verification output of T1 on `73226af1`:
+- ``rg -c -e '^Coverage: ' .agents/skills/feature-plan/templates/plan-mini.md``: 1
+- ``rg -c -e 'Coverage:' .agents/skills/feature-plan/SKILL.md``: 1
+- `bun run check:skills`: 39 skills, 0 error · `bun run check:workflow`: 0 error · `lessons.ts check`: ok
 
 QA report: n/a — agent-doc change; no endpoint, screen, or form.
 
-Lessons: L617 (four plans used `Coverage:` as a list of checked files)
+Lessons: L617 (plan minis used `Coverage:` as a file list, or left it out)
 
 ## Ledger
 
@@ -56,3 +59,4 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:opus-5.5 | `51df2ddb` → `73226af1` | the T1 Verification commands | 0 | 1; 1; `check:skills` 0 error; `check:workflow` 0 error; L617 |
