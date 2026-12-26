@@ -203,3 +203,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-CODE branch | r6 | codex:gpt-6.2-astra high | `9591be4b` | `codex exec -s read-only` (scope-limited after the cap) | APPROVED on `9591be4b`; 0 high, 0 medium | [r6](../reviews/2026-12-26-session-persistence-retro-defects-code-branch-r6.md) |
 | review-QA | r2 | codex:gpt-6.2-astra high | `ac3e268f` | `codex exec -s read-only` | APPROVED on `ac3e268f`; 0 high, 0 medium; 4 low wording fixed in the report | [r2](../reviews/2026-12-26-session-persistence-retro-defects-qa-final-r2.md) |
 | qa | end stop | claude:opus-5.5 | `d3826d03` | – | – | user: black box OK (signed); Q3 and Q4 to be fixed before the PR (QA fix 9) |
+| launch | QA fix 9 | claude:sonnet (Orca worker) | `a6ff401e` | worker-start, spec /tmp/sp-retro/spec-fix9.md | – | Q3 recordEnd gone account → error; Q4 idle 401 side with a skewed host |
