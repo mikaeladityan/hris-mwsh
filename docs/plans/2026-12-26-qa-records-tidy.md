@@ -7,7 +7,7 @@ Modules: [attendance](../modules/attendance/README.md), [leave](../modules/leave
 
 - Goal: the QA records on `staging` do not match the merged work.
 - Expected result: each PRD row and QA report shows the real QA state of the code on `staging`.
-- Non-goals: no product code change. No new black box run. No QA review of the two rows with status `qa`
+- Non-goals: no product code change. No black box run beyond the rows of Q1–Q4. No QA review of the two rows with status `qa`
   (session persistence, Data Master import). No change to `main` or a release PR.
 
 ## Design
@@ -21,9 +21,12 @@ Modules: [attendance](../modules/attendance/README.md), [leave](../modules/leave
 3. `docs/qa/2026-12-25-attendance-mobile-redesign.md`: Result FAIL, Q1–Q4 open. PRs #135 (Q1),
    #136 (Q4), #137 (Q2), and #138 (Q3) merged into `staging`. Set each status to "fixed in `<merge sha>`
    (PR #n)". Check WB13, WB15, and WB17 again on `staging` by code and test name. Keep each BB row
-   FAIL with a note: a re-run is needed (L379: PASS needs a saved assertion). Do not edit the
-   historical rows; add a `## Follow-up 2026-12-26` section. The Result stays FAIL: BB rows of Q1–Q4
-   need a re-run, and BB43–BB45 fail on low findings Q7–Q9.
+   as it was. Do not edit the historical rows; add a `## Follow-up 2026-12-26` section.
+4. Re-run BB13, BB14, BB18, BB20, BB27, BB28, and BB47 on `staging` (user yes at the Plan stop,
+   2026-12-26). The old harness is gone, so build a new one in `.design-board/qa/attendance-mobile-rerun/`:
+   Playwright Chromium, Pixel 7 profile, fake camera, emulated position, offline switch, and a
+   saved assertion per Expected clause (L379). Run API, worker, BFF, and MinIO on a copy of the
+   development database (`createdb -T`). The Result stays FAIL while BB43–BB45 fail on low findings Q7–Q9.
 
 ## Tasks
 
@@ -31,15 +34,15 @@ Modules: [attendance](../modules/attendance/README.md), [leave](../modules/leave
 |---|---|---|---|---|---|---|---|
 | T1 | docs | ARC | docs | `docs/prd/README.md` | `module-documentation` | `rg -c -e 'QA review pending' docs/prd/README.md` prints nothing and exits 1; positive control `rg -c -e 'qa/2026-12-24-time-off.md' docs/prd/README.md` prints 8 or more | – |
 | T2 | qa | QA | docs | `docs/qa/2026-12-25-attendance-mobile-redesign.md`, `docs/qa/2026-12-23-attendance.md` | `none (QA checklist: docs/qa/README.md)` | `rg -n -e '^- Result' docs/qa/2026-12-23-attendance.md docs/qa/2026-12-25-attendance-mobile-redesign.md` matches the Sign-off and Follow-up sections; `rg -c -e 'fixed in' docs/qa/2026-12-25-attendance-mobile-redesign.md` is 6 or more | – |
-| T3 | qa | QA | hand-off | – | `none (hand-off)` | self-review against `docs/qa/README.md` → Findings and result; end stop to the user (stop before push) | T1, T2 |
+| T3 | qa | QA | docs | `docs/qa/2026-12-25-attendance-mobile-redesign.md` (Follow-up BB table); harness in `.design-board/qa/attendance-mobile-rerun/` (gitignored) | `frontend-testing`, `none (QA checklist: docs/qa/README.md)` | `results.tsv` of the harness has one PASS or FAIL line per Expected clause of the 7 rows; the Follow-up table quotes each line; self-review against `docs/qa/README.md` → Findings and result; hand-off: end stop to the user (stop before push) | T2 |
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: PENDING (revision 1: T3 re-runs the BB rows of Q1–Q4, user answer 2026-12-26)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
+- Main executor: claude:opus-5.5 (this session, user answer 2026-12-26)
 - Code reviewer: none (docs job; no agent docs touched, flow §2.0)
 - Review cap: 0
 - Finish: stop before push
