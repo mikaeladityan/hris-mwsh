@@ -278,15 +278,27 @@ func notRecognized() *httpx.AppError { return httpx.Unauthorized("Refresh token 
 // session, so the session ended: SESSION_ENDED. A token of a missing or inactive account has no code (SR-BR4): the
 // account delete removed the rows, and an inactive account has no session to report. The error is the 401, or a read error.
 func rowGone(ctx context.Context, d devicesession.DBTX, claims platformauth.RefreshClaims) error {
-	acc, err := devicesession.Account(ctx, d, claims.Sub)
+	active, err := accountIsActive(ctx, d, claims.Sub)
 	switch {
-	case err == nil && isActive(acc.Status):
+	case err != nil:
+		return fmt.Errorf("auth: read account of a deleted token row: %w", err)
+	case active:
 		// The code is SESSION_ENDED; the message keeps its old text, as the contract says (T12 F1).
 		return httpx.Unauthorized("Refresh token not recognized", "SESSION_ENDED")
-	case err == nil, errors.Is(err, pgx.ErrNoRows):
-		return notRecognized()
 	}
-	return fmt.Errorf("auth: read account of a deleted token row: %w", err)
+	return notRecognized()
+}
+
+// accountIsActive reads the account status. A missing account is not active and is no error.
+func accountIsActive(ctx context.Context, d devicesession.DBTX, id string) (bool, error) {
+	acc, err := devicesession.Account(ctx, d, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return isActive(acc.Status), nil
 }
 
 func pgTime(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
@@ -367,6 +379,14 @@ func (s *service) decideRefresh(ctx context.Context, tx pgx.Tx, claims platforma
 	sess, err := q.GetAuthSessionByFamily(ctx, cur.FamilyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A family that the backfill skipped: no row means no session (data.md → Rollback).
+		// SR-BR4: an inactive or missing account has no session to report, so its answer has no session code.
+		active, err := accountIsActive(ctx, tx, claims.Sub)
+		if err != nil {
+			return refreshState{}, fmt.Errorf("auth: read account of a missing session: %w", err)
+		}
+		if !active {
+			return refreshState{denied: notRecognized()}, nil
+		}
 		return refreshState{denied: endedError("")}, nil
 	}
 	if err != nil {

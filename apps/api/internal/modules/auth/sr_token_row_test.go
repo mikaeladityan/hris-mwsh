@@ -51,6 +51,18 @@ func TestSRAC8_SessionRowGoneWithALiveTokenRowAnswersSessionEnded(t *testing.T) 
 	wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", "SESSION_ENDED", "Session ended")
 }
 
+// SR-BR4: a live token row with its session row gone, for an inactive account, has no session code.
+// A missing account with a live token row cannot exist: refresh_tokens.account_id is ON DELETE CASCADE,
+// so the account delete removes the row first (TestSRAC9_AMissingAccountAnswersNoSessionCode covers that path).
+func TestSRBR4_SessionRowGoneWithALiveTokenRowOfAnInactiveAccountAnswersNoSessionCode(t *testing.T) {
+	e := newEnv(t)
+	rt := str(t, e.liveSession("acc", nowMS()), "refreshToken")
+	mustExec(t, e.pool, `DELETE FROM auth_sessions WHERE family_id = $1`, e.familyOf(rt))
+	mustExec(t, e.pool, `UPDATE accounts SET status = 'SUSPENDED' WHERE id = 'acc'`)
+
+	wantNoSessionCode(t, e, map[string]string{"refreshToken": rt}, "Refresh token not recognized")
+}
+
 // SR-AC9: a missing account is no session end. The rows went with the account.
 func TestSRAC9_AMissingAccountAnswersNoSessionCode(t *testing.T) {
 	e := newEnv(t)
