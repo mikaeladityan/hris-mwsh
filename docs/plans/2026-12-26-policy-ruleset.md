@@ -58,3 +58,6 @@ its hand-off.
 | review-DESIGN | r1 | codex:gpt-6.2-astra high | `9b58902b` → `183ed1b9` | `codex exec -s read-only` | REVISE on `9b58902b`; 0 high, 3 medium | [r1](../reviews/2026-12-26-policy-ruleset-design-r1.md) |
 | review-DESIGN | r2 | codex:gpt-6.2-astra high | `183ed1b9` → `dbccf2a8` | `codex exec -s read-only` | REVISE on `183ed1b9`; 0 high, 2 medium | [r2](../reviews/2026-12-26-policy-ruleset-design-r2.md) |
 | review-DESIGN | r3 | codex:gpt-6.2-astra high | `dbccf2a8` → this commit | `codex exec -s read-only` | REVISE on `dbccf2a8`; 0 high, 2 medium | [r3](../reviews/2026-12-26-policy-ruleset-design-r3.md) |
+| review-DESIGN | r4 | codex:gpt-6.2-astra high | `d9f9f958` | `codex exec -s read-only` (scope-limited, review-loop step 7) | APPROVED on `d9f9f958`; 0 high, 0 medium | [r4](../reviews/2026-12-26-policy-ruleset-design-r4.md) |
+| self-review ARC | T3 | claude:opus-5.5 | – | workflow docs self-check (`.agents/prompt-review.md`): sentence length, twin files | – | no long prose sentence; twins in `docs/testing/ci.md`, flow §2.0.1, `branch-finish` §6, `github-tracking` agree |
+| hand-off | T3 | claude:opus-5.5 | – | `branch-finish`; PR; merge when `ci-ok` is green | – | – |
