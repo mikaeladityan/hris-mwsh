@@ -15,16 +15,16 @@ Modules: `-`
 The categories are C1–C13 of `.agents/skills/feature-discovery/references/coverage.md` §1, with the statuses `Clear`, `Partial`, `Missing`, and `N/A`.
 
 1. Template `plan-mini.md` → `## Design`: add a `Coverage:` line that groups the categories by status. A `Clear` category
-   names its source in the Design lines; `N/A` gives one reason. A `Missing` category gets one question round (`feature-discovery`).
+   names its source; `N/A` gives a reason. If any category is Missing, ask about all of them in one round (`feature-discovery`).
 2. `feature-plan` → Plan mini step 2: say that a Fast Design ends with that line.
 
-Coverage: Clear — C1 (flow §2 Fast row), C3 (Non-goals), C11 (`feature-plan`, `feature-discovery`), C12 (`coverage.md` §1), C13 (T1); N/A — C2, C4–C10 (template text only, no product behavior).
+Coverage: Clear — C1 (flow §2 Fast row), C3 (Non-goals), C11 (`feature-plan`, `feature-discovery`), C13 (T1); Partial — none; Missing — none; N/A — C2, C4–C10, C12 (workflow text only: no product behavior and no product term).
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | docs | `.agents/skills/feature-plan/templates/plan-mini.md`, `.agents/skills/feature-plan/SKILL.md` | `feature-plan`, `feature-discovery` | ``rg -c -e '^Coverage: ' .agents/skills/feature-plan/templates/plan-mini.md`` prints 1; ``rg -c -e 'Coverage:' .agents/skills/feature-plan/SKILL.md`` prints 1 or more; `bun run check:skills`; `bun run check:workflow` | – |
+| T1 | docs | ARC | docs | `.agents/skills/feature-plan/templates/plan-mini.md`, `.agents/skills/feature-plan/SKILL.md`, `docs/lessons/L617-plan-mini-coverage-categories.md`, `docs/lessons/README.md` | `feature-plan`, `feature-discovery` | ``rg -c -e '^Coverage: ' .agents/skills/feature-plan/templates/plan-mini.md`` prints 1; ``rg -c -e 'Coverage:' .agents/skills/feature-plan/SKILL.md`` prints 1 or more; `bun run check:skills`; `bun run check:workflow` | – |
 | T2 | docs | ARC | docs | `docs/reviews/2026-12-26-plan-mini-coverage-design-r<n>.md` | `none (cross-model DESIGN review, .agents/prompt-review.md)` | the reviewer answers APPROVED on the last commit that changes a reviewed file; later commits add only review files and ledger rows (`POLICY.md` item 3) | T1 |
 | T3 | docs | ARC | hand-off | – | `none (hand-off)` | `branch-finish`; end stop to the user | T2 |
 
@@ -43,7 +43,7 @@ Coverage: Clear — C1 (flow §2 Fast row), C3 (Non-goals), C11 (`feature-plan`,
 
 ## Record
 
-Task Verification output of T1 on `73226af1`:
+Task Verification output of T1 on `31a45785`:
 - ``rg -c -e '^Coverage: ' .agents/skills/feature-plan/templates/plan-mini.md``: 1
 - ``rg -c -e 'Coverage:' .agents/skills/feature-plan/SKILL.md``: 1
 - `bun run check:skills`: 39 skills, 0 error · `bun run check:workflow`: 0 error · `lessons.ts check`: ok
@@ -60,3 +60,4 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | task | T1 | claude:opus-5.5 | `51df2ddb` → `73226af1` | the T1 Verification commands | 0 | 1; 1; `check:skills` 0 error; `check:workflow` 0 error; L617 |
+| review-DESIGN | r1 | codex:gpt-6.2-astra high | `fa84d1b4` → this commit | `codex exec -s read-only` | REVISE on `fa84d1b4`; 0 high, 4 medium | [r1](../reviews/2026-12-26-plan-mini-coverage-design-r1.md); no lesson: wording and scope findings, fixed at the source |
