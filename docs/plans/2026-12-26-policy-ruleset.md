@@ -41,6 +41,12 @@ Evidence (GitHub API, 2026-12-26): ruleset id 30540719, `enforcement: active`, i
 - Team mode: solo
 - Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
 
+## Record
+
+QA report: n/a — records change; no endpoint, screen, or form.
+
+Lessons: none — no incident; the GitHub change followed the user's choice.
+
 ## Ledger
 
 Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
@@ -48,9 +54,5 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-
-## Record
-
-QA report: n/a — records change; no endpoint, screen, or form.
-
-Lessons: none — no incident; the GitHub change followed the user's choice.
+| execute | T1 | claude:opus-5.5 | `ba7621c6` → `9b58902b` | the T1 Verification commands | 0 | grep exits 1; positive control 2; `check:workflow` 0 error |
+| review DESIGN r1 | T2 | codex:gpt-6.2-astra high | `9b58902b` → `183ed1b9` | `codex exec -s read-only` | 0 | REVISE, 3 medium + 2 low; 4 accepted, F3 rejected then accepted in r2 ([r1](../reviews/2026-12-26-policy-ruleset-design-r1.md)) |
