@@ -266,7 +266,8 @@ Then the branch:
   at another SHA, report that SHA. Keep the branch.
 - Setting off: do not delete the remote branch. A plain delete can remove a commit that arrived
   after the check. The agent permissions deny `--force-with-lease` (`git push --force*`). When the
-  branch exists, tell the user its name and SHA. The user deletes it on GitHub.
+  branch exists at the head SHA, tell the user its name and SHA. The user decides whether to delete
+  it on GitHub. When it exists at another SHA, report the branch name and both SHAs. Keep the branch.
 - The local branch: ask the user. On `ya`, switch every worktree away from it. Then run
   `git branch -d <branch>`.
 
