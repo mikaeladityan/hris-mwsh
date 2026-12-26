@@ -10,6 +10,9 @@ export const SettingsIdempotencyKeySchema = z
 
 export const SettingsGuidSchema = z.string({ message: "ID harus berupa teks" }).guid("ID tidak valid");
 
+/** The scope levels of a Settings value: the values of the contract enum `SettingsScopeLevel`. */
+export const SCOPE_LEVELS = ["global", "company", "location", "division", "position", "employee_type", "leave_type", "employee"] as const;
+
 /** `YYYY-MM-DD`, a real calendar date. */
 export const SettingsDateSchema = z.iso.date("Tanggal tidak valid");
 

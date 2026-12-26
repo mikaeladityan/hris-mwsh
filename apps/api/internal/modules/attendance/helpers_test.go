@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
 
@@ -33,6 +34,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
 const (
@@ -55,16 +57,34 @@ type fakePlanned struct {
 	starts  []time.Time
 	// nextErr, when set, makes NextPlannedStart fail. A Clock In reads it only in the rebuild of its own record.
 	nextErr error
+	// nextSQLFailFor and resolveSQLFailFor name an employee. The reader runs a statement that fails inside the database
+	// (division by zero) on the transaction it receives, so the transaction is aborted unless a savepoint holds the failure.
+	// A Go error leaves the transaction usable and cannot prove a savepoint (tobd-r3-r3-s1-F2).
+	nextSQLFailFor, resolveSQLFailFor string
 }
 
-func (f *fakePlanned) ResolveWork(_ context.Context, _ plannedwork.DBTX, _ string, workDate time.Time) (plannedwork.Answer, error) {
+// failInSQL runs a statement that the database rejects.
+func failInSQL(ctx context.Context, tx plannedwork.DBTX) error {
+	_, err := tx.Exec(ctx, `SELECT 1/0`)
+	return err
+}
+
+func (f *fakePlanned) ResolveWork(ctx context.Context, tx plannedwork.DBTX, employeeID string, workDate time.Time) (plannedwork.Answer, error) {
+	// The failure fires only inside a transaction, which is the savepoint of the judgment job. The record creation step of the
+	// job reads the pool; a failure there counts the employee as failed once more and hides what the test proves (tobd-c3).
+	if _, inTx := tx.(pgx.Tx); inTx && f.resolveSQLFailFor != "" && employeeID == f.resolveSQLFailFor {
+		return plannedwork.Answer{}, failInSQL(ctx, tx)
+	}
 	if a, ok := f.answers[workDate.Format(time.DateOnly)]; ok {
 		return a, nil
 	}
 	return plannedwork.Answer{WorkDate: workDate, Status: plannedwork.StatusNoScheduleMatch, Reason: plannedwork.ReasonNoAssignment}, nil
 }
 
-func (f *fakePlanned) NextPlannedStart(_ context.Context, _ plannedwork.DBTX, _ string, after time.Time) (time.Time, bool, error) {
+func (f *fakePlanned) NextPlannedStart(ctx context.Context, tx plannedwork.DBTX, employeeID string, after time.Time) (time.Time, bool, error) {
+	if f.nextSQLFailFor != "" && employeeID == f.nextSQLFailFor {
+		return time.Time{}, false, failInSQL(ctx, tx)
+	}
 	if f.nextErr != nil {
 		return time.Time{}, false, f.nextErr
 	}
@@ -170,16 +190,6 @@ func (f *fakeOpenRequests) set(id string, open bool) {
 	f.ids[id] = open
 }
 
-// fakeOvertime answers the approved orders by local date.
-type fakeOvertime struct {
-	orders map[string]attendanceports.OvertimeOrder
-}
-
-func (f fakeOvertime) ApprovedOrder(_ context.Context, _ attendanceports.DBTX, _ string, day time.Time) (attendanceports.OvertimeOrder, bool, error) {
-	o, ok := f.orders[day.Format(time.DateOnly)]
-	return o, ok, nil
-}
-
 type env struct {
 	t       *testing.T
 	pool    *pgxpool.Pool
@@ -195,7 +205,8 @@ type env struct {
 	storage             *fakeStorage
 	opener              *countingOpener
 	openReqs            *fakeOpenRequests
-	overtime            fakeOvertime
+	windows             *fakeWindows
+	timeOff             *fakeTimeOff
 	redis               *goredis.Client
 	deps                deps.Deps
 	services            attendance.Services
@@ -216,13 +227,17 @@ func (e *env) setNow(t time.Time) {
 	e.now = t
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return buildEnv(t, true) }
+
+// buildEnv makes the test environment. wireWindows false leaves Ports.OvertimeWindows nil, as a service built before the
+// time off wiring (T64) has it.
+func buildEnv(t *testing.T, wireWindows bool) *env {
 	t.Helper()
 	pool := dbtest.Pool(t)
 	mustExec(t, pool, `TRUNCATE `+attendanceTables+` CASCADE`)
 	dbtest.ResetAccessData(t, pool)
 	mustExec(t, pool, `DELETE FROM logging_activities`)
-	mustExec(t, pool, `TRUNCATE employees CASCADE`)
+	dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
 	mustExec(t, pool, `DELETE FROM locations`)
 	mustExec(t, pool, `DELETE FROM companies`)
 	dbtest.SeedBase(t, pool, nil)
@@ -241,7 +256,8 @@ func newEnv(t *testing.T) *env {
 		t: t, pool: pool, issued: map[string]string{}, now: fixedNow,
 		planned: &fakePlanned{answers: map[string]plannedwork.Answer{}}, privacy: &fakePrivacy{compliant: true},
 		storage: &fakeStorage{objects: map[string][]byte{}}, opener: &countingOpener{}, openReqs: &fakeOpenRequests{ids: map[string]bool{}},
-		overtime: fakeOvertime{orders: map[string]attendanceports.OvertimeOrder{}},
+		windows: &fakeWindows{byDate: map[string][]attendanceports.OvertimeOrder{}},
+		timeOff: &fakeTimeOff{claims: map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim{}},
 	}
 	e.company = queryString(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ATA', 'Atta Co', now()) RETURNING id`)
 	e.other = queryString(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ATB', 'Attb Co', now()) RETURNING id`)
@@ -276,7 +292,11 @@ func newEnv(t *testing.T) *env {
 		Planned:   e.planned,
 		Privacy:   e.privacy,
 		Placement: fakePlacement{company: e.company, location: e.location},
-		Ports:     attendance.Ports{Overtime: e.overtime, OpenRequests: e.openReqs, Opener: e.opener},
+		Ports:     attendance.Ports{OpenRequests: e.openReqs, Opener: e.opener},
+		TimeOff:   e.timeOff,
+	}
+	if wireWindows {
+		e.services.Ports.OvertimeWindows = e.windows
 	}
 	attendance.Register(mux, e.deps, e.services)
 	e.tokens = tk

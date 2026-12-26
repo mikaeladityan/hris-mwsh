@@ -194,9 +194,11 @@ func TestRolePermissionsRejectsInvalidKeys(t *testing.T) {
 	manager, _ := e.manager()
 	target := e.fixture("put", fixtureOptions{perms: []string{rbac.MasterUserRead}})
 
-	// AC17: a removed key answers 422 and nothing is saved.
-	rec := e.do("PUT", roleBase+"/"+target.RoleID+"/permissions", e.superToken, map[string]any{"permissions": []string{"leave:balance:read"}})
-	wantMessageContains(t, wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR"), "Permission key tidak valid: leave:balance:read")
+	// AC17: a key that is not in the catalog (a removed legacy key) answers 422 and nothing is saved. The key is one
+	// that never existed in permissions.yaml, so a later catalog change cannot turn it valid (T14 made leave:balance:read valid).
+	const removedKey = "legacy:module:removed"
+	rec := e.do("PUT", roleBase+"/"+target.RoleID+"/permissions", e.superToken, map[string]any{"permissions": []string{removedKey}})
+	wantMessageContains(t, wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR"), "Permission key tidak valid: "+removedKey)
 	if got := queryString(t, e.pool, `SELECT array_to_string(permissions, ',') FROM roles WHERE id = $1`, target.RoleID); got != rbac.MasterUserRead {
 		t.Fatalf("permissions = %q, nothing may be saved", got)
 	}

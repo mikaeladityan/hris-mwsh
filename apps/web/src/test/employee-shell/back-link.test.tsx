@@ -10,7 +10,7 @@ afterEach(cleanup);
 
 async function open(entries: string[]) {
   const root = createRootRoute({ component: () => <EmployeeTopBar title="Judul" /> });
-  const paths = [...EMPLOYEE_NAV_ITEMS.map((item) => String(item.to)), "/me/attendance/history", "/me/address", "/me/notifications"];
+  const paths = [...EMPLOYEE_NAV_ITEMS.map((item) => String(item.to)), "/me/attendance/history", "/me/address", "/me/notifications", "/me/announcements"];
   const router = createRouter({
     routeTree: root.addChildren(paths.map((to) => createRoute({ getParentRoute: () => root, path: to }))),
     history: createMemoryHistory({ initialEntries: entries, initialIndex: entries.length - 1 }),
@@ -30,6 +30,7 @@ describe("the back link", () => {
     ["/me/address", "/me"],
     ["/me/attendance/history", "/me/attendance"],
     ["/me/notifications", "/me/home"],
+    ["/me/announcements", "/me/home"],
   ])("a page that opens first goes up: %s to %s", async (path, parent) => {
     const router = await open([path]);
     const link = screen.getByRole("link", { name: "Kembali" });

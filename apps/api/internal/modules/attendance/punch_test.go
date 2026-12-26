@@ -886,7 +886,7 @@ func TestDayOffWithAnOvertimeOrderAC76(t *testing.T) {
 	e.setNow(local(t, "2027-01-05 18:30:00"))
 	wantStatus(t, e.clockIn(withNote(e.newPunch(w))), http.StatusUnprocessableEntity, "DAY_OFF")
 
-	e.overtime.orders[workDay] = overtimeOrder(local(t, "2027-01-05 18:00:00"), local(t, "2027-01-05 20:00:00"))
+	e.windows.byDate[workDay] = []attendanceports.OvertimeOrder{overtimeOrder(local(t, "2027-01-05 18:00:00"), local(t, "2027-01-05 20:00:00"))}
 	e.setNow(local(t, "2027-01-05 14:59:59"))
 	wantStatus(t, e.clockIn(withNote(e.newPunch(w))), http.StatusUnprocessableEntity, "DAY_OFF")
 	e.setNow(local(t, "2027-01-05 15:00:00"))

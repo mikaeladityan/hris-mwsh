@@ -22,9 +22,9 @@ globalThis.ResizeObserver ??= class {
     disconnect() {}
 };
 
-function renderView(cells: Cells = new Map(), over: { readOnly?: boolean } = {}) {
+function renderView(cells: Cells = new Map(), over: { readOnly?: boolean; timeOff?: ReadonlyMap<string, readonly string[]> } = {}) {
     const onSetCell = vi.fn();
-    render(<RosterDayView employees={EMPLOYEES} dates={DATES} cells={cells} shifts={SHIFTS} areas={[{ id: "area-1", name: "Dekat Office 1" }]} readOnly={over.readOnly ?? false} onSetCell={onSetCell} />);
+    render(<RosterDayView employees={EMPLOYEES} dates={DATES} cells={cells} shifts={SHIFTS} areas={[{ id: "area-1", name: "Dekat Office 1" }]} readOnly={over.readOnly ?? false} timeOff={over.timeOff} onSetCell={onSetCell} />);
     return onSetCell;
 }
 
@@ -80,6 +80,26 @@ describe("AC131: one day, strip, buttons, swipe", () => {
         fireEvent.click(screen.getByRole("tab", { name: "Jum 25/12" }));
 
         expect(screen.getByRole("tab", { name: "Jum 25/12" }).getAttribute("aria-selected")).toBe("true");
+    });
+});
+
+describe("T119, DS-L07: approved time off on the phone", () => {
+    it("shows both half-day claims of the employee and the day, in the order of the grid", () => {
+        const timeOff = new Map([[cellKey(ANA, "2026-12-21"), ["Cuti Tahunan (pagi)", "Izin (sore)"]]]);
+        renderView(new Map(), { timeOff });
+
+        expect(screen.getByTestId(`day-row-${ANA}`).textContent).toContain("Cuti: Cuti Tahunan (pagi), Izin (sore)");
+        expect(screen.getByTestId(`day-row-${BUDI}`).textContent).not.toContain("Cuti:");
+    });
+
+    it("shows the time off of the chosen day only", () => {
+        const timeOff = new Map([[cellKey(ANA, "2026-12-22"), ["Cuti Tahunan"]]]);
+        renderView(new Map(), { timeOff });
+        expect(screen.getByTestId(`day-row-${ANA}`).textContent).not.toContain("Cuti:");
+
+        fireEvent.click(screen.getByRole("tab", { name: "Sel 22/12" }));
+
+        expect(screen.getByTestId(`day-row-${ANA}`).textContent).toContain("Cuti: Cuti Tahunan");
     });
 });
 

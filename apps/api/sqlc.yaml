@@ -86,6 +86,17 @@ sql:
         emit_json_tags: false
   - engine: postgresql
     schema: migrations
+    queries: internal/platform/referencelist/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/platform/referencelist/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
     queries: internal/modules/announcement/queries.sql
     gen:
       go:
@@ -278,6 +289,52 @@ sql:
       go:
         package: store
         out: internal/modules/attendance/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  # Time off entries (plan T79, the only writer of this file). Each queries.sql holds one placeholder query.
+  # The owner replaces it in its first real query commit: T18 (employeestatus), T32 (leave), T43 (permohonan), T54 (overtime).
+  - engine: postgresql
+    schema: migrations
+    queries: internal/platform/employeestatus/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/platform/employeestatus/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/leave/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/leave/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/permohonan/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/permohonan/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/overtime/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/overtime/store
         sql_package: pgx/v5
         emit_interface: false
         emit_empty_slices: true

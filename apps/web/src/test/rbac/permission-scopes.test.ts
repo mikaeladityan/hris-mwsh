@@ -49,6 +49,24 @@ describe("permission scope hierarchy", () => {
         }
     });
 
+    test("the time off keys each have the scope of their own module and no wider one (T14)", () => {
+        const families: Record<string, { id: string; label: string; keys: string[] }> = {
+            permohonan: { id: "permohonan", label: "Permohonan", keys: ["permohonan:read", "permohonan:approve", "permohonan:hr-step:approve", "permohonan:create:onbehalf"] },
+            leave: { id: "leave", label: "Cuti", keys: ["leave:balance:read", "leave:balance:adjust"] },
+            overtime: {
+                id: "overtime", label: "Lembur",
+                keys: ["overtime:read", "overtime:order:create", "overtime:order:approve", "overtime:hr-step:approve", "overtime:verify", "overtime:holiday-work:validate"],
+            },
+        };
+        for (const family of Object.values(families)) {
+            for (const key of family.keys) {
+                expect(classifyPermission(permission(key)), key).toMatchObject({ id: family.id, label: family.label });
+            }
+        }
+        // The Cuti scope must not take the leave type routes: they use `master-data:manage` (Data Master).
+        expect(classifyPermission(permission("master-data:manage")).id).toBe("master-data");
+    });
+
     test("an unknown key falls back to the Lainnya scope", () => {
         expect(classifyPermission(permission("payroll:read"))).toMatchObject({ id: "unknown", label: "Lainnya", module: "payroll" });
     });

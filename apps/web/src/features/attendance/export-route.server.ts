@@ -4,7 +4,7 @@
 // limit, the permission `attendance:export`, and the activity line.
 import { respond, refuse, type FileRouteDeps } from "@/features/me/file-route.server";
 import { SessionError } from "@/lib/session.server";
-import { parseIsoDate } from "./calendar-date";
+import { parseIsoDate } from "@/lib/calendar-date";
 import { callRawAsSession, type SessionCallContext } from "@/lib/session-call.server";
 
 export const EXPORT_QUERY_KEYS = ["from", "until", "division_id"] as const;

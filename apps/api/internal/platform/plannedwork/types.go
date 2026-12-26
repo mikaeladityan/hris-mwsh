@@ -142,7 +142,22 @@ type Answer struct {
 	WfaAreaID         string
 	WfaAreaName       string
 	ArrangementItemID string
+
+	// ExceptionID and ExceptionSource name the live day exception that gave the answer (schedule delta of time off
+	// §1). They are empty when no exception applied. An exception beats the pattern and loses to a roster entry.
+	ExceptionID     string
+	ExceptionSource ExceptionSource
 }
+
+// ExceptionSource says who made a day exception. The values equal the spec enum of the planned-work answer.
+type ExceptionSource string
+
+// The exception sources.
+const (
+	ExceptionSourceNone    ExceptionSource = ""
+	ExceptionSourceHR      ExceptionSource = "HR"
+	ExceptionSourceRequest ExceptionSource = "REQUEST"
+)
 
 // ptr returns a pointer to v. The answer holds pointers so that "no value" and zero differ.
 func ptr[T any](v T) *T { return &v }

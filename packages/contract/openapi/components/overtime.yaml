@@ -1,0 +1,724 @@
+# Schemas of the Overtime module (docs/modules/overtime/api.md, data.md). The wire contract of ADR 0032.
+# Enums that also exist in the database use the database names; parity compares them (D06).
+# A paged list puts `items`, `total`, `page`, `take`, and `query` inside `data` (the repo list shape, ADR 0026).
+# The own list is the one keyset list: `items` and `next_cursor`.
+# Times are UTC instants (RFC 3339). A work date is a local date `YYYY-MM-DD` of the work location. A window is whole minutes.
+# No request body names `status`, `day_type`, `minutes`, `credit_units`, `approver`, or a step (AB8). The server derives them.
+# Every request body refuses an unknown field. A mutation takes an `idempotency_key` (S11).
+# An optional field that is empty is a missing key. A response field that can have no value is present with `null`,
+# not missing, unless the schema lists it as optional.
+# Reused from `permohonan` (same values, one place): `PermohonanDate`, `PermohonanInstant`, `PermohonanIdempotencyKey`,
+# `PermohonanNote`, and `PermohonanSortOrder`. The step approver kind is `WorkflowApproverKind` of `settings`
+# (`PERMISSION` or `ATASAN`, the CHECK list of `overtime_order_steps.approver_kind`, migration 00048). It is not
+# `PermohonanApproverKind`: `permohonan_steps` keeps its own database enum with the value `KEY`.
+
+# ----- Enums that also exist in the database -----
+OvertimeOrderStatus:
+  type: string
+  enum: [PENDING, APPROVED, ACTIVE, REJECTED, DECLINED, CANCELLED, EXPIRED]
+
+OvertimeDayType:
+  type: string
+  enum: [WORKDAY, WEEKLY_REST, PUBLIC_HOLIDAY]
+
+OvertimeCompensation:
+  type: string
+  enum: [PAY, COMP_LEAVE]
+
+OvertimeStepStatus:
+  type: string
+  description: >-
+    `PENDING` is the step that decides now. `WAITING` is a later step. The step of an order has `PENDING`; the step of a
+    `permohonan` request does not.
+  enum: [WAITING, PENDING, APPROVED, REJECTED, SKIPPED]
+
+OvertimeRealizationStatus:
+  type: string
+  enum: [PROPOSED, VERIFIED]
+
+OvertimeHolidaySource:
+  type: string
+  enum: [ROSTER, ORDER]
+
+OvertimeHolidayStatus:
+  type: string
+  enum: [PROPOSED, APPROVED, REFUSED]
+
+# ----- Enums that are not database enums -----
+OvertimeOwnChip:
+  type: string
+  description: >-
+    The chip of the own list (ui.md). `to_accept`: `APPROVED` and the window not started. `active`: `ACTIVE` and the
+    window not ended. `done`: every other order, also a `PENDING` or `APPROVED` order whose window start has passed.
+    The server tests the time. `to_accept` sorts first inside `all`.
+  enum: [all, to_accept, active, done]
+
+OvertimeOrderSort:
+  type: string
+  description: Sort keys of the order list. The tie-break is `id` (D05).
+  enum: [work_date, created_at]
+
+OvertimeListTab:
+  type: string
+  description: The tab of the realization list and of the holiday work list.
+  enum: [pending, done]
+
+OvertimeHolidayDecision:
+  type: string
+  enum: [APPROVE, REFUSE]
+
+# ----- Small shared shapes -----
+OvertimeCursor:
+  type: string
+  description: >-
+    An opaque position in the own list order. Send the `next_cursor` of the previous response, unchanged. A bad
+    `cursor` gives 422.
+  minLength: 1
+  maxLength: 512
+
+OvertimeReason:
+  type: string
+  description: The reason of an order, 10 to 1,000 characters (BR1). `""` gives 422.
+  minLength: 10
+  maxLength: 1000
+
+OvertimeRowVersion:
+  type: integer
+  description: The version of an order row. It grows by 1 on every status change. Accept, decline, and cancel send it back.
+  minimum: 1
+
+OvertimeMinutes:
+  type: integer
+  description: A count of whole minutes, at most one day.
+  minimum: 0
+  maximum: 1440
+
+OvertimeStep:
+  type: object
+  description: >-
+    One step of the decision trail of an order. `approver_name` is the stored Atasan of an `ATASAN` step, or the account
+    that decided a `PERMISSION` step; it is null for a `PERMISSION` step that waits. `due_at` is set only for the `PENDING` step.
+  required: [step_order, approver_kind, approver_name, status, decided_at, note, due_at]
+  properties:
+    step_order:
+      type: integer
+      minimum: 1
+      maximum: 11
+    approver_kind:
+      $ref: "./settings.yaml#/WorkflowApproverKind"
+    approver_name:
+      type: [string, "null"]
+    status:
+      $ref: "#/OvertimeStepStatus"
+    decided_at:
+      oneOf:
+        - $ref: "./permohonan.yaml#/PermohonanInstant"
+        - type: "null"
+    note:
+      type: [string, "null"]
+    due_at:
+      oneOf:
+        - $ref: "./permohonan.yaml#/PermohonanInstant"
+        - type: "null"
+
+# ----- Own orders (employee) -----
+OvertimeMyOrderRow:
+  type: object
+  description: A card of the own list.
+  required: [id, reference, work_date, time_zone, window_start, window_end, day_type, status]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    reference:
+      type: string
+    work_date:
+      $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
+    window_start:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    window_end:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    day_type:
+      $ref: "#/OvertimeDayType"
+    status:
+      $ref: "#/OvertimeOrderStatus"
+
+ResponseOvertimeMyOrderList:
+  type: object
+  description: One keyset page of the own orders. `next_cursor` is null on the last page.
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/OvertimeMyOrderRow"
+    next_cursor:
+      oneOf:
+        - $ref: "#/OvertimeCursor"
+        - type: "null"
+
+ResponseOvertimeMyOrder:
+  type: object
+  description: >-
+    One own order with its steps. `row_version` is the version that accept and decline send as `expected_version`.
+    `window_minutes` is the length of the window.
+  required: [id, reference, status, work_date, time_zone, window_start, window_end, window_minutes, day_type, compensation, reason, steps, row_version]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    reference:
+      type: string
+    status:
+      $ref: "#/OvertimeOrderStatus"
+    work_date:
+      $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
+    window_start:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    window_end:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    window_minutes:
+      $ref: "#/OvertimeMinutes"
+    day_type:
+      $ref: "#/OvertimeDayType"
+    compensation:
+      $ref: "#/OvertimeCompensation"
+    reason:
+      type: string
+    steps:
+      type: array
+      items:
+        $ref: "#/OvertimeStep"
+    row_version:
+      $ref: "#/OvertimeRowVersion"
+
+RequestOvertimeAccept:
+  type: object
+  description: >-
+    Accept an own `APPROVED` order before the window start. `expected_version` is the `row_version` that the caller saw.
+    A replay of the same key and body returns the stored result with 200.
+  required: [idempotency_key, expected_version]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "./permohonan.yaml#/PermohonanIdempotencyKey"
+    expected_version:
+      $ref: "#/OvertimeRowVersion"
+
+RequestOvertimeDecline:
+  type: object
+  description: >-
+    Decline an own `APPROVED` order before the window start. The optional `note` is 1 to 500 characters; `""` gives 422.
+    A replay of the same key and body returns the stored result with 200.
+  required: [idempotency_key, expected_version]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "./permohonan.yaml#/PermohonanIdempotencyKey"
+    expected_version:
+      $ref: "#/OvertimeRowVersion"
+    note:
+      $ref: "./permohonan.yaml#/PermohonanNote"
+
+# ----- Orders (Atasan, approver, HR) -----
+OvertimeOrderRow:
+  type: object
+  description: A row of the order list.
+  required: [id, reference, employee_id, employee_number, employee_name, work_date, time_zone, window_start, window_end, window_minutes, day_type, compensation, status]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    reference:
+      type: string
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    employee_name:
+      type: string
+    work_date:
+      $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
+    window_start:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    window_end:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    window_minutes:
+      $ref: "#/OvertimeMinutes"
+    day_type:
+      $ref: "#/OvertimeDayType"
+    compensation:
+      $ref: "#/OvertimeCompensation"
+    status:
+      $ref: "#/OvertimeOrderStatus"
+
+ResponseOvertimeOrderList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/OvertimeOrderRow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+OvertimeOrderRealization:
+  type: object
+  description: >-
+    The realization of an order, when it exists. `verified_minutes` is the value of the newest verification and is null
+    before the first one.
+  required: [id, status, proposed_minutes, verified_minutes, revision_no]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    status:
+      $ref: "#/OvertimeRealizationStatus"
+    proposed_minutes:
+      $ref: "#/OvertimeMinutes"
+    verified_minutes:
+      oneOf:
+        - $ref: "#/OvertimeMinutes"
+        - type: "null"
+    revision_no:
+      type: integer
+      minimum: 0
+
+ResponseOvertimeOrder:
+  type: object
+  description: >-
+    One order with its steps and its realization. `row_version` is the version that cancel sends as
+    `expected_version`. `current_step_order` is the step that decides now and is null when the order is not `PENDING`.
+    `my_step_order` is the `PENDING` step that waits for the caller and is null when no step waits for the caller; the
+    page shows the link to the Antrean Persetujuan only when `my_step_order` is non-null. An order outside the scope and a missing order give the
+    same 404 body.
+  required: [id, reference, status, employee_id, employee_number, employee_name, created_by_name, work_date, time_zone, window_start, window_end, window_minutes, day_type, compensation, reason, current_step_order, my_step_order, can_cancel, steps, realization, accepted_at, decided_at, cancelled_at, created_at, row_version]
+  properties:
+    can_cancel:
+      type: boolean
+      readOnly: true
+      description: >-
+        Computed by the server for the caller (S10). True only when the caller is the creator of the order, the caller
+        holds the effective `overtime:order:create` permission, the order is `PENDING`, `APPROVED`, or `ACTIVE`, the
+        window has not started, and the session is not an act-as session. The page shows Batalkan only when it is true.
+    id:
+      $ref: "./common.yaml#/Guid"
+    reference:
+      type: string
+    status:
+      $ref: "#/OvertimeOrderStatus"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    employee_name:
+      type: string
+    created_by_name:
+      type: string
+    work_date:
+      $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
+    window_start:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    window_end:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    window_minutes:
+      $ref: "#/OvertimeMinutes"
+    day_type:
+      $ref: "#/OvertimeDayType"
+    compensation:
+      $ref: "#/OvertimeCompensation"
+    reason:
+      type: string
+    current_step_order:
+      type: [integer, "null"]
+      minimum: 1
+      maximum: 11
+    my_step_order:
+      type: [integer, "null"]
+      minimum: 1
+      maximum: 11
+    steps:
+      type: array
+      items:
+        $ref: "#/OvertimeStep"
+    realization:
+      oneOf:
+        - $ref: "#/OvertimeOrderRealization"
+        - type: "null"
+    accepted_at:
+      oneOf:
+        - $ref: "./permohonan.yaml#/PermohonanInstant"
+        - type: "null"
+    decided_at:
+      oneOf:
+        - $ref: "./permohonan.yaml#/PermohonanInstant"
+        - type: "null"
+    cancelled_at:
+      oneOf:
+        - $ref: "./permohonan.yaml#/PermohonanInstant"
+        - type: "null"
+    created_at:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    row_version:
+      $ref: "#/OvertimeRowVersion"
+
+RequestOvertimePreview:
+  type: object
+  description: >-
+    The window of a new order, in UTC, whole minutes. The server derives the work date and the day type, and writes
+    nothing. The form sends the same `window_start` and `window_end` to the preview and to the create call.
+  required: [employee_id, window_start, window_end]
+  additionalProperties: false
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    window_start:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    window_end:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+
+ResponseOvertimePreview:
+  type: object
+  description: >-
+    The checks of the server for a window. `day_minutes_*` and `week_minutes_*` count the `PENDING`, `APPROVED`, and
+    `ACTIVE` orders of day type `WORKDAY` without this window. A rest day or a holiday adds to no cap, so the four cap
+    fields are null for it (BR5, BR6). `week_minutes_used` and `day_minutes_used` do not include `window_minutes`.
+    `time_zone` is the zone of the work location on `work_date`. A refused window answers 422 with the code of the rule
+    (`OVERTIME_DAILY_LIMIT`, `OVERTIME_WEEKLY_LIMIT`, `NOT_ELIGIBLE`, `OVERLAP`, `PAST_DATE`, `INSIDE_SCHEDULE`).
+  required: [work_date, day_type, window_minutes, time_zone, day_minutes_used, day_minutes_max, week_minutes_used, week_minutes_max]
+  properties:
+    work_date:
+      $ref: "./permohonan.yaml#/PermohonanDate"
+    day_type:
+      $ref: "#/OvertimeDayType"
+    window_minutes:
+      $ref: "#/OvertimeMinutes"
+    time_zone:
+      type: string
+      description: An IANA zone name.
+    day_minutes_used:
+      type: [integer, "null"]
+      minimum: 0
+    day_minutes_max:
+      type: [integer, "null"]
+      minimum: 0
+    week_minutes_used:
+      type: [integer, "null"]
+      minimum: 0
+    week_minutes_max:
+      type: [integer, "null"]
+      minimum: 0
+
+RequestOvertimeOrderCreate:
+  type: object
+  description: >-
+    Create an order for a direct report. The server derives `work_date` (the local date of `window_start` in the zone of
+    the work location). A `work_date` in the body must equal it, else 422 `WORK_DATE_MISMATCH`. A workday order has
+    `compensation` `PAY`. The creator, the status, the day type, and the steps come from the server (AB8). The same key
+    and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`.
+  required: [idempotency_key, employee_id, window_start, window_end, reason, compensation]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "./permohonan.yaml#/PermohonanIdempotencyKey"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    work_date:
+      $ref: "./permohonan.yaml#/PermohonanDate"
+    window_start:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    window_end:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    reason:
+      $ref: "#/OvertimeReason"
+    compensation:
+      $ref: "#/OvertimeCompensation"
+
+RequestOvertimeOrderCancel:
+  type: object
+  description: >-
+    Cancel an order before the window start. The creator only. `expected_version` is the `row_version` that the caller
+    saw. A replay of the same key and body returns the stored result with 200.
+  required: [idempotency_key, expected_version]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "./permohonan.yaml#/PermohonanIdempotencyKey"
+    expected_version:
+      $ref: "#/OvertimeRowVersion"
+
+ResponseOvertimeEmployeeLookup:
+  type: object
+  description: >-
+    The direct reports of the caller on `work_date`. `time_zone` is the zone of the work location of the employee on
+    that date; the form converts the local clock times with it.
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+        required: [id, employee_number, name, time_zone]
+        properties:
+          id:
+            $ref: "./common.yaml#/Guid"
+          employee_number:
+            type: string
+          name:
+            type: string
+          time_zone:
+            type: string
+            description: An IANA zone name.
+
+# ----- Realizations and verifications -----
+OvertimeWorkedInterval:
+  type: object
+  description: One effective attendance pair that the proposal used, as a snapshot.
+  required: [in, out]
+  properties:
+    in:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    out:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+
+OvertimeRealizationRow:
+  type: object
+  description: A row of the HR list of realizations. `verified_minutes` is null before the first verification.
+  required: [id, order_id, order_reference, employee_id, employee_name, work_date, time_zone, window_start, window_end, proposed_minutes, verified_minutes, status]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    order_id:
+      $ref: "./common.yaml#/Guid"
+    order_reference:
+      type: string
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_name:
+      type: string
+    work_date:
+      $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start` and `window_end` in it.
+    window_start:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    window_end:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    proposed_minutes:
+      $ref: "#/OvertimeMinutes"
+    verified_minutes:
+      oneOf:
+        - $ref: "#/OvertimeMinutes"
+        - type: "null"
+    status:
+      $ref: "#/OvertimeRealizationStatus"
+
+ResponseOvertimeRealizationList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/OvertimeRealizationRow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+OvertimeVerification:
+  type: object
+  description: One verification row. The row with the largest `revision_no` is the current value (S13).
+  required: [revision_no, verified_minutes, reason, verified_by_name, created_at]
+  properties:
+    revision_no:
+      type: integer
+      minimum: 1
+    verified_minutes:
+      $ref: "#/OvertimeMinutes"
+    reason:
+      type: string
+    verified_by_name:
+      type: string
+    created_at:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+
+ResponseOvertimeRealization:
+  type: object
+  description: >-
+    One realization. `worked_intervals` holds every attendance pair that the proposal used, so HR sees the breaks. It is
+    empty when no complete pair exists. `revision_no` is the current revision (0 before the first verification); the
+    form sends it as `expected_revision`. `verifications` is the history, oldest first.
+  required: [id, order_id, order_reference, employee_id, employee_name, work_date, time_zone, window_start, window_end, day_type, compensation, status, proposed_minutes, worked_intervals, revision_no, verified_minutes, verifications]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    order_id:
+      $ref: "./common.yaml#/Guid"
+    order_reference:
+      type: string
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_name:
+      type: string
+    work_date:
+      $ref: "./permohonan.yaml#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `window_start`, `window_end`, and `worked_intervals` in it.
+    window_start:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    window_end:
+      $ref: "./permohonan.yaml#/PermohonanInstant"
+    day_type:
+      $ref: "#/OvertimeDayType"
+    compensation:
+      $ref: "#/OvertimeCompensation"
+    status:
+      $ref: "#/OvertimeRealizationStatus"
+    proposed_minutes:
+      $ref: "#/OvertimeMinutes"
+    worked_intervals:
+      type: array
+      items:
+        $ref: "#/OvertimeWorkedInterval"
+    revision_no:
+      type: integer
+      minimum: 0
+    verified_minutes:
+      oneOf:
+        - $ref: "#/OvertimeMinutes"
+        - type: "null"
+    verifications:
+      type: array
+      items:
+        $ref: "#/OvertimeVerification"
+
+RequestOvertimeVerification:
+  type: object
+  description: >-
+    One verification. `verified_minutes` is 0 up to `proposed_minutes`; a larger value gives 422
+    `VERIFY_ABOVE_PROPOSAL`. `reason` (10 to 1,000 characters) is required when the value differs from the proposal and
+    when `expected_revision` is above 0, also for a value that returns to the proposal; otherwise 422. For the first
+    verification with the value of the proposal the server stores the text "Sesuai usulan". `expected_revision` is the
+    `revision_no` that the caller loaded (0 for the first verification); another value gives 409 `STALE_VERSION`.
+  required: [idempotency_key, verified_minutes, expected_revision]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "./permohonan.yaml#/PermohonanIdempotencyKey"
+    verified_minutes:
+      $ref: "#/OvertimeMinutes"
+    reason:
+      $ref: "#/OvertimeReason"
+    expected_revision:
+      type: integer
+      minimum: 0
+
+# ----- Holiday work -----
+OvertimeHolidayWorkRow:
+  type: object
+  description: >-
+    A holiday work record. `proposal_revision` and `ready` come with every row; the decision dialog uses them (the
+    catalog has no detail route). `ready` is false while a qualifying order of the same date has no realization or no
+    link, and a `ROSTER` record is always ready. `decision_note` and `decided_at` are null while `PROPOSED`.
+    `proposed_units` is a count of half days, 0 to 2.
+  required: [id, employee_id, employee_number, employee_name, work_date, source, reference_minutes, worked_minutes, proposed_units, status, proposal_revision, ready, decision_note, decided_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    employee_name:
+      type: string
+    work_date:
+      $ref: "./permohonan.yaml#/PermohonanDate"
+    source:
+      $ref: "#/OvertimeHolidaySource"
+    reference_minutes:
+      type: integer
+      minimum: 1
+    worked_minutes:
+      $ref: "#/OvertimeMinutes"
+    proposed_units:
+      type: integer
+      minimum: 0
+      maximum: 2
+    status:
+      $ref: "#/OvertimeHolidayStatus"
+    proposal_revision:
+      type: integer
+      minimum: 1
+    ready:
+      type: boolean
+    decision_note:
+      type: [string, "null"]
+    decided_at:
+      oneOf:
+        - $ref: "./permohonan.yaml#/PermohonanInstant"
+        - type: "null"
+
+ResponseOvertimeHolidayWorkList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/OvertimeHolidayWorkRow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+RequestOvertimeHolidayDecision:
+  type: object
+  description: >-
+    `APPROVE` writes the credit through the port in the same transaction. A `note` is a string of 1 to 500 characters.
+    `REFUSE` needs a `note` of 10 to 500 characters; a missing or short note gives 422. `expected_proposal_revision` is the `proposal_revision` that the row
+    showed; another value gives 409 `STALE_PROPOSAL`. A record that is not `ready` gives 409 `REALIZATION_PENDING` for
+    both decisions. The same key and body replay the first result with 200.
+  required: [idempotency_key, decision, expected_proposal_revision]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "./permohonan.yaml#/PermohonanIdempotencyKey"
+    decision:
+      $ref: "#/OvertimeHolidayDecision"
+    expected_proposal_revision:
+      type: integer
+      minimum: 1
+    note:
+      type: string
+      minLength: 1
+      maxLength: 500
+  if:
+    required: [decision]
+    properties:
+      decision:
+        const: REFUSE
+  then:
+    required: [note]
+    properties:
+      note:
+        minLength: 10

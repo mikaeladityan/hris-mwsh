@@ -3,10 +3,10 @@
 // and the times show in that zone with its label (WIB, WITA, WIT), never in the zone of the browser.
 import type {
   AttendanceAnomalyKindDTO,
-  AttendanceDailyStatusDTO,
   AttendanceMyHistoryDayDTO,
   AttendanceMyHistoryPeriodDTO,
 } from "@/lib/contract-types";
+import { DAILY_STATUS_LABELS } from "./attendance.labels";
 import { formatClock, zoneLabel } from "./today.logic";
 
 // The zone of the arrows of the month select only (the default deployment). The times of a day use the zone of the API.
@@ -54,16 +54,7 @@ export function dayBadge(workDate: string): { day: string; weekday: string } {
   return { day: format({ day: "numeric" }), weekday: format({ weekday: "short" }) };
 }
 
-const STATUS_TEXT: Record<AttendanceDailyStatusDTO, string> = {
-  PLANNED: "Terjadwal",
-  IN_PROGRESS: "Sedang Bekerja",
-  COMPLETE: "Lengkap",
-  MISSING_CLOCK_OUT: "Lupa Absen Pulang",
-  NOT_CLOCKED_IN: "Belum Absen",
-  ABSENT: "Tidak Hadir",
-};
-
-export const statusText = (period: AttendanceMyHistoryPeriodDTO): string => STATUS_TEXT[period.daily_status];
+export const statusText = (period: AttendanceMyHistoryPeriodDTO): string => DAILY_STATUS_LABELS[period.daily_status];
 
 function statusLine(period: AttendanceMyHistoryPeriodDTO): string {
   const late = period.late_minutes > 0 ? `Terlambat ${period.late_minutes} menit` : null;

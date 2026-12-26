@@ -251,11 +251,17 @@ func (s *Store) Enqueue(ctx context.Context, tx store.DBTX, scope Scope, id, mod
 // Start moves queued to active. A retry that finds active keeps it. It returns ErrNotQueued
 // for a run in another state.
 func (s *Store) Start(ctx context.Context, id string) error {
+	return s.StartTx(ctx, s.db, id)
+}
+
+// StartTx is Start on a transaction of the caller, so a module can move its own summary row to active in the same
+// transaction (leave adjustment upload).
+func (s *Store) StartTx(ctx context.Context, tx store.DBTX, id string) error {
 	pgID, ok := parseID(id)
 	if !ok {
 		return ErrNotFound
 	}
-	n, err := store.New(s.db).StartImportRun(ctx, store.StartImportRunParams{
+	n, err := store.New(tx).StartImportRun(ctx, store.StartImportRunParams{
 		ID: pgID, Now: pgtype.Timestamptz{Time: s.now(), Valid: true},
 	})
 	if err != nil {

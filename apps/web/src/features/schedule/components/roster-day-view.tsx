@@ -21,6 +21,8 @@ interface Props {
     shifts: readonly ScheduleShiftDTO[];
     areas: readonly { id: string; name: string }[];
     readOnly: boolean;
+    /** The approved time off of each cell as display lines (`timeOffLinesByCell`), in the order the grid shows them. */
+    timeOff?: ReadonlyMap<string, readonly string[]>;
     onSetCell: (key: string, periods: Cell) => void;
 }
 
@@ -28,7 +30,7 @@ interface Props {
  * The phone view (UX-Q12): one day at a time. A day strip, previous and next buttons, and a swipe change the day; a row opens a bottom
  * `Sheet` with the values; the footer counts the day. The grid is for a wide viewport.
  */
-export function RosterDayView({ employees, dates, cells, shifts, areas, readOnly, onSetCell }: Props) {
+export function RosterDayView({ employees, dates, cells, shifts, areas, readOnly, timeOff, onSetCell }: Props) {
     const [index, setIndex] = useState(0);
     const [editing, setEditing] = useState<string | null>(null);
     const touchX = useRef<number | null>(null);
@@ -90,6 +92,7 @@ export function RosterDayView({ employees, dates, cells, shifts, areas, readOnly
             <ul className="divide-y divide-border rounded-md border border-border">
                 {employees.map((employee) => {
                     const periods = cells.get(cellKey(employee.id, date)) ?? [];
+                    const leave = timeOff?.get(cellKey(employee.id, date)) ?? [];
                     return (
                         <li key={employee.id}>
                             <Button
@@ -101,7 +104,10 @@ export function RosterDayView({ employees, dates, cells, shifts, areas, readOnly
                                 className="flex w-full items-center justify-between gap-2 px-3 py-3 text-left text-sm"
                             >
                                 <span className="font-medium">{employee.name}</span>
-                                <span className="text-muted-foreground">{periods.length === 0 ? "Ikut Pola Kerja" : cellLabels(periods, areaName).join(" · ")}</span>
+                                <span className="flex flex-col items-end text-muted-foreground">
+                                    <span>{periods.length === 0 ? "Ikut Pola Kerja" : cellLabels(periods, areaName).join(" · ")}</span>
+                                    {leave.length > 0 && <span className="text-xs">{`Cuti: ${leave.join(", ")}`}</span>}
+                                </span>
                             </Button>
                         </li>
                     );

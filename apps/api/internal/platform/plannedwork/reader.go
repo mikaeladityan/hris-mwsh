@@ -47,9 +47,9 @@ func NewReader(opts ...Option) *Reader {
 // ResolveWork returns the planned work of the employee on the local date (BR19). The caller passes a pool or a
 // transaction and owns it. The date is read as a calendar date: its clock and zone are ignored.
 //
-// The order is: the employment period (BR39); the roster entries that readers may use (BR5, BR33); else the pattern
-// of the nearest level (BR4) at the week of its cycle (BR61); a SHIFT pattern with no entry answers
-// NO_ROSTER_ENTRY. A date holds up to three periods (BR62): the answer lists them in Occurrences and the fields
+// The order is: the employment period (BR39); the roster entries that readers may use (BR5, BR33); else the live day
+// exception of the date; else the pattern of the nearest level (BR4) at the week of its cycle (BR61); a SHIFT pattern
+// with no entry answers NO_ROSTER_ENTRY. A date holds up to three periods (BR62): the answer lists them in Occurrences and the fields
 // of the first one. The calendar entries of the date then change a planned or day-off answer (BR8 to BR10). It
 // never picks one of several matches: two entries of one period, or more than one assignment at the winning
 // level, answer SCHEDULE_AMBIGUOUS (BR6).
@@ -81,7 +81,7 @@ func (r *Reader) ResolveWork(ctx context.Context, d DBTX, employeeID string, wor
 		EmployeeID: employeeID, CompanyID: where.CompanyID, LocationID: where.LocationID, DivisionID: where.DivisionID,
 		PositionID: where.PositionID, EmployeeTypeID: where.EmployeeTypeID,
 	}}
-	occ, err := r.resolveBase(ctx, q, out, where, &in)
+	occ, err := r.resolveBase(ctx, queryReads{q}, out, where, &in)
 	if err != nil {
 		return Answer{}, err
 	}
@@ -140,14 +140,13 @@ func (p patternDay) period(no int) *store.ListPatternDayRow {
 
 // resolvePattern resolves the pattern of the nearest level on the date (BR4) and reads the period rows of the
 // weekday at the week of the cycle (BR61). It fills the substitute hours of in.
-func (r *Reader) resolvePattern(ctx context.Context, q *store.Queries, out Answer, where settings.Placement, in *calendarInput) (patternDay, error) {
-	pgDay := pgtype.Date{Time: out.WorkDate, Valid: true}
-	assignments, err := q.ListCoveringAssignments(ctx, store.ListCoveringAssignmentsParams{
-		DivisionID: where.DivisionID, CompanyID: where.CompanyID, WorkDate: pgDay, EmployeeID: in.subject.EmployeeID,
-		EmployeeTypeID: where.EmployeeTypeID, PositionID: where.PositionID, LocationID: where.LocationID,
+func (r *Reader) resolvePattern(ctx context.Context, reads dayReads, out Answer, where settings.Placement, in *calendarInput) (patternDay, error) {
+	assignments, err := reads.coveringAssignments(ctx, store.ListCoveringAssignmentsParams{
+		DivisionID: where.DivisionID, CompanyID: where.CompanyID, WorkDate: pgtype.Date{Time: out.WorkDate, Valid: true},
+		EmployeeID: in.subject.EmployeeID, EmployeeTypeID: where.EmployeeTypeID, PositionID: where.PositionID, LocationID: where.LocationID,
 	})
 	if err != nil {
-		return patternDay{}, fmt.Errorf("plannedwork: read assignments: %w", err)
+		return patternDay{}, err
 	}
 	winner, ambiguous := pickAssignment(assignments)
 	switch {
@@ -161,13 +160,13 @@ func (r *Reader) resolvePattern(ctx context.Context, q *store.Queries, out Answe
 	}
 	out.AssignmentID = winner.ID
 
-	version, err := q.GetPatternVersionAt(ctx, store.GetPatternVersionAtParams{PatternID: winner.PatternID, WorkDate: pgDay})
-	if errors.Is(err, pgx.ErrNoRows) {
+	version, found, err := reads.patternVersionAt(ctx, winner.PatternID, out.WorkDate)
+	if err != nil {
+		return patternDay{}, err
+	}
+	if !found {
 		a := noMatch(out, ReasonNoPatternVersion)
 		return patternDay{terminal: &a}, nil
-	}
-	if err != nil {
-		return patternDay{}, fmt.Errorf("plannedwork: read pattern version: %w", err)
 	}
 	out.PatternVersionID = version.ID
 	out.Kind = Kind(version.PatternType)
@@ -180,11 +179,9 @@ func (r *Reader) resolvePattern(ctx context.Context, q *store.Queries, out Answe
 	}
 	week := cycleWeekOf(out.WorkDate, version.CycleAnchor.Time, int(version.CycleWeeks))
 	out.CycleWeek = ptr(week)
-	rows, err := q.ListPatternDay(ctx, store.ListPatternDayParams{
-		VersionID: version.ID, WeekNo: int16(week), Weekday: isoWeekday(out.WorkDate), //nolint:gosec // the week is 1 to 4
-	})
+	rows, err := reads.patternDay(ctx, version.ID, week, isoWeekday(out.WorkDate))
 	if err != nil {
-		return patternDay{}, fmt.Errorf("plannedwork: read weekday %d of version %s: %w", isoWeekday(out.WorkDate), version.ID, err)
+		return patternDay{}, err
 	}
 	if len(rows) == 0 {
 		// A FIXED or FLEXIBLE version holds seven rows for each week (BR1, BR61), so a missing row is a broken record.
@@ -213,11 +210,10 @@ type PatternInfo struct {
 // resolveBase answers from the roster entries or the pattern, before the calendar. It returns one answer for each
 // period of a planned date, or one answer for any other status. It fills the substitute hours and the entry flag
 // of in.
-func (r *Reader) resolveBase(ctx context.Context, q *store.Queries, out Answer, where settings.Placement, in *calendarInput) ([]Answer, error) {
-	pgDay := pgtype.Date{Time: out.WorkDate, Valid: true}
-	entries, err := q.ListEffectiveRosterEntries(ctx, store.ListEffectiveRosterEntriesParams{EmployeeID: in.subject.EmployeeID, WorkDate: pgDay})
+func (r *Reader) resolveBase(ctx context.Context, reads dayReads, out Answer, where settings.Placement, in *calendarInput) ([]Answer, error) {
+	entries, err := reads.rosterEntries(ctx, in.subject.EmployeeID, out.WorkDate)
 	if err != nil {
-		return nil, fmt.Errorf("plannedwork: read roster entry: %w", err)
+		return nil, err
 	}
 	var shifts, modes []store.ListEffectiveRosterEntriesRow
 	seen := map[int32]bool{}
@@ -247,9 +243,25 @@ func (r *Reader) resolveBase(ctx context.Context, q *store.Queries, out Answer, 
 	}
 	in.fromEntry = len(entries) > 0
 
+	if len(entries) == 0 {
+		// A live day exception beats the pattern and loses to a roster entry (UXBR8).
+		ex, found, readErr := reads.dayException(ctx, in.subject.EmployeeID, out.WorkDate)
+		if readErr != nil {
+			return nil, readErr
+		}
+		if found {
+			in.exception = true
+			a, answerErr := exceptionAnswer(out, ex)
+			if answerErr != nil {
+				return nil, answerErr
+			}
+			return []Answer{a}, nil
+		}
+	}
+
 	var pat patternDay
 	if len(modes) > 0 || len(shifts) == 0 {
-		if pat, err = r.resolvePattern(ctx, q, out, where, in); err != nil {
+		if pat, err = r.resolvePattern(ctx, reads, out, where, in); err != nil {
 			return nil, err
 		}
 		if pat.terminal != nil && pat.terminal.Status == StatusScheduleAmbiguous {

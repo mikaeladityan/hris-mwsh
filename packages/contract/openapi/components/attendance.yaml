@@ -16,7 +16,7 @@ AttendancePunchKind:
 
 AttendanceDailyStatus:
   type: string
-  enum: [PLANNED, IN_PROGRESS, COMPLETE, MISSING_CLOCK_OUT, NOT_CLOCKED_IN, ABSENT]
+  enum: [PLANNED, IN_PROGRESS, COMPLETE, MISSING_CLOCK_OUT, NOT_CLOCKED_IN, ABSENT, EXCUSED]
 
 AttendanceZoneResult:
   type: string
@@ -24,7 +24,7 @@ AttendanceZoneResult:
 
 AttendanceAnomalyKind:
   type: string
-  enum: [NOT_CLOCKED_IN, MISSING_CLOCK_OUT, OPEN_PAST_END, LATE, EARLY_LEAVE, OUT_OF_ZONE, BREAK_OVER, BREAK_OPEN, ABSENT]
+  enum: [NOT_CLOCKED_IN, MISSING_CLOCK_OUT, OPEN_PAST_END, LATE, EARLY_LEAVE, OUT_OF_ZONE, BREAK_OVER, BREAK_OPEN, ABSENT, PUNCH_ON_EXCUSED_DAY]
 
 AttendanceCorrectionTarget:
   type: string

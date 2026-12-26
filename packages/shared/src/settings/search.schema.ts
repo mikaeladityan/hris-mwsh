@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { zQueryBool } from "../lib/boundary.js";
 import type { ContractQuery } from "../lib/contract.ts";
-import { SettingsGuidSchema } from "./common.schema.js";
+import { SCOPE_LEVELS, SettingsGuidSchema } from "./common.schema.js";
 
 // URL filter state of the Settings lists (docs/modules/settings/ui.md → List state in the URL).
 // Every Settings list is infinite (Q18), so no schema has `page` or `take`. The bounds copy
@@ -9,7 +9,6 @@ import { SettingsGuidSchema } from "./common.schema.js";
 
 const SearchTextSchema = z.string({ message: "Pencarian harus berupa teks" }).trim().max(100, "Pencarian maksimal 100 karakter");
 
-const SCOPE_LEVELS = ["global", "company", "location", "division", "position", "employee_type", "employee"] as const;
 const VERSION_STATUSES = ["scheduled", "effective", "ended", "cancelled"] as const;
 
 export const QuerySettingsParameterSearchSchema = z.object({

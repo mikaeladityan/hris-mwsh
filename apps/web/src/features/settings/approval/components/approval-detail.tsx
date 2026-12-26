@@ -142,7 +142,7 @@ function StepsSection({ change }: { change: Detail }) {
                     {change.steps.map((step) => (
                         <TableRow key={step.order}>
                             <TableCell className="tabular-nums">{step.order}</TableCell>
-                            <TableCell className="font-mono text-xs">{step.approver_permission}</TableCell>
+                            <TableCell className="font-mono text-xs">{step.approver_permission ?? "Atasan Langsung"}</TableCell>
                             <TableCell>{STEP_STATUS_LABELS[step.status]}</TableCell>
                             <TableCell>{step.decided_by?.name ?? "—"}</TableCell>
                             <TableCell className="tabular-nums">{step.decided_at ? formatWib(step.decided_at) : "—"}</TableCell>

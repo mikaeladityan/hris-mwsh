@@ -28,7 +28,7 @@ type annEnv struct {
 func newAnnEnv(t *testing.T) *annEnv {
 	t.Helper()
 	e := newEnv(t)
-	mustExec(t, e.pool, `TRUNCATE employees, announcements CASCADE`)
+	dbtest.TruncateCascade(t, e.pool, `TRUNCATE employees, announcements CASCADE`)
 	mustExec(t, e.pool, `DELETE FROM locations`)
 	mustExec(t, e.pool, `DELETE FROM companies`)
 	e.account("hr")

@@ -4,6 +4,8 @@ import type { EnumNameAliases } from "./enum-parity.ts";
 // Additions require review — this is the only escape hatch from --strict.
 export const FE_ALLOWLIST: readonly string[] = [
   "(application)/account", // Profil Saya of an account without employee_id: the `me` components at /account (schedule BR30, L567)
+  "(application)/cuti", // Cuti backoffice screens of the leave module; the URL name is Indonesian (time off plan FE1, L567)
+  "(application)/lembur", // Lembur backoffice screens of the overtime module; the URL name is Indonesian (time off plan FE1, L567)
   "(application)/master-data", // Data Master screens of the settings and organization modules (L567)
   "(application)/settings", // pure UI page (renders rbac settings) — no data module
   "(application)/system-settings", // Settings module UI; `/settings` is Struktur Organisasi (L567)

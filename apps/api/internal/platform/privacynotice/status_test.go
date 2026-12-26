@@ -75,7 +75,7 @@ func newEnv(t *testing.T) *env {
 	pool := dbtest.Pool(t)
 	clean := func() {
 		exec(t, pool, `TRUNCATE privacy_notice_versions CASCADE`)
-		exec(t, pool, `TRUNCATE employees CASCADE`)
+		dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
 		exec(t, pool, `DELETE FROM locations`)
 		exec(t, pool, `DELETE FROM companies`)
 	}

@@ -859,6 +859,48 @@ func TestTheWorkflowEndpointsReadProcessesAndVersions(t *testing.T) {
 	wantError(t, e.do(http.MethodGet, "/api/app/settings/workflows/"+processKey+"/versions/"+versionY, reader.Token, nil), http.StatusNotFound, "NOT_FOUND")
 }
 
+// TestWorkflowResponsePermissionShapeUnchanged_H06: approver_permission became nullable in T10. A PERMISSION
+// step still answers the old field with a non-null string, so an old client keeps reading it (H06).
+func TestWorkflowResponsePermissionShapeUnchanged_H06(t *testing.T) {
+	e := newEnvAt(t, clockAt(2027, 3, 1, 10, 0))
+	versionID := e.defaultWorkflow()
+	reader := e.staff(rbac.SettingsRead)
+
+	var one contract.ResponseSettingsWorkflowVersionDetail
+	rec := e.do(http.MethodGet, "/api/app/settings/workflows/"+processKey+"/versions/"+versionID, reader.Token, nil)
+	wantStatus(t, rec, http.StatusOK)
+	strictData(t, rec, &one)
+
+	if len(one.Steps) != 1 {
+		t.Fatalf("steps = %+v, want one", one.Steps)
+	}
+	got := one.Steps[0].ApproverPermission
+	if got == nil || *got != rbac.SettingsApprove {
+		t.Fatalf("approver_permission = %v, want %q", got, rbac.SettingsApprove)
+	}
+
+	// The wire key is a literal here, not the generated DTO tag: a rename of the tag in the server and in the DTO
+	// together would pass the check above and still break an old client (tolock-r1-r1-s0-F1).
+	var raw struct {
+		Data struct {
+			Steps []map[string]any `json:"steps"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if len(raw.Data.Steps) != 1 {
+		t.Fatalf("raw steps = %+v, want one", raw.Data.Steps)
+	}
+	value, present := raw.Data.Steps[0]["approver_permission"]
+	if !present {
+		t.Fatalf("the step has no approver_permission key: %+v", raw.Data.Steps[0])
+	}
+	if text, ok := value.(string); !ok || text != rbac.SettingsApprove {
+		t.Fatalf("approver_permission = %#v, want the string %q", value, rbac.SettingsApprove)
+	}
+}
+
 // ---- Route chain (S01) ---------------------------------------------------------------------------------
 
 func TestTheChangeAndWorkflowRoutesAnswer401And403(t *testing.T) {

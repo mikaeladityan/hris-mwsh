@@ -2,6 +2,7 @@
 // whose value is "all" or a company id, and the condition is "always" or a registered condition.
 import { z } from "zod";
 import {
+    RequestSettingsWorkflowStepBaseSchema,
     RequestSettingsWorkflowStepSchema,
     RequestSettingsWorkflowVersionBaseSchema,
 } from "@hris/shared/settings/workflow.schema";
@@ -12,8 +13,32 @@ export const ALL_COMPANIES = "all";
 /** Select value of an empty condition (condition null on the wire). */
 export const ALWAYS = "always";
 
-const StepFormSchema = RequestSettingsWorkflowStepSchema.omit({ condition: true }).extend({
+const StepFormShape = RequestSettingsWorkflowStepBaseSchema.omit({ approver_kind: true, approver_permission: true, condition: true }).extend({
+    approver_kind: z.enum(["PERMISSION", "ATASAN"], { message: "Jenis penyetuju tidak dikenal" }),
+    /** The select value: "" is no key. An ATASAN step sends null whatever this holds. */
+    approver_permission: z.string(),
     condition: z.string(),
+});
+
+type StepForm = z.infer<typeof StepFormShape>;
+
+/** The step as the wire carries it: an ATASAN step has a null key, so a key left in the row never reaches the wire. */
+const wireStepOf = (step: StepForm) => ({
+    approver_kind: step.approver_kind,
+    approver_permission: step.approver_kind === "ATASAN" ? null : step.approver_permission,
+    condition: null,
+    time_limit_hours: step.time_limit_hours,
+    escalation_permission: step.escalation_permission,
+});
+
+// The kind rule and the key limits come from the shared step schema (one source, FF02). The other fields keep the checks
+// of the base fields above, so each message shows once.
+const StepFormSchema = StepFormShape.superRefine((step, ctx) => {
+    const checked = RequestSettingsWorkflowStepSchema.safeParse(wireStepOf(step));
+    if (checked.success) return;
+    for (const issue of checked.error.issues) {
+        if (issue.path[0] === "approver_permission" || issue.path[0] === "approver_kind") ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
+    }
 });
 
 export const WorkflowVersionFormSchema = RequestSettingsWorkflowVersionBaseSchema.omit({
@@ -33,6 +58,7 @@ export type WorkflowStepFormValues = WorkflowVersionFormValues["steps"][number];
 
 // A blank time limit reaches the schema as null at run time; the schema refuses it with "Batas waktu harus berupa angka".
 export const emptyStep = (): WorkflowStepFormValues => ({
+    approver_kind: "PERMISSION",
     approver_permission: "",
     condition: ALWAYS,
     time_limit_hours: 24,
@@ -46,7 +72,8 @@ export function fromWorkflowVersionRequest(body: Omit<RequestSettingsWorkflowVer
         effective_from: body.effective_from,
         reason: body.reason,
         steps: body.steps.map((step) => ({
-            approver_permission: step.approver_permission,
+            approver_kind: step.approver_kind ?? "PERMISSION",
+            approver_permission: step.approver_permission ?? "",
             condition: step.condition ?? ALWAYS,
             time_limit_hours: step.time_limit_hours,
             escalation_permission: step.escalation_permission,
@@ -61,10 +88,8 @@ export function toWorkflowVersionRequest(values: z.output<typeof WorkflowVersion
         effective_from: values.effective_from,
         reason: values.reason,
         steps: values.steps.map((step) => ({
-            approver_permission: step.approver_permission,
+            ...wireStepOf(step),
             condition: step.condition === ALWAYS ? null : step.condition,
-            time_limit_hours: step.time_limit_hours,
-            escalation_permission: step.escalation_permission,
         })),
     };
 }

@@ -52,6 +52,9 @@ func TestTheMuxHasNoRouteThatTheContractLacks(t *testing.T) {
 		}
 		probed := 0
 		for _, op := range ops {
+			if skipsRuntimeWalk(op) {
+				continue
+			}
 			for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 				if covered(ops, method, op.concrete()) {
 					continue
@@ -79,8 +82,29 @@ func TestTheMuxHasNoRouteThatTheContractLacks(t *testing.T) {
 				t.Errorf("route %q is registered in %s and the contract lacks it", pattern, inSource[pattern])
 			}
 		}
+
+		// A pending operation is in the contract and has no route yet. The list is exact: a typo (not in the
+		// contract), a duplicate, an unsorted entry, and a stale entry (already registered) each fail.
+		pending := map[string]bool{}
+		if !sort.StringsAreSorted(timeOffPendingOperations) {
+			t.Error("timeOffPendingOperations is not sorted")
+		}
+		for _, entry := range timeOffPendingOperations {
+			if pending[entry] {
+				t.Errorf("pending operation %q is listed twice", entry)
+			}
+			pending[entry] = true
+			op, ok := inContract[shape(entry)]
+			if !ok || op != entry {
+				t.Errorf("pending operation %q is not an operation of the contract (typo, or the contract changed)", entry)
+				continue
+			}
+			if _, registered := inSource[shape(entry)]; registered {
+				t.Errorf("pending operation %q is registered in the source: remove it from timeOffPendingOperations", entry)
+			}
+		}
 		for pattern, op := range inContract {
-			if _, ok := inSource[pattern]; !ok {
+			if _, ok := inSource[pattern]; !ok && !pending[op] {
 				t.Errorf("operation %q of the contract is not registered in the source", op)
 			}
 		}
@@ -88,6 +112,73 @@ func TestTheMuxHasNoRouteThatTheContractLacks(t *testing.T) {
 			t.Error("GET /health is not registered: the source scan is broken")
 		}
 	})
+}
+
+// timeOffPendingOperations are the exact "METHOD /path" operations of the time off contract (the paths of
+// permohonan, leave, and overtime) that have no route yet. The contract is locked before the handlers exist
+// (plan docs/plans/2026-12-24-time-off.md, task T14 and its amendment 9), so the source half of the test above
+// would fail for each of them. The list is sorted.
+//
+// Rule: each build task removes its operations from this list in the commit that registers the route. The test
+// fails for a listed operation that is registered (a stale entry) and for a listed operation that the contract
+// lacks (a typo). The list must be empty when the be-wire track ends: the checkpoint of T67 (W2) asserts that
+// len(timeOffPendingOperations) == 0 (plan amendment 9), so no operation stays unregistered.
+var timeOffPendingOperations = []string{}
+
+// isTimeOffPending reports whether the operation is in timeOffPendingOperations. The tests that send a request to
+// every operation of the contract (401, permission key, guards) skip such an operation, because no route answers it
+// yet. The source test above checks the list itself.
+func isTimeOffPending(op operation) bool {
+	for _, entry := range timeOffPendingOperations {
+		if entry == op.String() {
+			return true
+		}
+	}
+	return false
+}
+
+// timeOffUnmountedPrefixes are the path prefixes of the time off modules that internal/app does not mount yet.
+// A track registers its routes in routes.go and removes the operations from timeOffPendingOperations, but the
+// module answers 404 in the real app handler until be-wire mounts it (plan docs/plans/2026-12-24-time-off.md,
+// amendment 9b). Every runtime walk skips an operation under a listed prefix; the source half does not.
+// The list is sorted.
+//
+// Rule: be-wire removes a prefix in the commit that mounts its module (T65 leave, T66 permohonan, T67
+// overtime). The checkpoint of T67 asserts that len(timeOffUnmountedPrefixes) == 0.
+var timeOffUnmountedPrefixes = []string{}
+
+// skipsRuntimeWalk reports whether the runtime walks (BFF credential excepted) skip the operation: no route
+// answers it yet (pending), or its module is not mounted in the app handler yet.
+func skipsRuntimeWalk(op operation) bool {
+	if isTimeOffPending(op) {
+		return true
+	}
+	for _, prefix := range timeOffUnmountedPrefixes {
+		if strings.HasPrefix(op.Path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// A prefix that matches no operation of the contract is a typo and would skip nothing.
+func TestEveryUnmountedPrefixMatchesAnOperation(t *testing.T) {
+	if !sort.StringsAreSorted(timeOffUnmountedPrefixes) {
+		t.Error("timeOffUnmountedPrefixes is not sorted")
+	}
+	ops := operations(t)
+	for _, prefix := range timeOffUnmountedPrefixes {
+		found := false
+		for _, op := range ops {
+			if strings.HasPrefix(op.Path, prefix) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("prefix %q matches no operation of the contract (typo, or the contract changed)", prefix)
+		}
+	}
 }
 
 // covered reports whether an operation of the contract answers the method on the concrete path.

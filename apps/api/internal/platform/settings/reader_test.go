@@ -79,7 +79,7 @@ func reset(t *testing.T) *pgxpool.Pool {
 	pool := dbtest.Pool(t)
 	clean := func() {
 		exec(t, pool, `DELETE FROM settings_parameter_versions`)
-		exec(t, pool, `TRUNCATE employees CASCADE`)
+		dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
 		exec(t, pool, `DELETE FROM locations`)
 		exec(t, pool, `DELETE FROM companies`)
 		exec(t, pool, `DELETE FROM reference_list_items`)
@@ -90,15 +90,17 @@ func reset(t *testing.T) *pgxpool.Pool {
 	t.Cleanup(clean)
 	for _, k := range []settings.Key{keyMaxItems, keyRate} {
 		exec(t, pool, `INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
-			VALUES ($1, 'test', $1, 'integer', '{"type":"integer"}', '{global,company,location,division,position,employee_type,employee}', now())`, k.String())
+			VALUES ($1, 'test', $1, 'integer', '{"type":"integer"}', '{global,company,location,division,position,employee_type,leave_type,employee}', now())`, k.String())
 	}
 	return pool
 }
 
 func seedVersion(t *testing.T, pool pgxExecer, v version) {
 	t.Helper()
-	var company, location, division, position, employeeType, employee *string
+	var company, location, division, position, employeeType, employee, leaveType *string
 	switch v.level {
+	case settings.LevelLeaveType:
+		leaveType = ptr(v.scopeID)
 	case settings.LevelEmployee:
 		employee = ptr(v.scopeID)
 	case settings.LevelCompany:
@@ -118,18 +120,21 @@ func seedVersion(t *testing.T, pool pgxExecer, v version) {
 		cancelledAt = &now
 	}
 	exec(t, pool, `INSERT INTO settings_parameter_versions
-		(id, parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id, employee_id, value, effective_from, effective_to, cancelled_at, updated_at)
-		VALUES ($1, $2, $3::settings_scope_level, $4, $5, $6, $7, $8, $13, $9::jsonb, $10, $11, $12, now())`,
+		(id, parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id, employee_id, leave_type_id, value, effective_from, effective_to, cancelled_at, updated_at)
+		VALUES ($1, $2, $3::settings_scope_level, $4, $5, $6, $7, $8, $13, $14, $9::jsonb, $10, $11, $12, now())`,
 		v.id, v.key.String(), string(v.level), company, location, division, position, employeeType,
-		fmt.Sprint(v.value), v.from, v.to, cancelledAt, employee)
+		fmt.Sprint(v.value), v.from, v.to, cancelledAt, employee, leaveType)
 }
 
 // seedScopes inserts the rows that the scope columns point to: one of each level.
 func seedScopes(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	exec(t, pool, `INSERT INTO companies (id, code, legal_name, updated_at) VALUES ('co1', 'CO1', 'Company One', now())`)
+	// The kind row 'leave_type' comes from the catalog sync in production; the fixture adds it itself.
+	exec(t, pool, `INSERT INTO reference_list_kinds (kind) VALUES ('leave_type') ON CONFLICT (kind) DO NOTHING`)
 	exec(t, pool, `INSERT INTO reference_list_items (id, kind, code, name, updated_at) VALUES
-		('lt1', 'location_type', 'LT1', 'Type', now()), ('et1', 'employee_type', 'ET1', 'Type', now())`)
+		('lt1', 'location_type', 'LT1', 'Type', now()), ('et1', 'employee_type', 'ET1', 'Type', now()),
+		('lv1', 'leave_type', 'LV1', 'Leave', now())`)
 	exec(t, pool, `INSERT INTO locations (id, company_id, code, name, location_type_id, time_zone, updated_at)
 		VALUES ('loc1', 'co1', 'LOC1', 'Place', 'lt1', 'Asia/Jakarta', now())`)
 	rank := 10
@@ -205,6 +210,7 @@ func TestResolveFollowsTheLevelOrder(t *testing.T) {
 		scopeID string
 	}{
 		{settings.LevelEmployee, "emp1"}, // E-AC29: the employee level is the most specific
+		{settings.LevelLeaveType, "lv1"},
 		{settings.LevelEmployeeType, "et1"},
 		{settings.LevelPosition, "P"},
 		{settings.LevelDivision, "D"},
@@ -212,7 +218,7 @@ func TestResolveFollowsTheLevelOrder(t *testing.T) {
 		{settings.LevelCompany, "co1"},
 		{settings.LevelGlobal, ""},
 	}
-	subject := settings.Subject{EmployeeID: "emp1", CompanyID: "co1", LocationID: "loc1", DivisionID: "D", PositionID: "P", EmployeeTypeID: "et1"}
+	subject := settings.Subject{EmployeeID: "emp1", CompanyID: "co1", LocationID: "loc1", DivisionID: "D", PositionID: "P", EmployeeTypeID: "et1", LeaveTypeID: "lv1"}
 	for start := range levels {
 		t.Run(string(levels[start].level), func(t *testing.T) {
 			pool := reset(t)
@@ -228,6 +234,51 @@ func TestResolveFollowsTheLevelOrder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestScopePriorityPairs (top1-s0-F11, settings/delta-time-off.md §2): each pair of neighbor levels
+// holds a different value, and the reader returns the value of the higher level of the pair. A wrong
+// order of `employee`, `leave_type`, and `employee_type` fails here.
+func TestScopePriorityPairs(t *testing.T) {
+	order := []struct {
+		level   settings.ScopeLevel
+		scopeID string
+	}{
+		{settings.LevelEmployee, "emp1"},
+		{settings.LevelLeaveType, "lv1"},
+		{settings.LevelEmployeeType, "et1"},
+		{settings.LevelPosition, "P"},
+		{settings.LevelDivision, "D"},
+		{settings.LevelLocation, "loc1"},
+		{settings.LevelCompany, "co1"},
+		{settings.LevelGlobal, ""},
+	}
+	subject := settings.Subject{EmployeeID: "emp1", CompanyID: "co1", LocationID: "loc1", DivisionID: "D", PositionID: "P", EmployeeTypeID: "et1", LeaveTypeID: "lv1"}
+	for i := 0; i+1 < len(order); i++ {
+		high, low := order[i], order[i+1]
+		t.Run(string(high.level)+"_over_"+string(low.level), func(t *testing.T) {
+			pool := reset(t)
+			seedScopes(t, pool)
+			seedVersion(t, pool, version{id: "high", key: keyMaxItems, level: high.level, scopeID: high.scopeID, value: 11, from: jan1})
+			seedVersion(t, pool, version{id: "low", key: keyMaxItems, level: low.level, scopeID: low.scopeID, value: 22, from: jan1})
+
+			got := resolve(t, settings.NewReader(), pool, keyMaxItems, subject, day(2027, 1, 2))
+
+			wantValue(t, got, 11, "high")
+		})
+	}
+}
+
+// A leave type version does not apply when the subject names no leave type.
+func TestResolveSkipsTheLeaveTypeLevelWithoutALeaveType(t *testing.T) {
+	pool := reset(t)
+	seedScopes(t, pool)
+	seedVersion(t, pool, version{id: "g5", key: keyMaxItems, level: settings.LevelGlobal, value: 5, from: jan1})
+	seedVersion(t, pool, version{id: "lv9", key: keyMaxItems, level: settings.LevelLeaveType, scopeID: "lv1", value: 9, from: jan1})
+
+	got := resolve(t, settings.NewReader(), pool, keyMaxItems, settings.Subject{EmployeeTypeID: "et1"}, day(2027, 1, 2))
+
+	wantValue(t, got, 5, "g5")
 }
 
 // E-AC29: a version at the scope of employee emp1 does not apply to employee emp2.
@@ -483,6 +534,38 @@ func TestResolveServesASecondReadWithOneRevisionQuery(t *testing.T) {
 	if rev, other := db.take(); rev != 1 || other == 0 {
 		t.Fatalf("other key: revision queries = %d, other = %d; want 1 and more than 0", rev, other)
 	}
+}
+
+// D09: ResolveMany reads the revision once for the whole list, answers like Resolve, and marks a missing value with a nil Value.
+func TestResolveManyReadsTheRevisionOnce(t *testing.T) {
+	pool := reset(t)
+	seedScopes(t, pool)
+	seedVersion(t, pool, version{id: "g5", key: keyMaxItems, level: settings.LevelGlobal, value: 5, from: jan1})
+	seedVersion(t, pool, version{id: "d7", key: keyMaxItems, level: settings.LevelDivision, scopeID: "D", value: 7, from: jan1})
+	db := &countingDB{DBTX: pool}
+	r := settings.NewReader()
+	on := day(2027, 1, 2)
+	requests := []settings.Request{
+		{Key: keyMaxItems, Subject: settings.Subject{DivisionID: "D"}},
+		{Key: keyMaxItems, Subject: settings.Subject{}},
+		{Key: keyRate, Subject: settings.Subject{}},
+		{Key: keyMaxItems, Subject: settings.Subject{DivisionID: "D"}},
+	}
+
+	got, err := r.ResolveMany(context.Background(), db, requests, on)
+	if err != nil {
+		t.Fatalf("ResolveMany: %v", err)
+	}
+
+	if rev, _ := db.take(); rev != 1 {
+		t.Fatalf("revision queries = %d; want 1 for four lookups", rev)
+	}
+	wantValue(t, got[0], 7, "d7")
+	wantValue(t, got[1], 5, "g5")
+	if got[2].Value != nil {
+		t.Fatalf("a key with no version must give a nil Value, got %s", got[2].Value)
+	}
+	wantValue(t, got[3], 7, "d7")
 }
 
 // A writer that reads its own uncommitted version and rolls back must not leave that value in the

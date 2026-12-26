@@ -38,11 +38,21 @@ const (
 )
 
 // workflowStepPayload is one step of a workflow version inside a change payload.
+// A payload stored before amendment A3 has no kind: it is a PERMISSION step.
 type workflowStepPayload struct {
-	ApproverPermission   string  `json:"approver_permission"`
+	ApproverKind         string  `json:"approver_kind,omitempty"`
+	ApproverPermission   *string `json:"approver_permission"`
 	EscalationPermission string  `json:"escalation_permission"`
 	Condition            *string `json:"condition"`
 	TimeLimitHours       int     `json:"time_limit_hours"`
+}
+
+// kind is the approver kind of the step; an empty kind is PERMISSION.
+func (p workflowStepPayload) kind() string {
+	if p.ApproverKind == "" {
+		return string(contract.WorkflowApproverKindPERMISSION)
+	}
+	return p.ApproverKind
 }
 
 // changePayload is what a change holds until its approval: the proposed value or steps, and the
@@ -329,8 +339,9 @@ func holdsStep(user auth.User, scope companyScope, companyID string, step store.
 func workflowStepValues(steps []workflowStepPayload) []contract.ResponseSettingsWorkflowStep {
 	out := make([]contract.ResponseSettingsWorkflowStep, len(steps))
 	for i, st := range steps {
+		kind := contract.WorkflowApproverKind(st.kind())
 		out[i] = contract.ResponseSettingsWorkflowStep{
-			Order: i + 1, ApproverPermission: st.ApproverPermission, EscalationPermission: st.EscalationPermission,
+			Order: i + 1, ApproverKind: &kind, ApproverPermission: st.ApproverPermission, EscalationPermission: st.EscalationPermission,
 			Condition: st.Condition, TimeLimitHours: st.TimeLimitHours,
 		}
 	}
@@ -356,7 +367,7 @@ func proposed(r store.ListChangesRow, payload changePayload) (newValue, oldValue
 
 func toStep(st store.ListChangeStepsRow) contract.ResponseSettingsChangeStep {
 	out := contract.ResponseSettingsChangeStep{
-		Order: int(st.StepOrder), ApproverPermission: st.ApproverPermission, EscalationPermission: st.EscalationPermission,
+		Order: int(st.StepOrder), ApproverPermission: &st.ApproverPermission, EscalationPermission: st.EscalationPermission,
 		Condition: textPtr(st.Condition), TimeLimitHours: int(st.TimeLimitHours), Status: contract.SettingsStepStatus(st.Status),
 		DecidedAt: tsOrNil(st.DecidedAt), DueAt: tsOrNil(st.DueAt), Note: textPtr(st.Note),
 	}

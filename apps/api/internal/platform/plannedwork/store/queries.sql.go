@@ -35,6 +35,48 @@ func (q *Queries) GetEmploymentPeriod(ctx context.Context, id string) (GetEmploy
 	return i, err
 }
 
+const getLiveDayException = `-- name: GetLiveDayException :one
+
+SELECT x.id,
+       x.kind::text AS kind,
+       x.source::text AS source,
+       COALESCE(to_char(x.custom_start, 'HH24:MI'), '')::text AS local_start,
+       COALESCE(to_char(x.custom_end, 'HH24:MI'), '')::text AS local_end
+FROM schedule_day_exceptions x
+WHERE x.employee_id = $1::text
+  AND x.work_date = $2::date
+  AND x.cancelled_at IS NULL
+`
+
+type GetLiveDayExceptionParams struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+type GetLiveDayExceptionRow struct {
+	ID         string
+	Kind       string
+	Source     string
+	LocalStart string
+	LocalEnd   string
+}
+
+// ── day exception (T78, docs/modules/schedule/delta-time-off.md §1) ───────────
+// The live day exception of one employee on one date: one day off, or custom hours (local times, no zone). The
+// partial unique key allows at most one live row for the pair (D03). A cancelled row is never read.
+func (q *Queries) GetLiveDayException(ctx context.Context, arg GetLiveDayExceptionParams) (GetLiveDayExceptionRow, error) {
+	row := q.db.QueryRow(ctx, getLiveDayException, arg.EmployeeID, arg.WorkDate)
+	var i GetLiveDayExceptionRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Source,
+		&i.LocalStart,
+		&i.LocalEnd,
+	)
+	return i, err
+}
+
 const getLocationTimeZone = `-- name: GetLocationTimeZone :one
 
 SELECT time_zone FROM locations WHERE id = $1::text
@@ -498,13 +540,28 @@ func (q *Queries) ListEffectiveRosterEntries(ctx context.Context, arg ListEffect
 
 const listEffectiveRosterEntriesRange = `-- name: ListEffectiveRosterEntriesRange :many
 SELECT e.work_date,
-       e.period_no::int AS period_no,
+       e.id AS entry_id,
+       e.roster_id,
+       r.revision_no,
+       r.pattern_version_id,
        e.is_day_off,
+       e.period_no::int AS period_no,
        (e.shift_id IS NOT NULL)::boolean AS has_shift,
-       COALESCE(to_char(s.start_time, 'HH24:MI'), '')::text AS local_start
+       COALESCE(e.work_mode::text, '')::text AS work_mode,
+       COALESCE(e.wfa_area_id, '')::text AS wfa_area_id,
+       COALESCE(ai.name, '')::text AS wfa_area_name,
+       COALESCE(s.ends_next_day, false)::boolean AS ends_next_day,
+       COALESCE(s.code, '')::text AS shift_code,
+       COALESCE(to_char(s.start_time, 'HH24:MI'), '')::text AS local_start,
+       COALESCE(to_char(s.end_time, 'HH24:MI'), '')::text AS local_end,
+       COALESCE((EXTRACT(EPOCH FROM (s.end_time - s.start_time))::int / 60)
+                + CASE WHEN s.ends_next_day THEN 1440 ELSE 0 END, 0)::int AS planned_minutes,
+       COALESCE(s.break_minutes, 0)::int AS break_minutes,
+       COALESCE(s.break_paid, false)::boolean AS break_paid
 FROM schedule_roster_entries e
 JOIN schedule_rosters r ON r.id = e.roster_id
 LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+LEFT JOIN reference_list_items ai ON ai.id = e.wfa_area_id
 WHERE e.employee_id = $1::text
   AND e.work_date BETWEEN $2::date AND $3::date
   AND (
@@ -517,7 +574,7 @@ WHERE e.employee_id = $1::text
           )
       )
   )
-ORDER BY e.work_date, e.period_no
+ORDER BY e.work_date, e.period_no, r.period_start, r.revision_no, e.id
 `
 
 type ListEffectiveRosterEntriesRangeParams struct {
@@ -527,14 +584,28 @@ type ListEffectiveRosterEntriesRangeParams struct {
 }
 
 type ListEffectiveRosterEntriesRangeRow struct {
-	WorkDate   pgtype.Date
-	PeriodNo   int32
-	IsDayOff   bool
-	HasShift   bool
-	LocalStart string
+	WorkDate         pgtype.Date
+	EntryID          string
+	RosterID         string
+	RevisionNo       int32
+	PatternVersionID pgtype.Text
+	IsDayOff         bool
+	PeriodNo         int32
+	HasShift         bool
+	WorkMode         string
+	WfaAreaID        string
+	WfaAreaName      string
+	EndsNextDay      bool
+	ShiftCode        string
+	LocalStart       string
+	LocalEnd         string
+	PlannedMinutes   int32
+	BreakMinutes     int32
+	BreakPaid        bool
 }
 
-// The usable entries of one employee over a range of dates, for NextPlannedStart (same visibility rule as above).
+// The usable entries of one employee over a range of dates, for NextPlannedStart and for the range reads of T78
+// (same visibility rule and same columns as above, plus work_date).
 func (q *Queries) ListEffectiveRosterEntriesRange(ctx context.Context, arg ListEffectiveRosterEntriesRangeParams) ([]ListEffectiveRosterEntriesRangeRow, error) {
 	rows, err := q.db.Query(ctx, listEffectiveRosterEntriesRange, arg.EmployeeID, arg.FromDate, arg.ToDate)
 	if err != nil {
@@ -546,10 +617,80 @@ func (q *Queries) ListEffectiveRosterEntriesRange(ctx context.Context, arg ListE
 		var i ListEffectiveRosterEntriesRangeRow
 		if err := rows.Scan(
 			&i.WorkDate,
-			&i.PeriodNo,
+			&i.EntryID,
+			&i.RosterID,
+			&i.RevisionNo,
+			&i.PatternVersionID,
 			&i.IsDayOff,
+			&i.PeriodNo,
 			&i.HasShift,
+			&i.WorkMode,
+			&i.WfaAreaID,
+			&i.WfaAreaName,
+			&i.EndsNextDay,
+			&i.ShiftCode,
 			&i.LocalStart,
+			&i.LocalEnd,
+			&i.PlannedMinutes,
+			&i.BreakMinutes,
+			&i.BreakPaid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveDayExceptionsRange = `-- name: ListLiveDayExceptionsRange :many
+SELECT x.work_date,
+       x.id,
+       x.kind::text AS kind,
+       x.source::text AS source,
+       COALESCE(to_char(x.custom_start, 'HH24:MI'), '')::text AS local_start,
+       COALESCE(to_char(x.custom_end, 'HH24:MI'), '')::text AS local_end
+FROM schedule_day_exceptions x
+WHERE x.employee_id = $1::text
+  AND x.work_date BETWEEN $2::date AND $3::date
+  AND x.cancelled_at IS NULL
+ORDER BY x.work_date
+`
+
+type ListLiveDayExceptionsRangeParams struct {
+	EmployeeID string
+	FromDate   pgtype.Date
+	ToDate     pgtype.Date
+}
+
+type ListLiveDayExceptionsRangeRow struct {
+	WorkDate   pgtype.Date
+	ID         string
+	Kind       string
+	Source     string
+	LocalStart string
+	LocalEnd   string
+}
+
+// GetLiveDayException for a range of dates of one employee, in one read (no query per day).
+func (q *Queries) ListLiveDayExceptionsRange(ctx context.Context, arg ListLiveDayExceptionsRangeParams) ([]ListLiveDayExceptionsRangeRow, error) {
+	rows, err := q.db.Query(ctx, listLiveDayExceptionsRange, arg.EmployeeID, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveDayExceptionsRangeRow{}
+	for rows.Next() {
+		var i ListLiveDayExceptionsRangeRow
+		if err := rows.Scan(
+			&i.WorkDate,
+			&i.ID,
+			&i.Kind,
+			&i.Source,
+			&i.LocalStart,
+			&i.LocalEnd,
 		); err != nil {
 			return nil, err
 		}
@@ -614,6 +755,85 @@ func (q *Queries) ListPatternDay(ctx context.Context, arg ListPatternDayParams) 
 	for rows.Next() {
 		var i ListPatternDayRow
 		if err := rows.Scan(
+			&i.PeriodNo,
+			&i.IsDayOff,
+			&i.StartLocal,
+			&i.EndLocal,
+			&i.EarliestStartLocal,
+			&i.LatestStartLocal,
+			&i.CoreStartLocal,
+			&i.CoreEndLocal,
+			&i.MinWorkMinutes,
+			&i.FixedMinutes,
+			&i.BreakMinutes,
+			&i.BreakPaid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPatternDayRowsOfVersions = `-- name: ListPatternDayRowsOfVersions :many
+
+SELECT d.version_id,
+       d.week_no::int AS week_no,
+       d.weekday::int AS weekday,
+       d.period_no::int AS period_no,
+       d.is_day_off,
+       COALESCE(to_char(d.start_time, 'HH24:MI'), '')::text AS start_local,
+       COALESCE(to_char(d.end_time, 'HH24:MI'), '')::text AS end_local,
+       COALESCE(to_char(d.earliest_start, 'HH24:MI'), '')::text AS earliest_start_local,
+       COALESCE(to_char(d.latest_start, 'HH24:MI'), '')::text AS latest_start_local,
+       COALESCE(to_char(d.core_start, 'HH24:MI'), '')::text AS core_start_local,
+       COALESCE(to_char(d.core_end, 'HH24:MI'), '')::text AS core_end_local,
+       COALESCE(d.min_work_minutes, 0)::int AS min_work_minutes,
+       COALESCE((EXTRACT(EPOCH FROM (d.end_time - d.start_time))::int / 60), 0)::int AS fixed_minutes,
+       d.break_minutes::int AS break_minutes,
+       d.break_paid
+FROM schedule_pattern_days d
+WHERE d.version_id = ANY($1::text[])
+ORDER BY d.version_id, d.week_no, d.weekday, d.period_no
+`
+
+type ListPatternDayRowsOfVersionsRow struct {
+	VersionID          string
+	WeekNo             int32
+	Weekday            int32
+	PeriodNo           int32
+	IsDayOff           bool
+	StartLocal         string
+	EndLocal           string
+	EarliestStartLocal string
+	LatestStartLocal   string
+	CoreStartLocal     string
+	CoreEndLocal       string
+	MinWorkMinutes     int32
+	FixedMinutes       int32
+	BreakMinutes       int32
+	BreakPaid          bool
+}
+
+// ── pattern day rows of many versions (T78) ───────────────────────────────────
+// Every row of ListPatternDay for the versions, a day off included, with the version, the week, and the weekday.
+// The range reads cut the rows in memory, so a range of any length costs one read.
+func (q *Queries) ListPatternDayRowsOfVersions(ctx context.Context, versionIds []string) ([]ListPatternDayRowsOfVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listPatternDayRowsOfVersions, versionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPatternDayRowsOfVersionsRow{}
+	for rows.Next() {
+		var i ListPatternDayRowsOfVersionsRow
+		if err := rows.Scan(
+			&i.VersionID,
+			&i.WeekNo,
+			&i.Weekday,
 			&i.PeriodNo,
 			&i.IsDayOff,
 			&i.StartLocal,
@@ -729,6 +949,8 @@ const listPatternVersionsRange = `-- name: ListPatternVersionsRange :many
 SELECT v.id,
        v.pattern_id,
        v.pattern_type::text AS pattern_type,
+       COALESCE(to_char(v.substitute_start, 'HH24:MI'), '')::text AS substitute_start_local,
+       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end_local,
        v.cycle_weeks::int AS cycle_weeks,
        v.cycle_anchor,
        COALESCE(lower(v.period), '0001-01-01'::date)::date AS valid_from,
@@ -746,13 +968,15 @@ type ListPatternVersionsRangeParams struct {
 }
 
 type ListPatternVersionsRangeRow struct {
-	ID          string
-	PatternID   string
-	PatternType string
-	CycleWeeks  int32
-	CycleAnchor pgtype.Date
-	ValidFrom   pgtype.Date
-	ValidUntil  pgtype.Date
+	ID                   string
+	PatternID            string
+	PatternType          string
+	SubstituteStartLocal string
+	SubstituteEndLocal   string
+	CycleWeeks           int32
+	CycleAnchor          pgtype.Date
+	ValidFrom            pgtype.Date
+	ValidUntil           pgtype.Date
 }
 
 // The live versions of the patterns that overlap a range of dates, with the cycle and the validity.
@@ -769,6 +993,8 @@ func (q *Queries) ListPatternVersionsRange(ctx context.Context, arg ListPatternV
 			&i.ID,
 			&i.PatternID,
 			&i.PatternType,
+			&i.SubstituteStartLocal,
+			&i.SubstituteEndLocal,
 			&i.CycleWeeks,
 			&i.CycleAnchor,
 			&i.ValidFrom,

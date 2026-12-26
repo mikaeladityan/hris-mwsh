@@ -1,0 +1,612 @@
+# Paths of the Overtime module (docs/modules/overtime/api.md). Company access scope: ADR 0035.
+# Four routes under `/me/orders` carry `x-permission: "-"`: each handler reads the employee from the token and never from
+# the request, and another employee's order gives 404. The rule S01 names them one by one (plan task T14, N12). Every
+# other route needs a key; a route with several keys lists them (the server uses `RequireAnyPerm`).
+# Every body refuses an unknown field with 422. A mutation takes an `idempotency_key` (S11); a missing key gives 422.
+# Every writing route carries `x-guards: [forbid-act-as]` (an act-as token gets 403 `ACT_AS_BLOCKED`).
+# An order outside the company access list and a missing order give the same 404 body. A list never reveals a hidden row.
+# Decisions on an order have no route here: they run in the Antrean Persetujuan (`/api/app/permohonan/inbox/overtime-orders/...`).
+# Error codes (module codes inside `ErrorBody.code`): OVERTIME_DAILY_LIMIT, OVERTIME_WEEKLY_LIMIT, NOT_ELIGIBLE, OVERLAP,
+# PAST_DATE, INSIDE_SCHEDULE, WORK_DATE_MISMATCH, STALE_VERSION, STALE_PROPOSAL, REALIZATION_PENDING,
+# IDEMPOTENCY_CONFLICT, NOT_DIRECT_REPORT, SELF_DECISION, ORDER_NOT_APPROVED, ORDER_STARTED, ALREADY_DECIDED,
+# VERIFY_ABOVE_PROPOSAL, CREDIT_FAILED, ACT_AS_BLOCKED, RATE_LIMITED, VALIDATION_ERROR.
+# The web server calls these paths with the BFF credential. The browser never calls them (ADR 0033).
+
+/api/app/overtime/me/orders:
+  get:
+    operationId: overtimeMeOrderList
+    tags: [overtime]
+    summary: Own orders
+    description: >-
+      The orders of the employee of the token, by keyset. `chip` filters the list (default `all`); the server sorts the
+      orders that wait for the employee first. `limit` is 1 to 100 (default 30). Send the `next_cursor` of the previous
+      response as `cursor`. A bad `cursor` gives 422. Consumer: `/me/permohonan/lembur` (infinite scroll).
+    x-permission: "-"
+    parameters:
+      - { name: chip, in: query, schema: { $ref: "../components/overtime.yaml#/OvertimeOwnChip", default: all } }
+      - { name: cursor, in: query, schema: { $ref: "../components/overtime.yaml#/OvertimeCursor" } }
+      - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+    responses:
+      "200":
+        description: One page of the own orders.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeMyOrderList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/me/orders/{id}:
+  get:
+    operationId: overtimeMeOrderGet
+    tags: [overtime]
+    summary: One own order
+    description: >-
+      One own order with its steps and `row_version`. The `row_version` is the version that accept and decline send as
+      `expected_version`. The order of another employee and a missing order give the same 404 body. Consumer:
+      `/me/permohonan/lembur/$id`.
+    x-permission: "-"
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The order.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeMyOrder" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/me/orders/{id}/accept:
+  post:
+    operationId: overtimeMeOrderAccept
+    x-guards: [forbid-act-as]
+    tags: [overtime]
+    summary: Accept an own order
+    description: >-
+      Accept an own `APPROVED` order before the window start. The order becomes `ACTIVE`; the server stores the time
+      and the account. An order that is not `APPROVED` gives 409 `ORDER_NOT_APPROVED`; a start that has passed gives 409
+      `ORDER_STARTED`; a stale `expected_version` gives 409 `STALE_VERSION`. An act-as token gives 403 `ACT_AS_BLOCKED`.
+      The same key and body replay the first result with 200; the same key with another body gives 409
+      `IDEMPOTENCY_CONFLICT`. The order of another employee gives 404. Consumer: the accept dialog.
+    x-permission: "-"
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/overtime.yaml#/RequestOvertimeAccept" }
+    responses:
+      "200":
+        description: The order after the accept, or the replay of the same key (the first stored result).
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeMyOrder" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/me/orders/{id}/decline:
+  post:
+    operationId: overtimeMeOrderDecline
+    x-guards: [forbid-act-as]
+    tags: [overtime]
+    summary: Decline an own order
+    description: >-
+      Decline an own `APPROVED` order before the window start, with an optional `note`. The order becomes `DECLINED`.
+      The errors and the replay rule are the same as for the accept. Consumer: the decline dialog.
+    x-permission: "-"
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/overtime.yaml#/RequestOvertimeDecline" }
+    responses:
+      "200":
+        description: The order after the decline, or the replay of the same key (the first stored result).
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeMyOrder" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/orders:
+  get:
+    operationId: overtimeOrderList
+    tags: [overtime]
+    summary: Order list
+    description: >-
+      Paged. The scope is the union of the rights of the keys of the caller, each branch cut by the company access list
+      and merged without duplicates before the count and the paging (BR15). `search` is 2 to 100 characters of the
+      employee name or number, applied before the paging. `from` must not be after `to`, and the range is at most 366
+      days. The list always answers 200 and never reveals a hidden row. Consumer: `/lembur/perintah`.
+    x-permission: [overtime:order:create, overtime:order:approve, overtime:read]
+    parameters:
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      - { name: search, in: query, schema: { type: string, minLength: 2, maxLength: 100 } }
+      - { name: status, in: query, schema: { $ref: "../components/overtime.yaml#/OvertimeOrderStatus" } }
+      - { name: employee_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: from, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanDate" } }
+      - { name: to, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanDate" } }
+      - { name: day_type, in: query, schema: { $ref: "../components/overtime.yaml#/OvertimeDayType" } }
+      - { name: sortBy, in: query, schema: { $ref: "../components/overtime.yaml#/OvertimeOrderSort", default: work_date } }
+      - { name: sortOrder, in: query, schema: { $ref: "../components/permohonan.yaml#/PermohonanSortOrder", default: desc } }
+    responses:
+      "200":
+        description: One page of orders.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeOrderList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+  post:
+    operationId: overtimeOrderCreate
+    x-guards: [forbid-act-as]
+    tags: [overtime]
+    summary: Create an order
+    description: >-
+      Create an order for a direct report of the caller on the date of the window start. It starts the workflow and
+      notifies the approver. An employee who is not a direct report gives 403 `NOT_DIRECT_REPORT`; an act-as token
+      gives 403 `ACT_AS_BLOCKED`. The rule refusals are 422 (`WORK_DATE_MISMATCH`, `PAST_DATE`, `NOT_ELIGIBLE`,
+      `INSIDE_SCHEDULE`, `OVERTIME_DAILY_LIMIT`, `OVERTIME_WEEKLY_LIMIT`, `OVERLAP`). Two requests that race on the same
+      window also give 422 `OVERLAP`: the exclusion constraint maps to the same code (BR7). The same key and body
+      replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. An employee outside the scope and a missing employee give the same 404 body. Consumer:
+      the create panel.
+    x-permission: "overtime:order:create"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/overtime.yaml#/RequestOvertimeOrderCreate" }
+    responses:
+      "201":
+        description: The stored order.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeOrder" }
+      "200":
+        description: The replay of the same key; the first stored result.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeOrder" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/orders/preview:
+  post:
+    operationId: overtimeOrderPreview
+    x-guards: [forbid-act-as]
+    tags: [overtime]
+    summary: Preview an order
+    description: >-
+      Derive the work date, the day type, and the minutes of a window, check the schedule overlap, the eligibility, the
+      daily and weekly sums, and the overlap with other orders, and return the day and week totals. It writes nothing
+      and uses the same range check as the create call. The refusals are the same 422 codes as the create call, except
+      `WORK_DATE_MISMATCH`: the preview derives the work date and takes none from the client.
+      Consumer: the create panel.
+    x-permission: "overtime:order:create"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/overtime.yaml#/RequestOvertimePreview" }
+    responses:
+      "200":
+        description: The checks and the totals.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimePreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/orders/{id}:
+  get:
+    operationId: overtimeOrderGet
+    tags: [overtime]
+    summary: One order
+    description: >-
+      One order with its steps, `row_version`, and realization. The `row_version` is the version that cancel sends as
+      `expected_version`. An order outside the scope and a missing order give the same 404 body. Consumer:
+      `/lembur/perintah/$id`.
+    x-permission: [overtime:order:create, overtime:order:approve, overtime:read]
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The order.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeOrder" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/orders/{id}/cancel:
+  post:
+    operationId: overtimeOrderCancel
+    x-guards: [forbid-act-as]
+    tags: [overtime]
+    summary: Cancel an order
+    description: >-
+      Cancel an order before the window start, from `PENDING`, `APPROVED`, or `ACTIVE`. The creator only: another
+      caller gives 403 `FORBIDDEN`, and an act-as token gives 403 `ACT_AS_BLOCKED`. A start that has passed gives 409
+      `ORDER_STARTED`; a stale `expected_version` gives 409 `STALE_VERSION`. The same key and body
+      replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. Consumer:
+      `/lembur/perintah/$id`.
+    x-permission: "overtime:order:create"
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/overtime.yaml#/RequestOvertimeOrderCancel" }
+    responses:
+      "200":
+        description: The order after the cancel, or the replay of the same key (the first stored result).
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeOrder" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/lookups/employees:
+  get:
+    operationId: overtimeLookupEmployees
+    tags: [overtime]
+    summary: Direct reports on a date
+    description: >-
+      The direct reports of the caller on `work_date` (required): `id`, `employee_number`, `name`, and the `time_zone`
+      of the work location on that date. The list changes when the date changes. It is not a global lookup. Consumer:
+      the create panel.
+    x-permission: "overtime:order:create"
+    parameters:
+      - { name: work_date, in: query, required: true, schema: { $ref: "../components/permohonan.yaml#/PermohonanDate" } }
+      - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+    responses:
+      "200":
+        description: The employees.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeEmployeeLookup" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/realizations:
+  get:
+    operationId: overtimeRealizationList
+    tags: [overtime]
+    summary: HR list of realizations
+    description: >-
+      Paged. `tab` is `pending` (`PROPOSED`) or `done` (`VERIFIED`); the default is `pending`. The scope is the company
+      access list of the caller. Consumer: `/lembur/verifikasi`.
+    x-permission: [overtime:verify, overtime:read]
+    parameters:
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      - { name: tab, in: query, schema: { $ref: "../components/overtime.yaml#/OvertimeListTab", default: pending } }
+    responses:
+      "200":
+        description: One page of realizations.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeRealizationList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/realizations/{id}:
+  get:
+    operationId: overtimeRealizationGet
+    tags: [overtime]
+    summary: One realization
+    description: >-
+      One realization with `worked_intervals` (every attendance pair that the proposal used), `proposed_minutes`, the
+      current `revision_no`, and the verification history. A realization outside the scope and a missing realization
+      give the same 404 body. Consumer: `/lembur/verifikasi/$id`.
+    x-permission: [overtime:verify, overtime:read]
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The realization.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeRealization" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/realizations/{id}/verifications:
+  post:
+    operationId: overtimeRealizationVerify
+    x-guards: [forbid-act-as]
+    tags: [overtime]
+    summary: Verify a realization
+    description: >-
+      Add one verification row (append-only). HR and Admin cannot verify an own realization: 403 `SELF_DECISION`. An
+      act-as token gives 403 `ACT_AS_BLOCKED`. A stale `expected_revision` gives 409 `STALE_VERSION`. A value above the
+      proposal gives 422 `VERIFY_ABOVE_PROPOSAL`; a missing required `reason` gives 422. The same key and body replay
+      the first result with 200, also after the revision moved on; the same key with another body gives 409
+      `IDEMPOTENCY_CONFLICT`. Consumer: the verify form.
+    x-permission: "overtime:verify"
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/overtime.yaml#/RequestOvertimeVerification" }
+    responses:
+      "201":
+        description: The realization after the verification.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeRealization" }
+      "200":
+        description: The replay of the same key; the first stored result.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeRealization" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/holiday-work:
+  get:
+    operationId: overtimeHolidayWorkList
+    tags: [overtime]
+    summary: HR list of holiday work
+    description: >-
+      Paged. `tab` is `pending` (`PROPOSED`) or `done` (`APPROVED` and `REFUSED`); the default is `pending`. Every row
+      carries `proposal_revision` and `ready`; the decision dialog uses the row (the catalog has no detail route). The
+      scope is the company access list of the caller, through the employee. Consumer: `/lembur/hari-libur`.
+    x-permission: [overtime:holiday-work:validate, overtime:read]
+    parameters:
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      - { name: tab, in: query, schema: { $ref: "../components/overtime.yaml#/OvertimeListTab", default: pending } }
+    responses:
+      "200":
+        description: One page of holiday work records.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/ResponseOvertimeHolidayWorkList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/overtime/holiday-work/{id}/decisions:
+  post:
+    operationId: overtimeHolidayWorkDecide
+    x-guards: [forbid-act-as]
+    tags: [overtime]
+    summary: Decide a holiday work record
+    description: >-
+      `APPROVE` writes the credit through the port in the same transaction; `REFUSE` needs a `note`. After the row lock
+      the record must be `PROPOSED` (409 `ALREADY_DECIDED` otherwise). A record that waits for a realization of another
+      qualifying order gives 409 `REALIZATION_PENDING`, for both decisions. Another `expected_proposal_revision` gives
+      409 `STALE_PROPOSAL` with the current units. A failed credit gives 409 `CREDIT_FAILED` and the record stays
+      `PROPOSED`. HR cannot decide an own record (403 `SELF_DECISION`); Admin may. An act-as token gives 403
+      `ACT_AS_BLOCKED`. The same key and body replay the first result with 200; the same key with another body gives
+      409 `IDEMPOTENCY_CONFLICT`. Consumer: the holiday work dialog.
+    x-permission: "overtime:holiday-work:validate"
+    parameters:
+      - { name: id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/overtime.yaml#/RequestOvertimeHolidayDecision" }
+    responses:
+      "200":
+        description: The record after the decision, or the replay of the same key (the first stored result).
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/overtime.yaml#/OvertimeHolidayWorkRow" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }

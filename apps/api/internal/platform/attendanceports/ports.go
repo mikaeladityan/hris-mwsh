@@ -1,5 +1,6 @@
-// Package attendanceports holds the four interfaces between the attendance module and the modules that do not exist
-// yet: Permohonan (requests) and overtime (docs/modules/attendance/flow.md → Cross-module calls). They live in
+// Package attendanceports holds the interfaces between the attendance module and the modules that do not exist
+// yet: Permohonan (requests) and overtime (docs/modules/attendance/flow.md → Cross-module calls). The time off
+// delta adds EffectivePunchReader, OvertimeWindowReader, and RejudgeScheduler. They live in
 // platform so that no module imports another (A02, A03, A08). Each has a default that internal/app wires until the
 // real module ships. The privacy gate has no port here: attendance reads platform/privacynotice directly (D8).
 //
@@ -109,27 +110,100 @@ func (NoRequestOpener) OpenRequest(context.Context, DBTX, OpenRequestInput) (str
 
 // OvertimeOrder is the window of an approved overtime order on a day off (BR18, AC76). Both are UTC instants.
 type OvertimeOrder struct {
+	// OrderID is the id of the overtime order. OvertimeWindowReader fills it, and attendance stores it on the
+	// occurrence record to match a later punch to the same order, not to an identical cancelled one (amendment A7).
+	OrderID          string
 	StartsAt, EndsAt time.Time
 }
 
-// OvertimeOrderReader tells which approved overtime order covers a day off (BR18). The Clock In window of the order
-// opens before its start by the Settings minutes and closes at its end, like a planned period.
-type OvertimeOrderReader interface {
-	// ApprovedOrder returns the order of the employee on the local date, and false when none is approved.
-	ApprovedOrder(ctx context.Context, d DBTX, employeeID string, day time.Time) (OvertimeOrder, bool, error)
+// CalendarDate is a local calendar day: year, month, and day only. It has no clock time and no zone, so two
+// forms of the same local day are one map key.
+type CalendarDate struct {
+	Year  int
+	Month time.Month
+	Day   int
 }
 
-// NoOvertimeOrders is the default reader. It fails closed: no order exists, so a day off stays closed.
-type NoOvertimeOrders struct{}
+// DateOf returns the calendar day of t in the zone of t. The caller passes the local day of the work location.
+func DateOf(t time.Time) CalendarDate {
+	y, m, d := t.Date()
+	return CalendarDate{Year: y, Month: m, Day: d}
+}
 
-// ApprovedOrder answers none.
-func (NoOvertimeOrders) ApprovedOrder(context.Context, DBTX, string, time.Time) (OvertimeOrder, bool, error) {
-	return OvertimeOrder{}, false, nil
+// Time returns midnight UTC of the day.
+func (c CalendarDate) Time() time.Time {
+	return time.Date(c.Year, c.Month, c.Day, 0, 0, 0, 0, time.UTC)
+}
+
+// EmployeeDate is an employee and a local date. It is a map key (s2-F1).
+type EmployeeDate struct {
+	EmployeeID string
+	Date       CalendarDate
+}
+
+// NewEmployeeDate builds the key from the local day of t.
+func NewEmployeeDate(employeeID string, t time.Time) EmployeeDate {
+	return EmployeeDate{EmployeeID: employeeID, Date: DateOf(t)}
+}
+
+// WorkedInterval is one effective Clock In and Clock Out pair. In and Out are UTC instants. An open Clock In has a
+// nil Out and Open = true. The port returns intervals only: the caller owns the minute math.
+type WorkedInterval struct {
+	In, Out *time.Time
+	Open    bool
+}
+
+// EffectivePunchReader answers the worked intervals of a batch of employee and date pairs. attendance implements it;
+// overtime reads it. An interval sits under the local date of its Clock In. A pair with no punch is absent from the map.
+type EffectivePunchReader interface {
+	EffectivePunches(ctx context.Context, d DBTX, pairs []EmployeeDate) (map[EmployeeDate][]WorkedInterval, error)
+}
+
+// NoEffectivePunches is the default reader. It answers an empty map: no punch, no overtime.
+type NoEffectivePunches struct{}
+
+// EffectivePunches answers none.
+func (NoEffectivePunches) EffectivePunches(context.Context, DBTX, []EmployeeDate) (map[EmployeeDate][]WorkedInterval, error) {
+	return map[EmployeeDate][]WorkedInterval{}, nil
+}
+
+// OvertimeWindowReader lists the windows of all ACTIVE overtime orders of an employee on a local date (BR18). Several
+// orders can share one date. The Clock In window of each opens before its start by the Settings minutes and closes at its
+// end, like a planned period.
+type OvertimeWindowReader interface {
+	// ActiveOrderWindows returns the windows ordered by start, each with the OrderID of its order. An empty list means
+	// that no order is active.
+	ActiveOrderWindows(ctx context.Context, d DBTX, employeeID string, day time.Time) ([]OvertimeOrder, error)
+}
+
+// NoOvertimeWindows is the default reader. It fails closed: no window exists, so a day off stays closed.
+type NoOvertimeWindows struct{}
+
+// ActiveOrderWindows answers none.
+func (NoOvertimeWindows) ActiveOrderWindows(context.Context, DBTX, string, time.Time) ([]OvertimeOrder, error) {
+	return nil, nil
+}
+
+// RejudgeScheduler schedules a new judgment of the days of a batch of pairs. attendance implements it. The caller
+// runs it inside its approval or cancel transaction, so the job exists exactly when that transaction commits.
+type RejudgeScheduler interface {
+	Schedule(ctx context.Context, tx DBTX, pairs []EmployeeDate) error
+}
+
+// UnwiredRejudgeScheduler is the default scheduler. It fails with ErrNotWired, so an approval without a real
+// scheduler rolls back and never leaves a judged day stale.
+type UnwiredRejudgeScheduler struct{}
+
+// Schedule fails with ErrNotWired.
+func (UnwiredRejudgeScheduler) Schedule(context.Context, DBTX, []EmployeeDate) error {
+	return ErrNotWired
 }
 
 var (
+	_ EffectivePunchReader     = NoEffectivePunches{}
+	_ OvertimeWindowReader     = NoOvertimeWindows{}
+	_ RejudgeScheduler         = UnwiredRejudgeScheduler{}
 	_ AttendanceRequestApplier = UnwiredApplier{}
 	_ OpenRequestReader        = NoOpenRequests{}
 	_ RequestOpener            = NoRequestOpener{}
-	_ OvertimeOrderReader      = NoOvertimeOrders{}
 )

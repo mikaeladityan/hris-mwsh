@@ -53,6 +53,18 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
         id: "attendance", module: "attendance", label: "Absensi", breadcrumb: ["Absensi", "Riwayat dan Titik Absen"], prefixes: ["attendance:"],
         description: "Melihat riwayat dan anomali absensi, membuka bukti, mengoreksi waktu, mengelola Titik Absen, menarik data, dan melihat laporan koreksi.",
     },
+    {
+        id: "permohonan", module: "permohonan", label: "Permohonan", breadcrumb: ["Permohonan", "Antrean dan Daftar"], prefixes: ["permohonan:"],
+        description: "Melihat daftar permohonan, memutuskan langkah Atasan Langsung dan langkah HR, serta membuat permohonan atas nama karyawan.",
+    },
+    {
+        id: "leave", module: "leave", label: "Cuti", breadcrumb: ["Cuti", "Saldo"], prefixes: ["leave:"],
+        description: "Melihat saldo dan buku besar cuti karyawan, serta menyesuaikan saldo satu per satu atau lewat impor CSV.",
+    },
+    {
+        id: "overtime", module: "overtime", label: "Lembur", breadcrumb: ["Lembur", "Perintah dan Verifikasi"], prefixes: ["overtime:"],
+        description: "Melihat, membuat, dan memutuskan perintah lembur, memverifikasi realisasi, dan memvalidasi kerja pada hari libur.",
+    },
     { id: "system-management", module: "system", family: "management", label: "System — Management", breadcrumb: ["System", "Management"], prefixes: ["system:"] },
 ];
 

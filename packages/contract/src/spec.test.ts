@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { readSpec, listOperations, loadCatalog } from "../scripts/lib.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const MODULES = ["auth", "activity-log", "master", "me", "rbac", "settings", "user", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule", "attendance"];
+const MODULES = ["auth", "activity-log", "master", "me", "rbac", "settings", "user", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule", "attendance", "permohonan", "leave", "overtime"];
 
 describe("bundled OpenAPI spec", async () => {
   const spec = await readSpec(join(ROOT, "openapi.bundled.yaml"));

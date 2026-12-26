@@ -85,11 +85,11 @@ describe("sidebar navigation", () => {
 });
 
 describe("Data Master in the sidebar (BR38, BR39)", () => {
-    it("shows Data Master with its five submenus, and no Pengaturan, to master-data:manage only (AC52, AC62, AC63)", () => {
+    it("shows Data Master with its six submenus, and no Pengaturan, to master-data:manage only (AC52, AC62, AC63)", () => {
         state.permissions = [PERMISSIONS.masterData.manage];
         render(<SidebarNav />);
         fireEvent.click(screen.getByRole("button", { name: "Data Master" }));
-        expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Dashboard", "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status", "Kalender & Jadwal", "Privasi"]);
+        expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Dashboard", "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status", "Kalender & Jadwal", "Privasi", "Jenis Cuti/Izin"]);
         expect(screen.queryByText("Pengaturan")).toBeNull();
     });
 

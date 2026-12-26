@@ -1,0 +1,1069 @@
+# Schemas of the Permohonan module (docs/modules/permohonan/api.md, data.md). The wire contract of ADR 0032.
+# Enums that also exist in the database use the database names; parity compares them (D06).
+# A list puts `items`, `total`, `page`, `take`, and `query` inside `data` (the repo list shape, ADR 0026).
+# The lock is additive: a new response field is optional. Every request body refuses an unknown field (api.md).
+# No request body names `status`, `units`, `approver`, or `kind` attributes of a step (AB7). A decision names
+# `step_order` only as a precondition (the step the approver saw); the server reads the real step from the database.
+# Times are UTC instants (RFC 3339). A work date is a local date `YYYY-MM-DD`. A local time is `HH:MM` with no zone.
+# Half days: one full day is 2 units (leave data.md). `units` is always an integer count of half days.
+# An optional field that is empty is a missing key (api.md, Empty values). A response field that can have no value is
+# present with `null`, not missing, unless the schema lists it as optional.
+
+# ----- Enums that also exist in the database -----
+PermohonanKind:
+  type: string
+  enum: [TIME_OFF, DAY_CHANGE, ATTENDANCE, CANCELLATION]
+
+PermohonanFormKind:
+  type: string
+  description: The kinds that a form creates or previews. A `CANCELLATION` has its own route and is not a form kind.
+  enum: [TIME_OFF, DAY_CHANGE, ATTENDANCE]
+
+PermohonanStatus:
+  type: string
+  enum: [PENDING, APPROVED, REJECTED, CANCELLED, EXPIRED]
+
+PermohonanStepStatus:
+  type: string
+  enum: [WAITING, APPROVED, REJECTED, SKIPPED, EXPIRED, CANCELLED]
+
+PermohonanApproverKind:
+  type: string
+  description: >-
+    `ATASAN`: the Atasan of the employee on the submit date, stored on the step. `KEY`: a holder of a permission key
+    (the HR step uses `permohonan:hr-step:approve`). The key itself is not on the wire.
+  enum: [ATASAN, KEY]
+
+PermohonanDayPart:
+  type: string
+  enum: [FULL, MORNING, AFTERNOON]
+
+# ----- Enums that are not database enums -----
+PermohonanDayChangeKind:
+  type: string
+  description: The database keeps them in a CHECK list of `permohonan_day_change.change_kind`.
+  enum: [DAY_OFF, CUSTOM_HOURS]
+
+PermohonanDecision:
+  type: string
+  enum: [APPROVE, REJECT]
+
+PermohonanInboxTab:
+  type: string
+  description: >-
+    `waiting`: the steps that wait for the caller, and the items of the other sources. `team`: the requests of the whole
+    subordinate tree; it needs `permohonan:approve` on the server (403 `FORBIDDEN` otherwise, BR20).
+  enum: [waiting, team]
+
+PermohonanInboxItemKind:
+  type: string
+  description: >-
+    The kind of a queue row. The first four are the kinds of a request. `OVERTIME_ORDER` is an item of the source
+    `overtime` (`platform/approvalinbox`).
+  enum: [TIME_OFF, DAY_CHANGE, ATTENDANCE, CANCELLATION, OVERTIME_ORDER]
+
+PermohonanInboxLevel:
+  type: string
+  description: >-
+    On the tab `team`, a direct or an indirect report of the caller.
+  enum: [DIRECT, INDIRECT]
+
+PermohonanRequestSort:
+  type: string
+  description: Sort keys of a list. The tie-break is `id` (D05).
+  enum: [submitted_at, start_date]
+
+PermohonanSortOrder:
+  type: string
+  enum: [asc, desc]
+
+# ----- Small shared shapes -----
+PermohonanDate:
+  type: string
+  format: date
+  description: A calendar date, `YYYY-MM-DD`.
+
+PermohonanInstant:
+  type: string
+  format: date-time
+
+PermohonanIdempotencyKey:
+  $ref: "./common.yaml#/Guid"
+
+PermohonanReason:
+  type: string
+  description: The free text of the form, 1 to 1,000 characters. An empty reason is a missing key.
+  minLength: 1
+  maxLength: 1000
+
+PermohonanOnBehalfReason:
+  type: string
+  description: The reason of HR for a request on behalf of an employee, 10 to 1,000 characters (BR11).
+  minLength: 10
+  maxLength: 1000
+
+PermohonanNote:
+  type: string
+  description: The optional note of a decision, 1 to 500 characters. An empty note is a missing key; `""` gives 422.
+  minLength: 1
+  maxLength: 500
+
+PermohonanCursor:
+  type: string
+  description: >-
+    An opaque position in the queue order (`submitted_at`, source name, id of the last row). Send the `next_cursor` of
+    the previous response, unchanged. `cursor` and `page` together give 422.
+  minLength: 1
+  maxLength: 512
+
+# ----- Form options -----
+PermohonanTypeOption:
+  type: object
+  description: >-
+    A leave type that the employee may use, with the limits of the employee in force today. The values come from the
+    `leave` type and Settings (BR23); the client never decides a limit.
+  required: [id, code, name, deducts, paid, document_rule, allows_half_day, backdate_limit_work_days, max_days_per_request, attachment_from_day]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    code:
+      type: string
+    name:
+      type: string
+    deducts:
+      $ref: "./leave.yaml#/LeaveDeducts"
+    paid:
+      type: boolean
+    document_rule:
+      $ref: "./leave.yaml#/LeaveDocumentRule"
+    allows_half_day:
+      type: boolean
+    backdate_limit_work_days:
+      type: integer
+      minimum: 0
+    max_days_per_request:
+      type: integer
+      minimum: 1
+      maximum: 366
+    attachment_from_day:
+      type: [integer, "null"]
+      minimum: 1
+      description: The consecutive day from which an attachment is needed. Null unless `document_rule` is `FROM_NTH_DAY`.
+
+ResponsePermohonanFormOptions:
+  type: object
+  description: >-
+    The options of one employee. `time_zone` is the IANA zone of the work location of that employee on the `work_date`
+    of the query, or today when the query has none. The `ATTENDANCE` form uses it to turn the local times of the
+    employee into instants. It is the employee of the token on `GET /me/form-options` and the employee in
+    `employee_id` on `GET /form-options`.
+  required: [types, attendance_kinds, day_change_allowed, time_zone]
+  properties:
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on the `work_date` of the query, or today without it.
+    types:
+      type: array
+      items:
+        $ref: "#/PermohonanTypeOption"
+    attendance_kinds:
+      type: array
+      items:
+        $ref: "./attendance.yaml#/AttendanceRequestKind"
+    day_change_allowed:
+      type: boolean
+      description: True for a FIXED or FLEXIBLE employee. A SHIFT employee changes the roster instead (BR19).
+
+# ----- Create and preview bodies -----
+# The three kinds share the field names below. The service reads only the fields of the kind and answers 422
+# `VALIDATION_ERROR` for a field of another kind or a missing required one. Each body is its own schema because
+# a body refuses an unknown field and `allOf` with `additionalProperties: false` cannot add a field.
+PermohonanFormKindRules:
+  description: >-
+    The fields that each kind needs and refuses, shared by the four form bodies (preview and create, own and on
+    behalf). The check only adds rules; the field list and `additionalProperties` stay in each body. The schema check
+    gives 422 for a missing required field and for a field of another kind. The service still checks the values
+    (for example which proposed times an `attendance_kind` needs).
+  allOf:
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: TIME_OFF
+      then:
+        required: [leave_type_id, start_date]
+        not:
+          anyOf:
+            - required: [work_date]
+            - required: [change_kind]
+            - required: [custom_start]
+            - required: [custom_end]
+            - required: [attendance_kind]
+            - required: [proposed_in]
+            - required: [proposed_out]
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: DAY_CHANGE
+      then:
+        required: [work_date, change_kind]
+        not:
+          anyOf:
+            - required: [leave_type_id]
+            - required: [start_date]
+            - required: [end_date]
+            - required: [day_part]
+            - required: [attendance_kind]
+            - required: [proposed_in]
+            - required: [proposed_out]
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: ATTENDANCE
+      then:
+        required: [work_date, attendance_kind]
+        not:
+          anyOf:
+            - required: [leave_type_id]
+            - required: [start_date]
+            - required: [end_date]
+            - required: [day_part]
+            - required: [change_kind]
+            - required: [custom_start]
+            - required: [custom_end]
+    - if:
+        required: [change_kind]
+        properties:
+          change_kind:
+            const: CUSTOM_HOURS
+      then:
+        required: [custom_start, custom_end]
+
+RequestPermohonanPreview:
+  type: object
+  description: >-
+    The form of the employee, without a key and without files. It writes nothing. `TIME_OFF` needs `leave_type_id`,
+    `start_date`, and optional `end_date` and `day_part`. `DAY_CHANGE` needs `work_date` and `change_kind` (with both
+    times for `CUSTOM_HOURS`). `ATTENDANCE` needs `work_date`, `attendance_kind`, and the proposed times. `end_date` is
+    a missing key for a one-day request. A field of another kind gives 422 (`PermohonanFormKindRules`).
+  required: [kind]
+  additionalProperties: false
+  allOf:
+    - $ref: "#/PermohonanFormKindRules"
+  properties:
+    kind:
+      $ref: "#/PermohonanFormKind"
+    leave_type_id:
+      $ref: "./common.yaml#/Guid"
+    start_date:
+      $ref: "#/PermohonanDate"
+    end_date:
+      $ref: "#/PermohonanDate"
+    day_part:
+      $ref: "#/PermohonanDayPart"
+    work_date:
+      $ref: "#/PermohonanDate"
+    change_kind:
+      $ref: "#/PermohonanDayChangeKind"
+    custom_start:
+      $ref: "./schedule.yaml#/ScheduleTime"
+    custom_end:
+      $ref: "./schedule.yaml#/ScheduleTime"
+    attendance_kind:
+      $ref: "./attendance.yaml#/AttendanceRequestKind"
+    proposed_in:
+      $ref: "#/PermohonanInstant"
+    proposed_out:
+      $ref: "#/PermohonanInstant"
+    reason:
+      $ref: "#/PermohonanReason"
+
+RequestPermohonanPreviewOnBehalf:
+  type: object
+  description: The preview of HR for one employee (BR11). The fields are those of `RequestPermohonanPreview` plus `employee_id`.
+  required: [employee_id, kind]
+  additionalProperties: false
+  allOf:
+    - $ref: "#/PermohonanFormKindRules"
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    kind:
+      $ref: "#/PermohonanFormKind"
+    leave_type_id:
+      $ref: "./common.yaml#/Guid"
+    start_date:
+      $ref: "#/PermohonanDate"
+    end_date:
+      $ref: "#/PermohonanDate"
+    day_part:
+      $ref: "#/PermohonanDayPart"
+    work_date:
+      $ref: "#/PermohonanDate"
+    change_kind:
+      $ref: "#/PermohonanDayChangeKind"
+    custom_start:
+      $ref: "./schedule.yaml#/ScheduleTime"
+    custom_end:
+      $ref: "./schedule.yaml#/ScheduleTime"
+    attendance_kind:
+      $ref: "./attendance.yaml#/AttendanceRequestKind"
+    proposed_in:
+      $ref: "#/PermohonanInstant"
+    proposed_out:
+      $ref: "#/PermohonanInstant"
+    reason:
+      $ref: "#/PermohonanReason"
+
+ResponsePermohonanPreview:
+  type: object
+  description: >-
+    The server count and checks of a form, with no write. `units` is the count of half days of a `TIME_OFF` request and
+    0 for another kind. `available_units` is null for a request that holds no balance (a type that deducts `NONE`, or
+    another kind). `hold_ok` is false when the hold would exceed the available balance (BR16). A broken rule
+    (backdate, overlap, no work day) answers 422 with its code, not a 200.
+  required: [units, available_units, hold_ok, attachment_required, attachment_allowed]
+  properties:
+    units:
+      type: integer
+      minimum: 0
+    available_units:
+      type: [integer, "null"]
+    hold_ok:
+      type: boolean
+    attachment_required:
+      type: boolean
+      description: The form must ask for a file and block the submit without one (BR13).
+    attachment_allowed:
+      type: boolean
+      description: The type has a document rule, so an optional file is accepted before the threshold is met (to3-s2-F10).
+
+RequestPermohonanCreate:
+  type: object
+  description: >-
+    The create body of the employee, as plain JSON or as the part `payload` of the multipart form. The server reads the
+    employee from the token. It never reads `status`, `units`, `approver`, or the attributes of a step (AB7).
+    `previous_request_id` is a missing key for a first request; for a resubmit it names an own `REJECTED` request of
+    the same kind, type, and sub-kind (BR9).
+  required: [kind, idempotency_key]
+  additionalProperties: false
+  allOf:
+    - $ref: "#/PermohonanFormKindRules"
+  properties:
+    idempotency_key:
+      $ref: "#/PermohonanIdempotencyKey"
+    kind:
+      $ref: "#/PermohonanFormKind"
+    previous_request_id:
+      $ref: "./common.yaml#/Guid"
+    leave_type_id:
+      $ref: "./common.yaml#/Guid"
+    start_date:
+      $ref: "#/PermohonanDate"
+    end_date:
+      $ref: "#/PermohonanDate"
+    day_part:
+      $ref: "#/PermohonanDayPart"
+    work_date:
+      $ref: "#/PermohonanDate"
+    change_kind:
+      $ref: "#/PermohonanDayChangeKind"
+    custom_start:
+      $ref: "./schedule.yaml#/ScheduleTime"
+    custom_end:
+      $ref: "./schedule.yaml#/ScheduleTime"
+    attendance_kind:
+      $ref: "./attendance.yaml#/AttendanceRequestKind"
+    proposed_in:
+      $ref: "#/PermohonanInstant"
+    proposed_out:
+      $ref: "#/PermohonanInstant"
+    reason:
+      $ref: "#/PermohonanReason"
+
+RequestPermohonanCreateOnBehalf:
+  type: object
+  description: >-
+    The create body of HR for an employee (BR11). The fields are those of `RequestPermohonanCreate` plus `employee_id`
+    and `on_behalf_reason`. An employee outside the company access list gives 404.
+  required: [employee_id, on_behalf_reason, kind, idempotency_key]
+  additionalProperties: false
+  allOf:
+    - $ref: "#/PermohonanFormKindRules"
+  properties:
+    idempotency_key:
+      $ref: "#/PermohonanIdempotencyKey"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    on_behalf_reason:
+      $ref: "#/PermohonanOnBehalfReason"
+    kind:
+      $ref: "#/PermohonanFormKind"
+    previous_request_id:
+      $ref: "./common.yaml#/Guid"
+    leave_type_id:
+      $ref: "./common.yaml#/Guid"
+    start_date:
+      $ref: "#/PermohonanDate"
+    end_date:
+      $ref: "#/PermohonanDate"
+    day_part:
+      $ref: "#/PermohonanDayPart"
+    work_date:
+      $ref: "#/PermohonanDate"
+    change_kind:
+      $ref: "#/PermohonanDayChangeKind"
+    custom_start:
+      $ref: "./schedule.yaml#/ScheduleTime"
+    custom_end:
+      $ref: "./schedule.yaml#/ScheduleTime"
+    attendance_kind:
+      $ref: "./attendance.yaml#/AttendanceRequestKind"
+    proposed_in:
+      $ref: "#/PermohonanInstant"
+    proposed_out:
+      $ref: "#/PermohonanInstant"
+    reason:
+      $ref: "#/PermohonanReason"
+
+RequestPermohonanCreateMultipart:
+  type: object
+  description: >-
+    `multipart/form-data` of the employee create route: the part `payload` (JSON, `RequestPermohonanCreate`) and up to 3
+    parts `files`. The server checks the size (5 MiB), the MIME type (JPEG, PNG, PDF), and the magic bytes (skill
+    `file-upload`). A request with no file may send plain JSON.
+  required: [payload]
+  additionalProperties: false
+  properties:
+    payload:
+      $ref: "#/RequestPermohonanCreate"
+    files:
+      type: array
+      maxItems: 3
+      items:
+        type: string
+        format: binary
+
+RequestPermohonanCreateOnBehalfMultipart:
+  type: object
+  description: The multipart form of the HR create route. Same parts as `RequestPermohonanCreateMultipart`.
+  required: [payload]
+  additionalProperties: false
+  properties:
+    payload:
+      $ref: "#/RequestPermohonanCreateOnBehalf"
+    files:
+      type: array
+      maxItems: 3
+      items:
+        type: string
+        format: binary
+
+# ----- Cancel, cancellation, decision bodies -----
+RequestPermohonanCancel:
+  type: object
+  description: Cancel an own `PENDING` request. A replay of the same key and target returns the stored result with 200.
+  required: [idempotency_key]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/PermohonanIdempotencyKey"
+
+PermohonanCancellationDay:
+  type: object
+  description: >-
+    One claim that a cancellation names, as a work date and its slot. A date that holds a morning and an afternoon claim
+    needs two entries.
+  required: [work_date, day_part]
+  additionalProperties: false
+  properties:
+    work_date:
+      $ref: "#/PermohonanDate"
+    day_part:
+      $ref: "#/PermohonanDayPart"
+
+RequestPermohonanCancellation:
+  type: object
+  description: >-
+    Open a cancellation request for future days of an own `APPROVED` `TIME_OFF` or `DAY_CHANGE`. A day already past at
+    submit gives 422 `DAY_PASSED` (AC17). A day that is already released gives 409 at submit. The server stores the
+    chosen claims at submit, so the approval releases exactly what the approver saw (BR17).
+  required: [idempotency_key, days]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/PermohonanIdempotencyKey"
+    days:
+      type: array
+      minItems: 1
+      maxItems: 732
+      items:
+        $ref: "#/PermohonanCancellationDay"
+    reason:
+      $ref: "#/PermohonanReason"
+
+RequestPermohonanDecision:
+  type: object
+  description: >-
+    Decide the current step. `step_order` is a precondition, the step that the approver saw: a difference from the
+    current step gives 409 `STALE_STEP` and nothing changes. It never chooses the step or the approver (to3-s2-F7).
+    The same body is used for an overtime order item, where `step_order` is the step of the order.
+  required: [decision, step_order, idempotency_key]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/PermohonanIdempotencyKey"
+    decision:
+      $ref: "#/PermohonanDecision"
+    step_order:
+      type: integer
+      minimum: 1
+      maximum: 11
+    note:
+      $ref: "#/PermohonanNote"
+
+# ----- Request views -----
+PermohonanStep:
+  type: object
+  description: >-
+    One step of the decision trail (BR22). `approver_name` is the stored Atasan of an `ATASAN` step, or the account that
+    decided a `KEY` step; it is null for a `KEY` step that waits. `due_at` is set only for the current step.
+  required: [step_order, approver_kind, approver_name, status, decided_at, note, due_at]
+  properties:
+    step_order:
+      type: integer
+      minimum: 1
+      maximum: 11
+    approver_kind:
+      $ref: "#/PermohonanApproverKind"
+    approver_name:
+      type: [string, "null"]
+    status:
+      $ref: "#/PermohonanStepStatus"
+    decided_at:
+      oneOf:
+        - $ref: "#/PermohonanInstant"
+        - type: "null"
+    note:
+      type: [string, "null"]
+    due_at:
+      oneOf:
+        - $ref: "#/PermohonanInstant"
+        - type: "null"
+
+PermohonanCurrentStep:
+  type: object
+  description: The step that decides now. The list shows it in the column "Langkah Saat Ini".
+  required: [step_order, approver_kind, approver_name]
+  properties:
+    step_order:
+      type: integer
+      minimum: 1
+      maximum: 11
+    approver_kind:
+      $ref: "#/PermohonanApproverKind"
+    approver_name:
+      type: [string, "null"]
+
+PermohonanAttachment:
+  type: object
+  required: [id, name, mime, size_bytes]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+      maxLength: 120
+    mime:
+      type: string
+      enum: [image/jpeg, image/png, application/pdf]
+    size_bytes:
+      type: integer
+      minimum: 1
+      maximum: 5242880
+
+PermohonanTimeOffDetail:
+  type: object
+  description: The `TIME_OFF` details. `type_name` and `deducts` come from the type snapshot of the submit (BR12).
+  required: [leave_type_id, type_name, deducts, start_date, end_date, day_part, units]
+  properties:
+    leave_type_id:
+      $ref: "./common.yaml#/Guid"
+    type_name:
+      type: string
+    deducts:
+      $ref: "./leave.yaml#/LeaveDeducts"
+    start_date:
+      $ref: "#/PermohonanDate"
+    end_date:
+      $ref: "#/PermohonanDate"
+    day_part:
+      $ref: "#/PermohonanDayPart"
+    units:
+      type: integer
+      minimum: 1
+
+PermohonanDayChangeDetail:
+  type: object
+  required: [work_date, change_kind, custom_start, custom_end]
+  properties:
+    work_date:
+      $ref: "#/PermohonanDate"
+    change_kind:
+      $ref: "#/PermohonanDayChangeKind"
+    custom_start:
+      oneOf:
+        - $ref: "./schedule.yaml#/ScheduleTime"
+        - type: "null"
+    custom_end:
+      oneOf:
+        - $ref: "./schedule.yaml#/ScheduleTime"
+        - type: "null"
+
+PermohonanAttendanceDetail:
+  type: object
+  required: [work_date, time_zone, occurrence_no, attendance_kind, proposed_in, proposed_out]
+  properties:
+    work_date:
+      $ref: "#/PermohonanDate"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on `work_date`; show `proposed_in` and `proposed_out` in it.
+    occurrence_no:
+      type: integer
+      minimum: 1
+      maximum: 3
+    attendance_kind:
+      $ref: "./attendance.yaml#/AttendanceRequestKind"
+    proposed_in:
+      oneOf:
+        - $ref: "#/PermohonanInstant"
+        - type: "null"
+    proposed_out:
+      oneOf:
+        - $ref: "#/PermohonanInstant"
+        - type: "null"
+
+PermohonanCancellationClaim:
+  type: object
+  description: A claim that a cancellation names. `active` is false when the claim is already released or past (the approval then answers 409, AC28).
+  required: [work_date, day_part, active]
+  properties:
+    work_date:
+      $ref: "#/PermohonanDate"
+    day_part:
+      $ref: "#/PermohonanDayPart"
+    active:
+      type: boolean
+
+PermohonanCancellationDetail:
+  type: object
+  required: [target_request_id, target_reference, days]
+  properties:
+    target_request_id:
+      $ref: "./common.yaml#/Guid"
+    target_reference:
+      type: string
+    days:
+      type: array
+      items:
+        $ref: "#/PermohonanCancellationClaim"
+
+PermohonanBalanceSnapshot:
+  type: object
+  description: The balance that the approver decides on, read from `leave`. Null on the request for a type that deducts nothing.
+  required: [balance_units, available_units]
+  properties:
+    balance_units:
+      type: integer
+    available_units:
+      type: integer
+
+ResponsePermohonanRequest:
+  type: object
+  description: >-
+    One request with its steps. Exactly one of `time_off`, `day_change`, `attendance`, and `cancellation` is set,
+    the one of `kind`; the others are null. `can_decide`, `can_cancel`, `can_resubmit`, and `cancellable_days` are
+    computed by the server for the caller (S10): `can_decide` is true when the caller may decide the current step
+    now (BR3, BR5, BR20); `can_cancel` is true for the requester of a `PENDING` request; `can_resubmit` is true for
+    the requester of a `REJECTED` request that has no resubmit yet and is not a resubmit itself, that is, whose
+    `previous_request_id` is null (BR9; a resubmit of a resubmit gives 422 `RESUBMIT_LIMIT`, so the flag is false
+    there); `cancellable_days` lists the future active
+    claims of an `APPROVED` `TIME_OFF` or `DAY_CHANGE` of the requester (BR17). Each flag is false and the list is
+    empty on a read that is not the own `/me/` read or the approver read.
+  required:
+    - id
+    - reference
+    - kind
+    - status
+    - employee_id
+    - employee_name
+    - employee_number
+    - submitted_at
+    - reason
+    - previous_request_id
+    - cancels_request_id
+    - on_behalf_reason
+    - created_on_behalf_by_name
+    - current_step_order
+    - decided_at
+    - cancelled_at
+    - expired_at
+    - steps
+    - attachments
+    - time_off
+    - day_change
+    - attendance
+    - cancellation
+    - balance
+    - can_decide
+    - can_cancel
+    - can_resubmit
+    - cancellable_days
+  allOf:
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: TIME_OFF
+      then:
+        properties:
+          time_off: { type: object }
+          day_change: { type: "null" }
+          attendance: { type: "null" }
+          cancellation: { type: "null" }
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: DAY_CHANGE
+      then:
+        properties:
+          time_off: { type: "null" }
+          day_change: { type: object }
+          attendance: { type: "null" }
+          cancellation: { type: "null" }
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: ATTENDANCE
+      then:
+        properties:
+          time_off: { type: "null" }
+          day_change: { type: "null" }
+          attendance: { type: object }
+          cancellation: { type: "null" }
+    - if:
+        required: [kind]
+        properties:
+          kind:
+            const: CANCELLATION
+      then:
+        properties:
+          time_off: { type: "null" }
+          day_change: { type: "null" }
+          attendance: { type: "null" }
+          cancellation: { type: object }
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    reference:
+      type: string
+      description: "`PMH-` plus 8 hex digits."
+    kind:
+      $ref: "#/PermohonanKind"
+    status:
+      $ref: "#/PermohonanStatus"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_name:
+      type: string
+    employee_number:
+      type: string
+    submitted_at:
+      $ref: "#/PermohonanInstant"
+    reason:
+      type: [string, "null"]
+    previous_request_id:
+      type: [string, "null"]
+    cancels_request_id:
+      type: [string, "null"]
+    on_behalf_reason:
+      type: [string, "null"]
+    created_on_behalf_by_name:
+      type: [string, "null"]
+    current_step_order:
+      type: [integer, "null"]
+    decided_at:
+      oneOf:
+        - $ref: "#/PermohonanInstant"
+        - type: "null"
+    cancelled_at:
+      oneOf:
+        - $ref: "#/PermohonanInstant"
+        - type: "null"
+    expired_at:
+      oneOf:
+        - $ref: "#/PermohonanInstant"
+        - type: "null"
+    steps:
+      type: array
+      items:
+        $ref: "#/PermohonanStep"
+    attachments:
+      type: array
+      items:
+        $ref: "#/PermohonanAttachment"
+    time_off:
+      oneOf:
+        - $ref: "#/PermohonanTimeOffDetail"
+        - type: "null"
+    day_change:
+      oneOf:
+        - $ref: "#/PermohonanDayChangeDetail"
+        - type: "null"
+    attendance:
+      oneOf:
+        - $ref: "#/PermohonanAttendanceDetail"
+        - type: "null"
+    cancellation:
+      oneOf:
+        - $ref: "#/PermohonanCancellationDetail"
+        - type: "null"
+    balance:
+      oneOf:
+        - $ref: "#/PermohonanBalanceSnapshot"
+        - type: "null"
+    can_decide:
+      type: boolean
+    can_cancel:
+      type: boolean
+    can_resubmit:
+      type: boolean
+    cancellable_days:
+      type: array
+      items:
+        $ref: "#/PermohonanCancellationClaim"
+
+# ----- Lists -----
+PermohonanRequestRow:
+  type: object
+  description: >-
+    A row of an own list or of the HR list. `type_name`, `start_date`, `end_date`, and `units` are null for a kind that
+    has no such field (a `TIME_OFF` has them; a `DAY_CHANGE`, an `ATTENDANCE`, and a `CANCELLATION` use `start_date` as
+    the work date and have no `type_name` and no `units`).
+  required: [id, reference, kind, status, employee_id, employee_name, type_name, start_date, end_date, units, submitted_at, current_step]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    reference:
+      type: string
+    kind:
+      $ref: "#/PermohonanKind"
+    status:
+      $ref: "#/PermohonanStatus"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_name:
+      type: string
+    type_name:
+      type: [string, "null"]
+    start_date:
+      oneOf:
+        - $ref: "#/PermohonanDate"
+        - type: "null"
+    end_date:
+      oneOf:
+        - $ref: "#/PermohonanDate"
+        - type: "null"
+    units:
+      type: [integer, "null"]
+    submitted_at:
+      $ref: "#/PermohonanInstant"
+    current_step:
+      oneOf:
+        - $ref: "#/PermohonanCurrentStep"
+        - type: "null"
+
+ResponsePermohonanRequestList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/PermohonanRequestRow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+PermohonanInboxItem:
+  type: object
+  description: >-
+    A row of the queue. `source` is the name of the source that owns the row (`permohonan` or `overtime`); it is the
+    second key of the total order. `status` and `level` are set for a row of the tab `team` and null for an item of
+    another source. `due_at` is the time limit of the current step.
+  required: [source, id, kind, reference, employee_id, employee_name, type_name, start_date, end_date, submitted_at, due_at, status, level]
+  properties:
+    source:
+      type: string
+    id:
+      $ref: "./common.yaml#/Guid"
+    kind:
+      $ref: "#/PermohonanInboxItemKind"
+    reference:
+      type: string
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_name:
+      type: string
+    type_name:
+      type: [string, "null"]
+    start_date:
+      oneOf:
+        - $ref: "#/PermohonanDate"
+        - type: "null"
+    end_date:
+      oneOf:
+        - $ref: "#/PermohonanDate"
+        - type: "null"
+    submitted_at:
+      $ref: "#/PermohonanInstant"
+    due_at:
+      oneOf:
+        - $ref: "#/PermohonanInstant"
+        - type: "null"
+    status:
+      oneOf:
+        - $ref: "#/PermohonanStatus"
+        - type: "null"
+    level:
+      oneOf:
+        - $ref: "#/PermohonanInboxLevel"
+        - type: "null"
+
+ResponsePermohonanInbox:
+  type: object
+  description: >-
+    One page of the queue, ordered by `submitted_at` descending, then source name, then id (a total order).
+    `waiting_count` is null whenever `partial` is true, whichever operation of any source failed, and never a sum of
+    the sources that answered; with `partial` false it is always a number (to6-s0-F2, to7-s0-F1). `team_count` is null
+    (the key stays) for a caller without `permohonan:approve` (to3-s2-F4). Both counts include only the sources that the
+    caller may see, and both come from this one call. `next_cursor` is set only when `partial` is false and more rows
+    follow; a partial response has none and `failed_sources` names the sources that failed. `total` is the sum of the
+    source counts of the requested tab and is null when `partial` is true. `page` is null on a request with a `cursor`.
+  required: [items, tab, page, take, total, waiting_count, team_count, partial, failed_sources, next_cursor, query]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/PermohonanInboxItem"
+    tab:
+      $ref: "#/PermohonanInboxTab"
+    page:
+      type: [integer, "null"]
+      minimum: 1
+    take:
+      type: integer
+      minimum: 1
+      maximum: 100
+    total:
+      type: [integer, "null"]
+      minimum: 0
+    waiting_count:
+      type: [integer, "null"]
+      minimum: 0
+    team_count:
+      type: [integer, "null"]
+      minimum: 0
+    partial:
+      type: boolean
+    failed_sources:
+      type: array
+      items:
+        type: string
+    next_cursor:
+      oneOf:
+        - $ref: "#/PermohonanCursor"
+        - type: "null"
+    query:
+      $ref: "./common.yaml#/QueryEcho"
+
+ResponsePermohonanInboxOvertimeOrder:
+  type: object
+  description: >-
+    The detail of one overtime order item, from `approvalinbox.Source.Get` of the module `overtime`. `status`,
+    `day_type`, `compensation`, and `steps` use the schemas of `overtime`, so this detail and `ResponseOvertimeOrder`
+    accept the same values. `can_decide` is true when the caller may decide the current step now.
+  required: [id, reference, employee_id, employee_name, created_by_name, status, day_type, compensation, time_zone, window_start, window_end, reason, current_step_order, steps, can_decide]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    reference:
+      type: string
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_name:
+      type: string
+    created_by_name:
+      type: string
+    status:
+      $ref: "./overtime.yaml#/OvertimeOrderStatus"
+    day_type:
+      $ref: "./overtime.yaml#/OvertimeDayType"
+    compensation:
+      $ref: "./overtime.yaml#/OvertimeCompensation"
+    time_zone:
+      type: string
+      readOnly: true
+      description: An IANA zone name. The zone of the work location of the employee on the work date of the order; show `window_start` and `window_end` in it.
+    window_start:
+      $ref: "#/PermohonanInstant"
+    window_end:
+      $ref: "#/PermohonanInstant"
+    reason:
+      type: string
+    current_step_order:
+      type: [integer, "null"]
+    steps:
+      type: array
+      items:
+        $ref: "./overtime.yaml#/OvertimeStep"
+    can_decide:
+      type: boolean
+
+# ----- Attachment URL, command results, lookups -----
+ResponsePermohonanAttachmentUrl:
+  type: object
+  description: A presigned URL that lives 60 seconds. Another owner and a missing attachment give the same 404 (or the read scope rule on the reader route).
+  required: [url, expires_at]
+  properties:
+    url:
+      type: string
+      format: uri
+    expires_at:
+      $ref: "#/PermohonanInstant"
+
+ResponsePermohonanEmployeeLookup:
+  type: object
+  description: "`id`, `employee_number`, and `name` only, inside the company access list of the reader."
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+        required: [id, employee_number, name]
+        properties:
+          id:
+            $ref: "./common.yaml#/Guid"
+          employee_number:
+            type: string
+          name:
+            type: string

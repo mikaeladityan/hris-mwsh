@@ -101,7 +101,7 @@ flowchart LR
   CR["/attendance/reports/corrections"]
 ```
 
-Entry points: an employee opens `/me/attendance` from the bottom navigation item `Absensi`. An Atasan opens `Antrean Anomali` first. HR opens `Antrean Anomali`. Admin opens the same, plus `Laporan Koreksi`.
+Entry points: an employee opens `/me/attendance` from the bottom navigation item `Absensi`. The bottom nav has five items: `Beranda`, `Jadwal`, `Absensi`, `Permohonan`, `Akun` (user decision 2026-12-25; `Pengumuman` leaves the nav). An Atasan opens `Antrean Anomali` first. HR opens `Antrean Anomali`. Admin opens the same, plus `Laporan Koreksi`.
 
 ## Screens
 
@@ -133,7 +133,7 @@ Jadwal 09:00 - 17:30 | Istirahat 60 menit
 Masuk 09:12 | Pulang - | Istirahat 0 menit
 Mulai Istirahat @muted | Riwayat @muted
 Absen Pulang @primary
-Beranda | Absensi | Pengumuman | Akun @muted
+Beranda | Jadwal | Absensi | Permohonan | Akun @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |

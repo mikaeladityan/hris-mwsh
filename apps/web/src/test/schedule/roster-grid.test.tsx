@@ -7,7 +7,7 @@ import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ResponseScheduleBoardDTO } from "@/lib/contract-types";
+import type { ResponseScheduleBoardDTO, ScheduleTimeOffClaimDTO } from "@/lib/contract-types";
 import type { RosterBoardFilters } from "@/features/schedule/roster-board.search";
 import { shiftOf } from "./pattern.fixtures";
 
@@ -445,5 +445,58 @@ describe("the state actions of the footer (AC18, AC19, AC23, AC24, AC25)", () =>
         renderBoard();
         expect(screen.getByRole("button", { name: "Buat Revisi" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Ubah Satu Hari" })).toBeTruthy();
+    });
+});
+
+describe("approved time off in a roster cell (T119, schedule delta-time-off §3)", () => {
+    const claim = (over: Partial<ScheduleTimeOffClaimDTO> = {}) => ({
+        employee_id: ANA,
+        work_date: "2026-12-22",
+        type_name: "Cuti Tahunan",
+        slot: "FULL" as const,
+        ...over,
+    });
+
+    it("RosterTimeOffTwoClaims: two half-day claims show two lines in slot order, each with its type, never merged", () => {
+        // The server sends the claims in slot order; the grid does not trust the order of the list.
+        mocks.board = boardOf({ time_off: [claim({ type_name: "Izin", slot: "SECOND_HALF" }), claim({ slot: "FIRST_HALF" })] });
+        renderBoard();
+
+        const lines = within(screen.getByTestId(`time-off-${ANA}-2026-12-22`)).getAllByRole("listitem");
+        expect(lines.map((line) => line.textContent)).toEqual(["Cuti Tahunan (pagi)", "Izin (siang)"]);
+    });
+
+    it("shows one full-day claim as the type name alone, and leaves the entry of the cell as it is (display only)", () => {
+        mocks.board = boardOf({ time_off: [claim()] });
+        renderBoard();
+
+        expect(within(screen.getByTestId(`time-off-${ANA}-2026-12-22`)).getAllByRole("listitem").map((line) => line.textContent)).toEqual(["Cuti Tahunan"]);
+        expect(cell(ANA, "2026-12-22").textContent).toBe("");
+        expect(screen.queryByTestId(`time-off-${ANA}-2026-12-21`)).toBeNull();
+        expect(screen.queryByTestId(`time-off-${BUDI}-2026-12-22`)).toBeNull();
+    });
+
+    it("keeps the claims of other employees and dates in their own cells, and names the leave in the cell label", () => {
+        mocks.board = boardOf({ time_off: [claim(), claim({ employee_id: BUDI, work_date: "2026-12-23", type_name: "Izin", slot: "FIRST_HALF" })] });
+        renderBoard();
+
+        expect(within(screen.getByTestId(`time-off-${BUDI}-2026-12-23`)).getByText("Izin (pagi)")).toBeTruthy();
+        expect(cell(ANA, "2026-12-22").getAttribute("aria-label")).toContain("Cuti: Cuti Tahunan");
+    });
+
+    it("RosterTimeOffWarnReason: a WARN on a day with time off shows in the cell, the findings panel, and asks a reason at Ajukan", async () => {
+        // The rule code is the choice of the server; the contract lists no time-off code yet, so the test uses an existing WARN code.
+        const finding = { rule_code: "EMPTY_SHIFT" as const, severity: "WARN" as const, employee_id: ANA, work_date: "2026-12-22", week_start: null, message: "Karyawan cuti pada tanggal ini." };
+        mocks.board = boardOf({ id: "roster-1", row_version: 3, status: "DRAFT", time_off: [claim()], findings: [finding] });
+        renderBoard();
+
+        expect(cell(ANA, "2026-12-22").getAttribute("aria-label")).toContain("Karyawan cuti pada tanggal ini.");
+        expect(within(screen.getByTestId("findings-WARN")).getByText(/Karyawan cuti pada tanggal ini\./)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+        const dialog = within(await screen.findByRole("dialog"));
+        expect(dialog.getByText("Alasan: Karyawan cuti pada tanggal ini.")).toBeTruthy();
+        expect((dialog.getByRole("button", { name: "Ajukan" }) as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.change(dialog.getByLabelText("Alasan EMPTY_SHIFT"), { target: { value: "Cuti dibatalkan, jadwal tetap" } });
+        expect((dialog.getByRole("button", { name: "Ajukan" }) as HTMLButtonElement).disabled).toBe(false);
     });
 });

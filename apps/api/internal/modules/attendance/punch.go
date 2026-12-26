@@ -386,6 +386,7 @@ func insertRecord(ctx context.Context, q *store.Queries, employeeID string, tgt 
 		PlannedStartAt: pgtype.Timestamptz{Time: tgt.window.Start, Valid: true}, PlannedEndAt: pgtype.Timestamptz{Time: tgt.window.End, Valid: true},
 		LatestStartAt: tsOf(tgt.window.LatestStart), RequiredMinutes: int4Of(tgt.window.RequiredMinutes), PlannedBreakMinutes: int4Of(tgt.breakMinutes),
 		AssignmentID: textOf(tgt.assignmentID), PatternVersionID: textOf(tgt.patternVersionID), RosterEntryID: textOf(tgt.rosterEntryID),
+		OvertimeOrderID: textOf(tgt.orderID),
 	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("attendance: insert the record: %w", err)

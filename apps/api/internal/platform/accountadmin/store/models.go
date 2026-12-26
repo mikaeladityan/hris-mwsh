@@ -103,15 +103,16 @@ func (ns NullAnnouncementVersionStatus) Value() (driver.Value, error) {
 type AttendanceAnomalyKind string
 
 const (
-	AttendanceAnomalyKindNOTCLOCKEDIN    AttendanceAnomalyKind = "NOT_CLOCKED_IN"
-	AttendanceAnomalyKindMISSINGCLOCKOUT AttendanceAnomalyKind = "MISSING_CLOCK_OUT"
-	AttendanceAnomalyKindOPENPASTEND     AttendanceAnomalyKind = "OPEN_PAST_END"
-	AttendanceAnomalyKindLATE            AttendanceAnomalyKind = "LATE"
-	AttendanceAnomalyKindEARLYLEAVE      AttendanceAnomalyKind = "EARLY_LEAVE"
-	AttendanceAnomalyKindOUTOFZONE       AttendanceAnomalyKind = "OUT_OF_ZONE"
-	AttendanceAnomalyKindBREAKOVER       AttendanceAnomalyKind = "BREAK_OVER"
-	AttendanceAnomalyKindBREAKOPEN       AttendanceAnomalyKind = "BREAK_OPEN"
-	AttendanceAnomalyKindABSENT          AttendanceAnomalyKind = "ABSENT"
+	AttendanceAnomalyKindNOTCLOCKEDIN      AttendanceAnomalyKind = "NOT_CLOCKED_IN"
+	AttendanceAnomalyKindMISSINGCLOCKOUT   AttendanceAnomalyKind = "MISSING_CLOCK_OUT"
+	AttendanceAnomalyKindOPENPASTEND       AttendanceAnomalyKind = "OPEN_PAST_END"
+	AttendanceAnomalyKindLATE              AttendanceAnomalyKind = "LATE"
+	AttendanceAnomalyKindEARLYLEAVE        AttendanceAnomalyKind = "EARLY_LEAVE"
+	AttendanceAnomalyKindOUTOFZONE         AttendanceAnomalyKind = "OUT_OF_ZONE"
+	AttendanceAnomalyKindBREAKOVER         AttendanceAnomalyKind = "BREAK_OVER"
+	AttendanceAnomalyKindBREAKOPEN         AttendanceAnomalyKind = "BREAK_OPEN"
+	AttendanceAnomalyKindABSENT            AttendanceAnomalyKind = "ABSENT"
+	AttendanceAnomalyKindPUNCHONEXCUSEDDAY AttendanceAnomalyKind = "PUNCH_ON_EXCUSED_DAY"
 )
 
 func (e *AttendanceAnomalyKind) Scan(src interface{}) error {
@@ -288,6 +289,7 @@ const (
 	AttendanceDailyStatusMISSINGCLOCKOUT AttendanceDailyStatus = "MISSING_CLOCK_OUT"
 	AttendanceDailyStatusNOTCLOCKEDIN    AttendanceDailyStatus = "NOT_CLOCKED_IN"
 	AttendanceDailyStatusABSENT          AttendanceDailyStatus = "ABSENT"
+	AttendanceDailyStatusEXCUSED         AttendanceDailyStatus = "EXCUSED"
 )
 
 func (e *AttendanceDailyStatus) Scan(src interface{}) error {
@@ -1417,6 +1419,226 @@ func (ns NullNotificationType) Value() (driver.Value, error) {
 	return string(ns.NotificationType), nil
 }
 
+type PermohonanApproverKind string
+
+const (
+	PermohonanApproverKindATASAN PermohonanApproverKind = "ATASAN"
+	PermohonanApproverKindKEY    PermohonanApproverKind = "KEY"
+)
+
+func (e *PermohonanApproverKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PermohonanApproverKind(s)
+	case string:
+		*e = PermohonanApproverKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PermohonanApproverKind: %T", src)
+	}
+	return nil
+}
+
+type NullPermohonanApproverKind struct {
+	PermohonanApproverKind PermohonanApproverKind
+	Valid                  bool // Valid is true if PermohonanApproverKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPermohonanApproverKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.PermohonanApproverKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PermohonanApproverKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPermohonanApproverKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PermohonanApproverKind), nil
+}
+
+type PermohonanDayPart string
+
+const (
+	PermohonanDayPartFULL      PermohonanDayPart = "FULL"
+	PermohonanDayPartMORNING   PermohonanDayPart = "MORNING"
+	PermohonanDayPartAFTERNOON PermohonanDayPart = "AFTERNOON"
+)
+
+func (e *PermohonanDayPart) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PermohonanDayPart(s)
+	case string:
+		*e = PermohonanDayPart(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PermohonanDayPart: %T", src)
+	}
+	return nil
+}
+
+type NullPermohonanDayPart struct {
+	PermohonanDayPart PermohonanDayPart
+	Valid             bool // Valid is true if PermohonanDayPart is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPermohonanDayPart) Scan(value interface{}) error {
+	if value == nil {
+		ns.PermohonanDayPart, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PermohonanDayPart.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPermohonanDayPart) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PermohonanDayPart), nil
+}
+
+type PermohonanKind string
+
+const (
+	PermohonanKindTIMEOFF      PermohonanKind = "TIME_OFF"
+	PermohonanKindDAYCHANGE    PermohonanKind = "DAY_CHANGE"
+	PermohonanKindATTENDANCE   PermohonanKind = "ATTENDANCE"
+	PermohonanKindCANCELLATION PermohonanKind = "CANCELLATION"
+)
+
+func (e *PermohonanKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PermohonanKind(s)
+	case string:
+		*e = PermohonanKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PermohonanKind: %T", src)
+	}
+	return nil
+}
+
+type NullPermohonanKind struct {
+	PermohonanKind PermohonanKind
+	Valid          bool // Valid is true if PermohonanKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPermohonanKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.PermohonanKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PermohonanKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPermohonanKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PermohonanKind), nil
+}
+
+type PermohonanStatus string
+
+const (
+	PermohonanStatusPENDING   PermohonanStatus = "PENDING"
+	PermohonanStatusAPPROVED  PermohonanStatus = "APPROVED"
+	PermohonanStatusREJECTED  PermohonanStatus = "REJECTED"
+	PermohonanStatusCANCELLED PermohonanStatus = "CANCELLED"
+	PermohonanStatusEXPIRED   PermohonanStatus = "EXPIRED"
+)
+
+func (e *PermohonanStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PermohonanStatus(s)
+	case string:
+		*e = PermohonanStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PermohonanStatus: %T", src)
+	}
+	return nil
+}
+
+type NullPermohonanStatus struct {
+	PermohonanStatus PermohonanStatus
+	Valid            bool // Valid is true if PermohonanStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPermohonanStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.PermohonanStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PermohonanStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPermohonanStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PermohonanStatus), nil
+}
+
+type PermohonanStepStatus string
+
+const (
+	PermohonanStepStatusWAITING   PermohonanStepStatus = "WAITING"
+	PermohonanStepStatusAPPROVED  PermohonanStepStatus = "APPROVED"
+	PermohonanStepStatusREJECTED  PermohonanStepStatus = "REJECTED"
+	PermohonanStepStatusSKIPPED   PermohonanStepStatus = "SKIPPED"
+	PermohonanStepStatusEXPIRED   PermohonanStepStatus = "EXPIRED"
+	PermohonanStepStatusCANCELLED PermohonanStepStatus = "CANCELLED"
+)
+
+func (e *PermohonanStepStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PermohonanStepStatus(s)
+	case string:
+		*e = PermohonanStepStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PermohonanStepStatus: %T", src)
+	}
+	return nil
+}
+
+type NullPermohonanStepStatus struct {
+	PermohonanStepStatus PermohonanStepStatus
+	Valid                bool // Valid is true if PermohonanStepStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPermohonanStepStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.PermohonanStepStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PermohonanStepStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPermohonanStepStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PermohonanStepStatus), nil
+}
+
 type PrivacyNoticeDecisionKind string
 
 const (
@@ -1780,6 +2002,7 @@ const (
 	ScheduleRuleCodeMODEONDAYOFF            ScheduleRuleCode = "MODE_ON_DAY_OFF"
 	ScheduleRuleCodeMODEARRANGEMENTMISMATCH ScheduleRuleCode = "MODE_ARRANGEMENT_MISMATCH"
 	ScheduleRuleCodeEMPTYWORKMODE           ScheduleRuleCode = "EMPTY_WORK_MODE"
+	ScheduleRuleCodeEMPLOYEEONTIMEOFF       ScheduleRuleCode = "EMPLOYEE_ON_TIME_OFF"
 )
 
 func (e *ScheduleRuleCode) Scan(src interface{}) error {
@@ -2001,6 +2224,7 @@ const (
 	SettingsScopeLevelDivision     SettingsScopeLevel = "division"
 	SettingsScopeLevelPosition     SettingsScopeLevel = "position"
 	SettingsScopeLevelEmployeeType SettingsScopeLevel = "employee_type"
+	SettingsScopeLevelLeaveType    SettingsScopeLevel = "leave_type"
 	SettingsScopeLevelEmployee     SettingsScopeLevel = "employee"
 )
 
@@ -2526,6 +2750,7 @@ type AttendanceRecord struct {
 	RowVersion          int32
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	OvertimeOrderID     pgtype.Text
 }
 
 type AuthSession struct {
@@ -2940,6 +3165,120 @@ type ImportRun struct {
 	UpdatedAt      pgtype.Timestamptz
 }
 
+type LeaveAdjustCounter struct {
+	ActorAccountID string
+	Day            pgtype.Date
+	Count          int32
+	AlertedAt      pgtype.Timestamptz
+}
+
+type LeaveAdjustmentRun struct {
+	ID             string
+	ImportID       string
+	ActorAccountID string
+	State          string
+	ErrorCode      pgtype.Text
+	Reason         string
+	AppliedRows    int32
+	SkippedRows    int32
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type LeaveBalanceHead struct {
+	EmployeeID   string
+	Bucket       string
+	BalanceUnits int32
+	HeldUnits    int32
+}
+
+type LeaveCommand struct {
+	ID             string
+	ActorAccountID string
+	Operation      string
+	IdempotencyKey string
+	RequestHash    []byte
+	ResultRef      string
+	CreatedAt      pgtype.Timestamptz
+}
+
+type LeaveCursor struct {
+	Name      string
+	GrantFrom pgtype.Date
+	CreatedAt pgtype.Timestamptz
+}
+
+type LeaveGrantMark struct {
+	EmployeeID   string
+	PeriodStart  pgtype.Date
+	PeriodNo     int32
+	PeriodMonths int32
+	NextDueOn    pgtype.Date
+	GrantedUnits int32
+	LotID        pgtype.Text
+	CreatedAt    pgtype.Timestamptz
+}
+
+type LeaveLedgerEntry struct {
+	ID             string
+	EmployeeID     string
+	LotID          string
+	OperationID    string
+	Bucket         string
+	Kind           string
+	BalanceUnits   int32
+	HeldUnits      int32
+	ReferenceType  string
+	ReferenceID    string
+	ReferenceDate  pgtype.Date
+	OccurredOn     pgtype.Date
+	ActorAccountID pgtype.Text
+	Reason         pgtype.Text
+	TransferID     pgtype.Text
+	CreatedAt      pgtype.Timestamptz
+}
+
+type LeaveLot struct {
+	ID           string
+	EmployeeID   string
+	Bucket       string
+	Source       string
+	GrantedUnits int32
+	PeriodStart  pgtype.Date
+	PeriodEnd    pgtype.Date
+	ExpiresOn    pgtype.Date
+	PeriodNo     pgtype.Int4
+	CreatedAt    pgtype.Timestamptz
+}
+
+type LeaveOperation struct {
+	ID              string
+	OperationKind   string
+	EmployeeID      string
+	ReferenceType   string
+	ReferenceID     string
+	RequestHash     []byte
+	ActorAccountID  pgtype.Text
+	AsOf            pgtype.Date
+	AdjustmentRunID pgtype.Text
+	CreatedAt       pgtype.Timestamptz
+}
+
+type LeaveType struct {
+	ItemID            string
+	ItemKind          string
+	Deducts           string
+	Paid              bool
+	DocumentRule      string
+	CountBasis        string
+	AllowsHalfDay     bool
+	ExcusesAttendance bool
+	EligibleGender    pgtype.Text
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	UpdatedBy         pgtype.Text
+}
+
 type Location struct {
 	ID               string
 	CompanyID        string
@@ -2990,6 +3329,227 @@ type OrganizationRequest struct {
 	ResultType     string
 	ResultID       string
 	CreatedAt      pgtype.Timestamptz
+}
+
+type OvertimeCommand struct {
+	ID             string
+	ActorAccountID string
+	Operation      string
+	IdempotencyKey string
+	RequestHash    []byte
+	TargetID       string
+	ResultRef      pgtype.Text
+	CreatedAt      pgtype.Timestamptz
+}
+
+type OvertimeHolidayWork struct {
+	ID                 string
+	EmployeeID         string
+	WorkDate           pgtype.Date
+	Source             string
+	ReferenceMinutes   int32
+	WorkedMinutes      int32
+	ProposedUnits      int32
+	ProposalRevision   int32
+	Status             string
+	DecidedByAccountID pgtype.Text
+	DecidedAt          pgtype.Timestamptz
+	DecisionNote       pgtype.Text
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+}
+
+type OvertimeHolidayWorkOrder struct {
+	HolidayWorkID string
+	OrderID       string
+	EmployeeID    string
+	WorkDate      pgtype.Date
+	Source        string
+}
+
+type OvertimeOrder struct {
+	ID                  string
+	Reference           string
+	EmployeeID          string
+	CompanyID           string
+	CreatedByEmployeeID string
+	CreatedByAccountID  string
+	WorkDate            pgtype.Date
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	WindowMinutes       pgtype.Int4
+	DayType             string
+	Compensation        string
+	Reason              string
+	Status              string
+	CurrentStepOrder    pgtype.Int4
+	WorkflowVersionID   string
+	RowVersion          int32
+	IdempotencyKey      string
+	RequestHash         string
+	AcceptedAt          pgtype.Timestamptz
+	AcceptedByAccountID pgtype.Text
+	DecidedAt           pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	DeclineNote         pgtype.Text
+}
+
+type OvertimeOrderStep struct {
+	ID                 string
+	OrderID            string
+	StepOrder          int32
+	ApproverKind       string
+	ApproverEmployeeID pgtype.Text
+	PermissionKey      pgtype.Text
+	Status             string
+	DecidedByAccountID pgtype.Text
+	DecidedAt          pgtype.Timestamptz
+	Note               pgtype.Text
+	DueAt              pgtype.Timestamptz
+	ActivatedAt        pgtype.Timestamptz
+	EscalatedAt        pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+}
+
+type OvertimeRealization struct {
+	ID              string
+	OrderID         string
+	ProposedMinutes int32
+	WorkedIntervals []byte
+	Status          string
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
+type OvertimeVerification struct {
+	ID                  string
+	RealizationID       string
+	RevisionNo          int32
+	VerifiedMinutes     int32
+	Reason              string
+	VerifiedByAccountID string
+	IdempotencyKey      string
+	RequestHash         string
+	CreatedAt           pgtype.Timestamptz
+}
+
+type PermohonanAttachment struct {
+	ID         string
+	RequestID  string
+	Position   int16
+	StorageKey string
+	Name       string
+	Mime       string
+	SizeBytes  int32
+	CreatedAt  pgtype.Timestamptz
+}
+
+type PermohonanAttendance struct {
+	RequestID      string
+	EmployeeID     string
+	WorkDate       pgtype.Date
+	OccurrenceNo   int16
+	AttendanceKind AttendanceRequestKind
+	ProposedIn     pgtype.Timestamptz
+	ProposedOut    pgtype.Timestamptz
+	PunchID        pgtype.Text
+	CorrectionID   pgtype.Text
+	Open           bool
+}
+
+type PermohonanCancellationDay struct {
+	RequestID       string
+	ClaimID         string
+	TargetRequestID string
+}
+
+type PermohonanCommand struct {
+	ID               string
+	AccountID        string
+	Scope            string
+	IdempotencyKey   string
+	RequestID        string
+	RequestHash      string
+	ResponseSnapshot []byte
+	CreatedAt        pgtype.Timestamptz
+}
+
+type PermohonanDayChange struct {
+	RequestID   string
+	WorkDate    pgtype.Date
+	ChangeKind  string
+	CustomStart pgtype.Time
+	CustomEnd   pgtype.Time
+}
+
+type PermohonanDayClaim struct {
+	ID         string
+	RequestID  string
+	EmployeeID string
+	WorkDate   pgtype.Date
+	Slot       pgtype.Range[pgtype.Int4]
+	ReleasedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+}
+
+type PermohonanRequest struct {
+	ID                 string
+	Reference          string
+	EmployeeID         string
+	CompanyID          string
+	Kind               PermohonanKind
+	Status             PermohonanStatus
+	CurrentStepOrder   pgtype.Int4
+	WorkflowVersionID  string
+	SubmittedAt        pgtype.Timestamptz
+	SubmitDate         pgtype.Date
+	Reason             pgtype.Text
+	PreviousRequestID  pgtype.Text
+	CancelsRequestID   pgtype.Text
+	CreatedByAccountID string
+	CreatedOnBehalfBy  pgtype.Text
+	OnBehalfReason     pgtype.Text
+	IdempotencyKey     string
+	RequestHash        string
+	DecidedAt          pgtype.Timestamptz
+	CancelledAt        pgtype.Timestamptz
+	ExpiredAt          pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+}
+
+type PermohonanStep struct {
+	ID                         string
+	RequestID                  string
+	StepOrder                  int32
+	ApproverKind               PermohonanApproverKind
+	ApproverPermission         pgtype.Text
+	ResolvedApproverEmployeeID pgtype.Text
+	Status                     PermohonanStepStatus
+	DecidedByAccountID         pgtype.Text
+	DecidedAt                  pgtype.Timestamptz
+	DecidedStepOrder           pgtype.Int4
+	Note                       pgtype.Text
+	DueAt                      pgtype.Timestamptz
+	ActivatedAt                pgtype.Timestamptz
+	EscalatedAt                pgtype.Timestamptz
+	CreatedAt                  pgtype.Timestamptz
+	UpdatedAt                  pgtype.Timestamptz
+}
+
+type PermohonanTimeOff struct {
+	RequestID     string
+	LeaveTypeKind string
+	LeaveTypeID   string
+	TypeSnapshot  []byte
+	StartDate     pgtype.Date
+	EndDate       pgtype.Date
+	DayPart       PermohonanDayPart
+	Units         int32
 }
 
 type Position struct {
@@ -3117,8 +3677,9 @@ type ReferenceListItem struct {
 }
 
 type ReferenceListKind struct {
-	Kind      string
-	CreatedAt pgtype.Timestamptz
+	Kind            string
+	CreatedAt       pgtype.Timestamptz
+	ManagedByModule bool
 }
 
 type RefreshToken struct {
@@ -3194,6 +3755,22 @@ type ScheduleCycleCell struct {
 type ScheduleCycleMember struct {
 	CycleID    string
 	EmployeeID string
+}
+
+type ScheduleDayException struct {
+	ID                   string
+	EmployeeID           string
+	WorkDate             pgtype.Date
+	Kind                 string
+	CustomStart          pgtype.Time
+	CustomEnd            pgtype.Time
+	Reason               string
+	Source               string
+	RequestID            pgtype.Text
+	CreatedByAccountID   string
+	CreatedAt            pgtype.Timestamptz
+	CancelledAt          pgtype.Timestamptz
+	CancelledByAccountID pgtype.Text
 }
 
 type SchedulePattern struct {
@@ -3353,6 +3930,8 @@ type SettingsChange struct {
 	CreatedAt         pgtype.Timestamptz
 	UpdatedAt         pgtype.Timestamptz
 	EmployeeID        pgtype.Text
+	LeaveTypeKind     string
+	LeaveTypeID       pgtype.Text
 	ScopeKey          pgtype.Text
 }
 
@@ -3429,6 +4008,8 @@ type SettingsParameterVersion struct {
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
 	EmployeeID       pgtype.Text
+	LeaveTypeKind    string
+	LeaveTypeID      pgtype.Text
 	ScopeKey         pgtype.Text
 }
 
@@ -3505,15 +4086,17 @@ type WorkflowProcess struct {
 	Conditions          []string
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	AllowsAtasan        bool
 }
 
 type WorkflowStep struct {
 	VersionID            string
 	StepOrder            int32
-	ApproverPermission   string
+	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	Condition            pgtype.Text
 	TimeLimitHours       int32
+	ApproverKind         string
 }
 
 type WorkflowVersion struct {

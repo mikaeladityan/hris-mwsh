@@ -61,11 +61,11 @@ func (s *Service) submit(ctx context.Context, user auth.User, scope companyScope
 		if err != nil {
 			return fmt.Errorf("marshal impact: %w", err)
 		}
-		company, location, division, position, employeeType, employee := nc.scope.params()
+		company, location, division, position, employeeType, employee, leaveType := nc.scope.params()
 		id, err := q.InsertChange(ctx, store.InsertChangeParams{
 			TargetType: nc.targetType, TargetKey: nc.targetKey, TargetVersionID: optionalText(nc.targetVersionID),
 			Action: nc.action, ScopeLevel: nc.scope.level, CompanyID: company, LocationID: location, DivisionID: division,
-			PositionID: position, EmployeeTypeID: employeeType, EmployeeID: employee, EffectiveFrom: dateArg(nc.from), WorkflowVersionID: workflowID,
+			PositionID: position, EmployeeTypeID: employeeType, EmployeeID: employee, LeaveTypeID: leaveType, EffectiveFrom: dateArg(nc.from), WorkflowVersionID: workflowID,
 			CurrentStep: plan[first].row.StepOrder, Payload: payloadJSON, Impact: impactJSON, Reason: nc.reason, MakerID: user.ID,
 		})
 		if db.ErrorCode(err) == pgUniqueViolation && pgConstraint(err) == onePendingPerScope {
@@ -80,7 +80,7 @@ func (s *Service) submit(ctx context.Context, user auth.User, scope companyScope
 				status = store.SettingsStepStatusSkipped
 			}
 			if err := q.InsertChangeStep(ctx, store.InsertChangeStepParams{
-				ChangeID: id, StepOrder: p.row.StepOrder, ApproverPermission: p.row.ApproverPermission,
+				ChangeID: id, StepOrder: p.row.StepOrder, ApproverPermission: p.row.ApproverPermission.String,
 				EscalationPermission: p.row.EscalationPermission, Condition: p.row.Condition, TimeLimitHours: p.row.TimeLimitHours,
 				Status: status, MakerID: user.ID,
 			}); err != nil {
@@ -115,7 +115,7 @@ func (s *Service) startStep(ctx context.Context, tx pgx.Tx, q *store.Queries, ch
 	if err := s.insertEscalationJob(ctx, tx, changeID, step.StepOrder, due.Time); err != nil {
 		return err
 	}
-	return s.notifyHolders(ctx, tx, q, changeID, makerID, company, step.ApproverPermission, subject, today)
+	return s.notifyHolders(ctx, tx, q, changeID, makerID, company, step.ApproverPermission.String, subject, today)
 }
 
 // ---- Parameter changes --------------------------------------------------------------------------------

@@ -65,7 +65,7 @@ export function workflowVersionColumns({ selectedId, onSelect }: VersionOptions)
 export function workflowStepColumns(): ColumnDef<WorkflowStep>[] {
     return [
         { id: "order", header: "Urutan", cell: ({ row }) => <span className="tabular-nums">{row.original.order}</span> },
-        { id: "approver", header: "Penyetuju", cell: ({ row }) => <span className="font-mono text-xs">{row.original.approver_permission}</span> },
+        { id: "approver", header: "Penyetuju", cell: ({ row }) => <span className="font-mono text-xs">{row.original.approver_permission ?? "Atasan Langsung"}</span> },
         { id: "condition", header: "Kondisi", cell: ({ row }) => <span>{row.original.condition ?? "Selalu"}</span> },
         { id: "time_limit", header: "Batas Waktu", cell: ({ row }) => <span className="tabular-nums">{row.original.time_limit_hours} jam</span> },
         { id: "escalation", header: "Eskalasi Ke", cell: ({ row }) => <span className="font-mono text-xs">{row.original.escalation_permission}</span> },

@@ -29,7 +29,7 @@ Recommendation: the create and edit form is one page, not a wizard and not a pan
 for the text and the audience together, and a wizard hides the audience while HR writes the text (Q4, user decision).
 
 Decisions without a question (accepted by the user, 2026-12-23):
-- The employee entry is the item "Pengumuman" in the bottom navigation of the employee shell, and the link of every notification (it opens `/me/announcements/$id` in the shell). It is not in the backoffice account menu or sidebar. This replaces the earlier account-menu decision (user, 2026-12-23).
+- The employee entry is the home card "Pengumuman Wajib Dibaca" on `/me/home` (its "Lihat semua" opens the list), and the link of every notification (it opens `/me/announcements/$id` in the shell). It is not in the backoffice account menu or sidebar. This replaces the earlier account-menu decision (user, 2026-12-23). User decision 2026-12-25: the bottom navigation has five items (`Beranda`, `Jadwal`, `Absensi`, `Permohonan`, `Akun`) and no `Pengumuman` item; the pages under `/me/announcements` mark `Beranda`.
 - The HR entry is the item "Pengumuman" in the sidebar group "Karyawan", shown for `announcement:read`.
 - Terbitkan is a header action of the detail page. It opens a confirm dialog (data cannot be taken back: a published version never changes, BR3).
 
@@ -54,7 +54,7 @@ Continuation (design review a2-F1):
 
 ## Screen flow
 
-Entry points: HR — sidebar group "Karyawan" → "Pengumuman". Employee — bottom navigation → "Pengumuman", the home card on `/me/home`, the notification bell, or Web Push.
+Entry points: HR — sidebar group "Karyawan" → "Pengumuman". Employee — the home card on `/me/home`, the notification bell, or Web Push.
 
 ```mermaid
 flowchart LR
@@ -73,7 +73,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  menu(["Bottom nav: Pengumuman, bell, Web Push"]) --> mine["/me/announcements"]
+  menu(["Home card"]) --> mine["/me/announcements"]
+  notice(["Bell, Web Push"]) --> one
   card(["Home card on /me/home"]) -->|"row"| one
   card -->|"Lihat semua"| mine
   mine -->|"row"| one["/me/announcements/$id"]
@@ -209,8 +210,10 @@ Judul pengumuman | Diterbitkan 15 Mar 2027 | Tenggat 20/03/2027 | > @table
 Lainnya
 Judul pengumuman | Diterbitkan 7 Mar 2027 | Sudah Dikonfirmasi | > @table
 (sentinel: memuat saat terlihat) @muted
-Bottom nav | Jadwal | Pengumuman @primary | Akun
+Bottom nav | Beranda @primary | Jadwal | Absensi | Permohonan | Akun
 ```
+
+The bottom nav has no item for this page (user decision 2026-12-25). The pages under `/me/announcements` mark `Beranda`. The back link opens the page before it (AC161): the list for a detail opened from the list, and `/me/home` for a page opened from the card. A page opened first, with no history, goes to `/me/home`.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
@@ -227,7 +230,7 @@ Top bar | Kembali | Judul pengumuman @primary
 Versi 2 | Diterbitkan 1 Mar 2027 | Tenggat 15 Mar 2027
 Isi: (teks polos)
 Saya Sudah Membaca @primary
-Bottom nav | Jadwal | Pengumuman @primary | Akun
+Bottom nav | Beranda @primary | Jadwal | Absensi | Permohonan | Akun
 ```
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
@@ -250,7 +253,7 @@ Judul pengumuman | Tenggat 20 Mar 2027 | Lewat Tenggat (badge) @muted
 Judul pengumuman | Tenggat 22 Mar 2027 @muted
 Lihat semua @muted
 (isi Beranda) @muted
-Bottom nav | Beranda @primary | Jadwal | Absensi | Pengumuman | Akun
+Bottom nav | Beranda @primary | Jadwal | Absensi | Permohonan | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -265,7 +268,7 @@ States [changed 2026-12-25: the card was hidden without a row and on an error]: 
 The `schedule` pipeline owns the employee shell: the route group `(employee)`, the layout (top bar and bottom navigation), the landing rule, and the web app manifest (ADR 0039, `docs/architecture/0039-employee-shell-minimal.md` on `feature/schedule`) [changed 2026-12-23: was "ADR 0037 amendment"].
 The shell holds Jadwal Saya, Pengumuman Saya, Pemberitahuan Privasi, and Profil Saya. The URL `/me/announcements` does not change, because a route group is not part of the URL.
 The card of BR29 needs one more thing from `schedule`: a card slot on the landing page `/me/home` (schedule BR64). `schedule` documents it. Until it does, the card task stops.
-The frontend part B of this module (the two employee pages, the bottom navigation item, and the card) depends on ADR 0039 and the shell being on staging. The plan states this. The backend and contract tracks and the HR screens do not depend on it.
+The frontend part B of this module (the two employee pages and the card; the bottom navigation item was removed 2026-12-25) depends on ADR 0039 and the shell being on staging. The plan states this. The backend and contract tracks and the HR screens do not depend on it.
 There is no service worker and no offline cache now; they come with attendance (#54). The screens must not rely on them.
 
 ## Permission matrix

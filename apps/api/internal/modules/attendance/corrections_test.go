@@ -104,7 +104,7 @@ func TestCorrectionRulesAC25ToAC29(t *testing.T) {
 	if original == nil || time.Time(original.OriginalAt).Equal(time.Time(*d.EffectiveInAt)) {
 		t.Fatalf("original %v and effective %v must differ (AC25)", original, d.EffectiveInAt)
 	}
-	if len(d.Corrections) != 1 || d.Corrections[0].Reason != reasonText || d.Corrections[0].Source != contract.HR {
+	if len(d.Corrections) != 1 || d.Corrections[0].Reason != reasonText || d.Corrections[0].Source != contract.AttendanceCorrectionSourceHR {
 		t.Fatalf("corrections = %+v", d.Corrections)
 	}
 	// AC29: one activity line with the value before, the value after, and the reason.

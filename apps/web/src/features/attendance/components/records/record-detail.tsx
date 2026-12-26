@@ -18,12 +18,12 @@ import {
   ANOMALY_KIND_LABELS,
   CORRECTION_SOURCE_LABELS,
   CORRECTION_TARGET_LABELS,
-  DAILY_STATUS_LABELS,
   FLAG_LABELS,
   PUNCH_KIND_LABELS,
   UNNAMED_ACTOR_LABEL,
   ZONE_RESULT_LABELS,
 } from "@/features/attendance/attendance.labels";
+import { DailyStatusChip } from "@/features/attendance/components/daily-status-chip";
 import { formatClockWithZone, formatDateHeading } from "@/features/attendance/today.logic";
 import { useAttendanceRecord } from "@/features/attendance/use.attendance";
 import { canChangeRecord } from "@/features/attendance/record-access";
@@ -172,7 +172,7 @@ export function RecordDetail({ id }: { id: string }) {
             {detail.employee_number} · {detail.employee_name}
           </h1>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{DAILY_STATUS_LABELS[detail.daily_status]}</Badge>
+            <DailyStatusChip status={detail.daily_status} />
             {detail.anomalies.map((anomaly) => (
               <Badge key={anomaly.id} variant="outline">
                 {ANOMALY_KIND_LABELS[anomaly.kind]}

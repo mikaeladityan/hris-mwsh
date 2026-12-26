@@ -54,6 +54,12 @@ tags:
     description: Work patterns, pattern assignments, store rosters, and the planned-work answer.
   - name: attendance
     description: Clock In and Clock Out with evidence, breaks, records, anomalies, corrections, geofences, and the data pull.
+  - name: permohonan
+    description: Time off, day change, and attendance requests, their approval queue, and the cancellation of an approved request.
+  - name: leave
+    description: Leave balances, the ledger, manual and uploaded adjustments, and the leave types.
+  - name: overtime
+    description: Overtime orders, the own accept and decline, the realizations and their verification, and holiday work.
 security:
   - bearerAuth: []
 paths:
@@ -523,6 +529,100 @@ paths:
     $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1export~1print"
   "/api/app/attendance/reports/corrections":
     $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1reports~1corrections"
+  "/api/app/permohonan/me/form-options":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1form-options"
+  "/api/app/permohonan/me/requests/preview":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests~1preview"
+  "/api/app/permohonan/me/requests":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests"
+  "/api/app/permohonan/me/requests/{id}":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests~1{id}"
+  "/api/app/permohonan/me/requests/{id}/cancel":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests~1{id}~1cancel"
+  "/api/app/permohonan/me/requests/{id}/cancellations":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests~1{id}~1cancellations"
+  "/api/app/permohonan/me/requests/{id}/attachments/{aid}":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1me~1requests~1{id}~1attachments~1{aid}"
+  "/api/app/permohonan/inbox":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1inbox"
+  "/api/app/permohonan/inbox/overtime-orders/{id}":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1inbox~1overtime-orders~1{id}"
+  "/api/app/permohonan/inbox/overtime-orders/{id}/decisions":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1inbox~1overtime-orders~1{id}~1decisions"
+  "/api/app/permohonan/requests":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1requests"
+  "/api/app/permohonan/requests/preview":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1requests~1preview"
+  "/api/app/permohonan/requests/{id}":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1requests~1{id}"
+  "/api/app/permohonan/requests/{id}/attachments/{aid}":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1requests~1{id}~1attachments~1{aid}"
+  "/api/app/permohonan/requests/{id}/decisions":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1requests~1{id}~1decisions"
+  "/api/app/permohonan/form-options":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1form-options"
+  "/api/app/permohonan/lookups/employees":
+    $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1lookups~1employees"
+  "/api/app/leave/me/balances":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1me~1balances"
+  "/api/app/leave/me/ledger":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1me~1ledger"
+  "/api/app/leave/balances":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1balances"
+  "/api/app/leave/balances/{employee_id}":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1balances~1{employee_id}"
+  "/api/app/leave/balances/{employee_id}/ledger":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1balances~1{employee_id}~1ledger"
+  "/api/app/leave/balances/{employee_id}/adjustments":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1balances~1{employee_id}~1adjustments"
+  "/api/app/leave/lookups/employees":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1lookups~1employees"
+  "/api/app/leave/adjustment-imports/template":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1adjustment-imports~1template"
+  "/api/app/leave/adjustment-imports/preview":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1adjustment-imports~1preview"
+  "/api/app/leave/adjustment-imports/execute":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1adjustment-imports~1execute"
+  "/api/app/leave/adjustment-imports/{import_id}/status":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1adjustment-imports~1{import_id}~1status"
+  "/api/app/leave/adjustment-imports":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1adjustment-imports"
+  "/api/app/leave/types":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1types"
+  "/api/app/leave/types/{id}":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1types~1{id}"
+  "/api/app/leave/types/{id}/deactivate":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1types~1{id}~1deactivate"
+  "/api/app/leave/types/{id}/activate":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1types~1{id}~1activate"
+  "/api/app/overtime/me/orders":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1me~1orders"
+  "/api/app/overtime/me/orders/{id}":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1me~1orders~1{id}"
+  "/api/app/overtime/me/orders/{id}/accept":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1me~1orders~1{id}~1accept"
+  "/api/app/overtime/me/orders/{id}/decline":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1me~1orders~1{id}~1decline"
+  "/api/app/overtime/orders":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1orders"
+  "/api/app/overtime/orders/preview":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1orders~1preview"
+  "/api/app/overtime/orders/{id}":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1orders~1{id}"
+  "/api/app/overtime/orders/{id}/cancel":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1orders~1{id}~1cancel"
+  "/api/app/overtime/lookups/employees":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1lookups~1employees"
+  "/api/app/overtime/realizations":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1realizations"
+  "/api/app/overtime/realizations/{id}":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1realizations~1{id}"
+  "/api/app/overtime/realizations/{id}/verifications":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1realizations~1{id}~1verifications"
+  "/api/app/overtime/holiday-work":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1holiday-work"
+  "/api/app/overtime/holiday-work/{id}/decisions":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1holiday-work~1{id}~1decisions"
 components:
   schemas:
     ImportIssueSeverity:
@@ -561,6 +661,9 @@ components:
       $ref: "./components/schedule.yaml#/ScheduleAssignmentImportIssueCode"
     ScheduleAssignmentImportResult:
       $ref: "./components/schedule.yaml#/ScheduleAssignmentImportResult"
+    # Leave schema that no response names directly: the issue codes of the adjustment import.
+    LeaveAdjustmentIssueCode:
+      $ref: "./components/leave.yaml#/LeaveAdjustmentIssueCode"
   securitySchemes:
     bearerAuth:
       type: http

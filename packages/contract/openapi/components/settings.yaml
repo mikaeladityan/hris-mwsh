@@ -5,7 +5,14 @@
 # ----- Enums -----
 SettingsScopeLevel:
   type: string
-  enum: [global, company, location, division, position, employee_type, employee]
+  enum: [global, company, location, division, position, employee_type, leave_type, employee]
+
+WorkflowApproverKind:
+  type: string
+  description: >-
+    Who decides a workflow step. PERMISSION: a holder of `approver_permission`. ATASAN: the Atasan of the subject
+    employee, resolved when the request starts (`approver_permission` is null).
+  enum: [PERMISSION, ATASAN]
 
 SettingsValueType:
   type: string
@@ -337,7 +344,10 @@ ResponseSettingsChangeStep:
       minimum: 1
       maximum: 10
     approver_permission:
-      type: string
+      type: [string, "null"]
+      description: Null for an ATASAN step.
+    approver_kind:
+      $ref: "#/WorkflowApproverKind"
     escalation_permission:
       type: string
     condition:
@@ -467,7 +477,10 @@ ResponseSettingsWorkflowStep:
       minimum: 1
       maximum: 10
     approver_permission:
-      type: string
+      type: [string, "null"]
+      description: Null for an ATASAN step.
+    approver_kind:
+      $ref: "#/WorkflowApproverKind"
     condition:
       type: [string, "null"]
     time_limit_hours:
@@ -500,6 +513,9 @@ ResponseSettingsWorkflow:
         - type: "null"
     has_pending_change:
       type: boolean
+    allows_atasan:
+      type: boolean
+      description: True when a version of this process may use an ATASAN step.
 
 ResponseSettingsWorkflowDetail:
   allOf:
@@ -588,11 +604,16 @@ ResponseSettingsWorkflowVersionList:
 
 RequestSettingsWorkflowStep:
   type: object
+  description: >-
+    `approver_kind` defaults to `PERMISSION`, so an old client body stays valid. A `PERMISSION` step needs a non-empty
+    `approver_permission`. An `ATASAN` step needs `approver_permission` null. The service also refuses `ATASAN` in a
+    process with `allows_atasan = false` (settings/delta-time-off.md §1).
   required: [approver_permission, condition, time_limit_hours, escalation_permission]
   properties:
+    approver_kind:
+      $ref: "#/WorkflowApproverKind"
     approver_permission:
-      type: string
-      minLength: 1
+      type: [string, "null"]
       maxLength: 100
     condition:
       type: [string, "null"]
@@ -605,6 +626,20 @@ RequestSettingsWorkflowStep:
       type: string
       minLength: 1
       maxLength: 100
+  if:
+    required: [approver_kind]
+    properties:
+      approver_kind:
+        const: ATASAN
+  then:
+    properties:
+      approver_permission:
+        type: "null"
+  else:
+    properties:
+      approver_permission:
+        type: string
+        minLength: 1
 
 RequestSettingsWorkflowVersion:
   type: object

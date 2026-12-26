@@ -355,7 +355,7 @@ func TestPublishedVersionShowsTheAcknowledgementFigures_PAC1(t *testing.T) {
 	e := newHTTPEnv(t)
 	t.Cleanup(func() {
 		mustExec(t, e.pool, `TRUNCATE privacy_notice_versions CASCADE`)
-		mustExec(t, e.pool, `TRUNCATE employees CASCADE`)
+		dbtest.TruncateCascade(t, e.pool, `TRUNCATE employees CASCADE`)
 	})
 	var employees []string
 	for i := 0; i < 3; i++ {

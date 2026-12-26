@@ -1,15 +1,20 @@
 import {
+  CalendarCheck,
   CalendarClock,
   CalendarDays,
   CalendarRange,
   CalendarSync,
+  Clock,
+  ClipboardCheck,
   ClipboardList,
   Contact,
   Database,
   Download,
   FileClock,
+  FileText,
   Home,
   History,
+  ListChecks,
   MapPin,
   MapPinOff,
   Megaphone,
@@ -19,6 +24,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   TriangleAlert,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
@@ -127,6 +133,30 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     ],
   },
   {
+    label: "Cuti dan Lembur",
+    keywords: ["cuti", "saldo cuti", "penyesuaian saldo", "unggah penyesuaian", "persetujuan", "permohonan", "lembur", "perintah lembur"],
+    items: [
+      {
+        title: "Persetujuan",
+        url: "/permohonan/persetujuan",
+        icon: ClipboardCheck,
+        perm: [PERMISSIONS.permohonan.approve, PERMISSIONS.permohonan.hrStepApprove, PERMISSIONS.overtime.orderApprove, PERMISSIONS.overtime.hrStepApprove],
+      },
+      // Not active on the queue: `/permohonan/persetujuan` is its own item.
+      { title: "Daftar Permohonan", url: "/permohonan", exclude: ["/permohonan/persetujuan"], icon: FileText, perm: PERMISSIONS.permohonan.read },
+      {
+        title: "Perintah Lembur",
+        url: "/lembur/perintah",
+        icon: Clock,
+        perm: [PERMISSIONS.overtime.orderCreate, PERMISSIONS.overtime.orderApprove, PERMISSIONS.overtime.read],
+      },
+      { title: "Verifikasi Lembur", url: "/lembur/verifikasi", icon: ListChecks, perm: [PERMISSIONS.overtime.verify, PERMISSIONS.overtime.read] },
+      { title: "Kerja Hari Libur", url: "/lembur/hari-libur", icon: CalendarCheck, perm: [PERMISSIONS.overtime.holidayWorkValidate, PERMISSIONS.overtime.read] },
+      { title: "Saldo Cuti", url: "/cuti/saldo", icon: Wallet, perm: PERMISSIONS.leave.balanceRead },
+      { title: "Riwayat Unggah", url: "/cuti/penyesuaian", icon: History, perm: PERMISSIONS.leave.balanceAdjust },
+    ],
+  },
+  {
     label: "Administrasi",
     items: [
       {
@@ -147,12 +177,16 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         icon: Database,
         perm: PERMISSIONS.masterData.manage,
         // One submenu per group (BR39). It opens the first tab; the other tabs keep it active.
-        items: MASTER_DATA_GROUPS.map(({ title, tabs: [first, ...rest] }) => ({
-          title,
-          url: first.to,
-          match: rest.map((tab) => tab.to),
-          keywords: [first, ...rest].map((tab) => tab.label),
-        })),
+        items: [
+          ...MASTER_DATA_GROUPS.map(({ title, tabs: [first, ...rest] }) => ({
+            title,
+            url: first.to,
+            match: rest.map((tab) => tab.to),
+            keywords: [first, ...rest].map((tab) => tab.label),
+          })),
+          // The leave types have their own pages: the list, the create page, and the edit page (leave ui.md).
+          { title: "Jenis Cuti/Izin", url: "/master-data/jenis-cuti", keywords: ["cuti", "izin", "jenis cuti"] },
+        ],
       },
       {
         title: "Pengaturan",

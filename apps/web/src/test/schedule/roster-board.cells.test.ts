@@ -9,6 +9,7 @@ import {
     initialBoardState,
     keysBetween,
     skippedRows,
+    timeOffLinesByCell,
     toEntryInputs,
     type Cells,
     type PaletteValue,
@@ -154,5 +155,20 @@ describe("the entries of the save", () => {
         ]);
 
         expect(toEntryInputs(cells, new Set([BUDI])).map((item) => item.employee_id)).toEqual([BUDI]);
+    });
+});
+
+describe("timeOffLinesByCell", () => {
+    const claim = (slot: "FULL" | "FIRST_HALF" | "SECOND_HALF", type_name: string, employee_id = ANA, work_date = "2026-12-22") => ({ employee_id, work_date, type_name, slot });
+
+    it("labels a full day by its type and a half day with pagi or siang, in slot order", () => {
+        const lines = timeOffLinesByCell([claim("SECOND_HALF", "Izin"), claim("FIRST_HALF", "Cuti Tahunan"), claim("FULL", "Cuti Besar", BUDI)]);
+        expect(lines.get(cellKey(ANA, "2026-12-22"))).toEqual(["Cuti Tahunan (pagi)", "Izin (siang)"]);
+        expect(lines.get(cellKey(BUDI, "2026-12-22"))).toEqual(["Cuti Besar"]);
+    });
+
+    it("gives nothing for a cell without a claim and for an empty list", () => {
+        expect(timeOffLinesByCell([]).size).toBe(0);
+        expect(timeOffLinesByCell([claim("FULL", "Cuti Tahunan")]).get(cellKey(ANA, "2026-12-23"))).toBeUndefined();
     });
 });

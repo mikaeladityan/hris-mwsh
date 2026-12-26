@@ -2,7 +2,37 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { STATUS } from "@hris/shared/enums";
 import { withListWindow, zListTake, zQueryNumber } from "@hris/shared/lib/boundary";
-import { parseListSearch } from "@/lib/list-search";
+import { parseListSearch, readPageSearch, readPeriodSearch } from "@/lib/list-search";
+
+describe("readPeriodSearch", () => {
+    test("keeps a real period and one real end", () => {
+        expect(readPeriodSearch({ from: "2027-01-01", to: "2027-01-31" })).toStrictEqual({ from: "2027-01-01", to: "2027-01-31" });
+        expect(readPeriodSearch({ to: "2027-03-01" })).toStrictEqual({ to: "2027-03-01" });
+    });
+
+    test("drops an end that is not a real date, a reversed period, and a period above 366 days", () => {
+        expect(readPeriodSearch({ from: "2027-02-30" })).toStrictEqual({});
+        expect(readPeriodSearch({ from: "2027-02-01", to: "2027-01-01" })).toStrictEqual({});
+        expect(readPeriodSearch({ from: "2027-01-01", to: "2028-06-01" })).toStrictEqual({});
+        expect(readPeriodSearch({ from: 5, to: ["2027-01-01"] })).toStrictEqual({});
+    });
+});
+
+describe("readPageSearch", () => {
+    test("reads page and take, and drops a take equal to the default", () => {
+        expect(readPageSearch({})).toStrictEqual({ page: 1 });
+        expect(readPageSearch({ page: "3", take: "10" })).toStrictEqual({ page: 3, take: 10 });
+        expect(readPageSearch({ page: 2, take: 25 })).toStrictEqual({ page: 2 });
+    });
+
+    test("never throws and falls back to page 1 for an array, an object, zero, or text", () => {
+        expect(readPageSearch({ page: [2] })).toStrictEqual({ page: 1 });
+        expect(readPageSearch({ page: { toString: 0 } })).toStrictEqual({ page: 1 });
+        expect(readPageSearch({ page: "0" })).toStrictEqual({ page: 1 });
+        expect(readPageSearch({ page: "x", take: "x" })).toStrictEqual({ page: 1 });
+        expect(readPageSearch({ take: 501 })).toStrictEqual({ page: 1 });
+    });
+});
 
 /** A paged list query in the project shape: search, status, page, and take inside the list window. */
 const QueryListSchema = withListWindow(z.object({

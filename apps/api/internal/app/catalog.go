@@ -16,6 +16,8 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan"
 	settingsmod "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	settingsstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/authsettings"
@@ -48,6 +50,12 @@ func NewCatalog() (*platformsettings.Registry, error) {
 	}
 	if err := authsettings.RegisterCatalog(reg); err != nil {
 		return nil, fmt.Errorf("catalog: session parameters: %w", err)
+	}
+	if err := permohonan.RegisterCatalog(reg); err != nil {
+		return nil, fmt.Errorf("catalog: permohonan module: %w", err)
+	}
+	if err := overtime.RegisterCatalog(reg); err != nil {
+		return nil, fmt.Errorf("catalog: overtime module: %w", err)
 	}
 	return reg, nil
 }
@@ -281,10 +289,11 @@ func syncProcesses(ctx context.Context, q *store.Queries, want []platformsetting
 	for _, p := range want {
 		args := store.UpsertCatalogProcessParams{
 			Key: p.Key, Name: p.Name, ApproverPermissions: nonNil(p.ApproverPermissions), Conditions: nonNil(p.Conditions),
+			AllowsAtasan: p.AllowsAtasan,
 		}
 		row, exists := byKey[p.Key]
 		delete(byKey, p.Key)
-		if !exists || row.Name != args.Name ||
+		if !exists || row.Name != args.Name || row.AllowsAtasan != args.AllowsAtasan ||
 			!slices.Equal(row.ApproverPermissions, args.ApproverPermissions) || !slices.Equal(row.Conditions, args.Conditions) {
 			if err := q.UpsertCatalogProcess(ctx, args); err != nil {
 				return counts, seeded, fmt.Errorf("catalog: upsert process %q: %w", p.Key, err)
@@ -295,7 +304,8 @@ func syncProcesses(ctx context.Context, q *store.Queries, want []platformsetting
 				counts.Inserted++
 			}
 		}
-		if exists && row.HasVersion {
+		// A process with no first steps gets its first version later from `migrate seed-atasan` (T89).
+		if len(p.FirstSteps) == 0 || (exists && row.HasVersion) {
 			continue
 		}
 		versionID, err := q.InsertSeedWorkflowVersion(ctx, store.InsertSeedWorkflowVersionParams{ProcessKey: p.Key, EffectiveFrom: day})
@@ -304,7 +314,7 @@ func syncProcesses(ctx context.Context, q *store.Queries, want []platformsetting
 		}
 		for i, s := range p.FirstSteps {
 			err := q.InsertSeedWorkflowStep(ctx, store.InsertSeedWorkflowStepParams{
-				VersionID: versionID, StepOrder: int32(i + 1), ApproverPermission: s.ApproverPermission,
+				VersionID: versionID, StepOrder: int32(i + 1), ApproverPermission: pgtype.Text{String: s.ApproverPermission, Valid: true},
 				EscalationPermission: s.EscalationPermission, TimeLimitHours: s.TimeLimitHours,
 			})
 			if err != nil {

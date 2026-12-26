@@ -67,6 +67,19 @@ func TestRegistryRefusesAnIncompleteParameter(t *testing.T) {
 	}
 }
 
+// Time off amendment: the level leave_type (enum settings_scope_level) is a valid level of a catalog entry.
+func TestRegistryAcceptsTheLeaveTypeScopeLevel(t *testing.T) {
+	p := validParameter("test.leave_level")
+	p.ScopeLevels = []settings.ScopeLevel{settings.LevelGlobal, settings.LevelLeaveType}
+
+	if err := settings.NewRegistry().AddParameter(p); err != nil {
+		t.Fatalf("AddParameter with leave_type: %v", err)
+	}
+	if settings.LevelLeaveType != "leave_type" {
+		t.Fatalf("LevelLeaveType = %q, want leave_type", settings.LevelLeaveType)
+	}
+}
+
 func TestRegistryListsParametersInKeyOrder(t *testing.T) {
 	reg := settings.NewRegistry()
 	for _, name := range []string{"test.c", "test.a", "test.b"} {
@@ -77,6 +90,21 @@ func TestRegistryListsParametersInKeyOrder(t *testing.T) {
 	got := reg.Parameters()
 	if len(got) != 3 || got[0].Key.String() != "test.a" || got[1].Key.String() != "test.b" || got[2].Key.String() != "test.c" {
 		t.Fatalf("order = %v", got)
+	}
+}
+
+func TestRegistryAcceptsAnAtasanProcessWithNoFirstSteps(t *testing.T) {
+	reg := settings.NewRegistry()
+	p := validProcess("test.atasan")
+	p.FirstSteps = nil
+	p.AllowsAtasan = true
+
+	if err := reg.AddProcess(p); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := reg.Processes(); len(got) != 1 || !got[0].AllowsAtasan {
+		t.Fatalf("processes = %+v", got)
 	}
 }
 
@@ -115,6 +143,28 @@ func validTemplate(key string) settings.Template {
 	}
 }
 
+// towire-r1-s13-F1: a process that allows ATASAN needs no first step, so the message for too many steps names the upper
+// bound only, and the message for a missing first step is kept for a process without ATASAN.
+func TestRegistryMessagesNameTheRuleThatFailed(t *testing.T) {
+	tooMany := validProcess("test.approval")
+	tooMany.AllowsAtasan = true
+	tooMany.FirstSteps = make([]settings.FirstStep, 11)
+	for i := range tooMany.FirstSteps {
+		tooMany.FirstSteps[i] = validProcess("x.y").FirstSteps[0]
+	}
+	err := settings.NewRegistry().AddProcess(tooMany)
+	if err == nil || !strings.Contains(err.Error(), "at most 10 are allowed") || strings.Contains(err.Error(), "needs 1 to") {
+		t.Fatalf("eleven steps with ATASAN: error = %v, want the upper bound and no minimum", err)
+	}
+
+	noSteps := validProcess("test.approval")
+	noSteps.FirstSteps = nil
+	err = settings.NewRegistry().AddProcess(noSteps)
+	if err == nil || !strings.Contains(err.Error(), "needs 1 to 10 first steps") {
+		t.Fatalf("no steps without ATASAN: error = %v, want the minimum of one step", err)
+	}
+}
+
 // The first version is written by the catalog sync into tables with CHECKs (data.md): the registry
 // refuses what those CHECKs would refuse, so a bad entry fails at start-up and not in the migration.
 func TestRegistryRefusesAFirstVersionThatTheTablesRefuse(t *testing.T) {
@@ -132,8 +182,11 @@ func TestRegistryRefusesAFirstVersionThatTheTablesRefuse(t *testing.T) {
 	}
 	noSteps := validProcess("test.approval")
 	noSteps.FirstSteps = nil
+	atasanTooMany := tooMany
+	atasanTooMany.AllowsAtasan = true
 	for name, p := range map[string]settings.Process{
 		"no steps":      noSteps,
+		"atasan eleven": atasanTooMany,
 		"eleven steps":  tooMany,
 		"no approver":   step(func(s *settings.FirstStep) { s.ApproverPermission = "" }),
 		"no escalation": step(func(s *settings.FirstStep) { s.EscalationPermission = "" }),

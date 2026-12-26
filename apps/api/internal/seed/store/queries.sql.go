@@ -7,7 +7,86 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const backfillSeedGlobalHistory = `-- name: BackfillSeedGlobalHistory :execrows
+INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, effective_to, updated_at)
+SELECT first.parameter_key, 'global', first.value, $1::date, first.effective_from, now()
+FROM (
+    SELECT v.parameter_key, v.value, v.effective_from FROM settings_parameter_versions v
+    WHERE v.parameter_key = $2::text AND v.scope_key = 'global' AND v.cancelled_at IS NULL
+    ORDER BY v.effective_from LIMIT 1
+) first
+WHERE first.effective_from > $1::date
+`
+
+type BackfillSeedGlobalHistoryParams struct {
+	HeldFrom     pgtype.Date
+	ParameterKey string
+}
+
+// Fills the empty range before the first live global version of a parameter with the value of that version. It fixes a
+// database that an older seed run left with a first version that starts too late. A second run writes nothing: the first
+// version then starts on the date (towire-r2-s3-F1).
+func (q *Queries) BackfillSeedGlobalHistory(ctx context.Context, arg BackfillSeedGlobalHistoryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, backfillSeedGlobalHistory, arg.HeldFrom, arg.ParameterKey)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const backfillSeedLeaveTypeHistory = `-- name: BackfillSeedLeaveTypeHistory :execrows
+INSERT INTO settings_parameter_versions (parameter_key, scope_level, leave_type_id, value, effective_from, effective_to, updated_at)
+SELECT first.parameter_key, 'leave_type', $1::text, $2::jsonb, $3::date, first.effective_from, now()
+FROM (
+    SELECT v.parameter_key, v.value, v.effective_from FROM settings_parameter_versions v
+    WHERE v.parameter_key = $4::text AND v.scope_key = 'leave_type:' || $1::text
+      AND v.cancelled_at IS NULL
+    ORDER BY v.effective_from LIMIT 1
+) first
+WHERE first.effective_from > $3::date
+`
+
+type BackfillSeedLeaveTypeHistoryParams struct {
+	LeaveTypeID  string
+	Value        []byte
+	HeldFrom     pgtype.Date
+	ParameterKey string
+}
+
+// The same fill for the versions of one leave type (towire-r2-s3-F2). The filled range holds the seed value, not the
+// value of the first existing version: a first version that HR wrote later must not apply before its date (towire-r3-s1-F1).
+func (q *Queries) BackfillSeedLeaveTypeHistory(ctx context.Context, arg BackfillSeedLeaveTypeHistoryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, backfillSeedLeaveTypeHistory,
+		arg.LeaveTypeID,
+		arg.Value,
+		arg.HeldFrom,
+		arg.ParameterKey,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const ensureSeedLeaveTypeKind = `-- name: EnsureSeedLeaveTypeKind :exec
+
+INSERT INTO reference_list_kinds (kind, managed_by_module)
+VALUES ('leave_type', true)
+ON CONFLICT (kind) DO UPDATE SET managed_by_module = true
+WHERE reference_list_kinds.managed_by_module = false
+`
+
+// Post-sync seed of the time off module (plan T68). It runs in cmd/migrate after the catalog sync.
+// Every statement keeps an existing row as it is, so a second run changes nothing.
+// The list "leave_type" belongs to the leave module: the Data Master screens do not write its items.
+func (q *Queries) EnsureSeedLeaveTypeKind(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, ensureSeedLeaveTypeKind)
+	return err
+}
 
 const findSeedDivision = `-- name: FindSeedDivision :one
 
@@ -38,6 +117,17 @@ func (q *Queries) FindSeedDivision(ctx context.Context, arg FindSeedDivisionPara
 	var i FindSeedDivisionRow
 	err := row.Scan(&i.ID, &i.Slug)
 	return i, err
+}
+
+const findSeedLeaveTypeItem = `-- name: FindSeedLeaveTypeItem :one
+SELECT id FROM reference_list_items WHERE kind = 'leave_type' AND code = $1::text
+`
+
+func (q *Queries) FindSeedLeaveTypeItem(ctx context.Context, code string) (string, error) {
+	row := q.db.QueryRow(ctx, findSeedLeaveTypeItem, code)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const findSeedPosition = `-- name: FindSeedPosition :one
@@ -100,6 +190,67 @@ func (q *Queries) GetSeedRoleIDBySlug(ctx context.Context, slug string) (string,
 	return id, err
 }
 
+const getSeedWorkflowProcess = `-- name: GetSeedWorkflowProcess :one
+
+SELECT allows_atasan FROM workflow_processes WHERE key = $1::text
+`
+
+// Seed of the first ATASAN workflow versions (plan T89, command `migrate seed-atasan`).
+// No row comes back when the catalog sync has not written the process.
+func (q *Queries) GetSeedWorkflowProcess(ctx context.Context, key string) (bool, error) {
+	row := q.db.QueryRow(ctx, getSeedWorkflowProcess, key)
+	var allows_atasan bool
+	err := row.Scan(&allows_atasan)
+	return allows_atasan, err
+}
+
+const insertSeedAtasanStep = `-- name: InsertSeedAtasanStep :exec
+INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours)
+VALUES ($1::text, $2::int, $3::text, $4::text,
+        $5::text, $6::int)
+`
+
+type InsertSeedAtasanStepParams struct {
+	VersionID            string
+	StepOrder            int32
+	ApproverKind         string
+	ApproverPermission   pgtype.Text
+	EscalationPermission string
+	TimeLimitHours       int32
+}
+
+// `approver_permission` is null for an ATASAN step (the check of migration 00042 ties it to the kind).
+func (q *Queries) InsertSeedAtasanStep(ctx context.Context, arg InsertSeedAtasanStepParams) error {
+	_, err := q.db.Exec(ctx, insertSeedAtasanStep,
+		arg.VersionID,
+		arg.StepOrder,
+		arg.ApproverKind,
+		arg.ApproverPermission,
+		arg.EscalationPermission,
+		arg.TimeLimitHours,
+	)
+	return err
+}
+
+const insertSeedAtasanVersion = `-- name: InsertSeedAtasanVersion :one
+INSERT INTO workflow_versions (process_key, effective_from, updated_at)
+VALUES ($1::text, $2::date, now())
+RETURNING id
+`
+
+type InsertSeedAtasanVersionParams struct {
+	ProcessKey    string
+	EffectiveFrom pgtype.Date
+}
+
+// The first version for all companies (`company_id` null), from the business date.
+func (q *Queries) InsertSeedAtasanVersion(ctx context.Context, arg InsertSeedAtasanVersionParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertSeedAtasanVersion, arg.ProcessKey, arg.EffectiveFrom)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertSeedDivision = `-- name: InsertSeedDivision :one
 INSERT INTO divisions (id, name, slug, updated_at)
 VALUES (gen_random_uuid()::text, $1::text, $2::text, now() AT TIME ZONE 'UTC')
@@ -134,6 +285,132 @@ type InsertSeedEmailIdentifierParams struct {
 func (q *Queries) InsertSeedEmailIdentifier(ctx context.Context, arg InsertSeedEmailIdentifierParams) error {
 	_, err := q.db.Exec(ctx, insertSeedEmailIdentifier, arg.Identifier, arg.AccountID)
 	return err
+}
+
+const insertSeedGlobalVersion = `-- name: InsertSeedGlobalVersion :execrows
+INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+SELECT $1::text, 'global', $2::jsonb, $3::date, now()
+WHERE NOT EXISTS (
+    SELECT 1 FROM settings_parameter_versions v
+    WHERE v.parameter_key = $1::text AND v.scope_key = 'global')
+`
+
+type InsertSeedGlobalVersionParams struct {
+	ParameterKey  string
+	Value         []byte
+	EffectiveFrom pgtype.Date
+}
+
+// The first global value of a parameter. It writes nothing when any live or cancelled version holds the global scope:
+// the seed runs once, as the catalog sync does for a first value. A key that the catalog lacks fails on the foreign key.
+func (q *Queries) InsertSeedGlobalVersion(ctx context.Context, arg InsertSeedGlobalVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSeedGlobalVersion, arg.ParameterKey, arg.Value, arg.EffectiveFrom)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertSeedLeaveCursor = `-- name: InsertSeedLeaveCursor :execrows
+INSERT INTO leave_cursors (name, grant_from)
+VALUES ('annual_grant', $1::date)
+ON CONFLICT (name) DO NOTHING
+`
+
+// The go-live date of the annual grant job. It never moves after the first insert.
+func (q *Queries) InsertSeedLeaveCursor(ctx context.Context, grantFrom pgtype.Date) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSeedLeaveCursor, grantFrom)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertSeedLeaveTypeAttributes = `-- name: InsertSeedLeaveTypeAttributes :execrows
+INSERT INTO leave_types (item_id, deducts, paid, document_rule, count_basis, allows_half_day, excuses_attendance,
+                         eligible_gender, updated_at, updated_by)
+VALUES ($1::text, $2::text, $3::boolean, $4::text,
+        $5::text, $6::boolean, $7::boolean,
+        $8::text, now(), 'system')
+ON CONFLICT (item_id) DO NOTHING
+`
+
+type InsertSeedLeaveTypeAttributesParams struct {
+	ItemID            string
+	Deducts           string
+	Paid              bool
+	DocumentRule      string
+	CountBasis        string
+	AllowsHalfDay     bool
+	ExcusesAttendance bool
+	EligibleGender    pgtype.Text
+}
+
+func (q *Queries) InsertSeedLeaveTypeAttributes(ctx context.Context, arg InsertSeedLeaveTypeAttributesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSeedLeaveTypeAttributes,
+		arg.ItemID,
+		arg.Deducts,
+		arg.Paid,
+		arg.DocumentRule,
+		arg.CountBasis,
+		arg.AllowsHalfDay,
+		arg.ExcusesAttendance,
+		arg.EligibleGender,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertSeedLeaveTypeItem = `-- name: InsertSeedLeaveTypeItem :one
+INSERT INTO reference_list_items (kind, code, name, sort_order, updated_at, updated_by)
+VALUES ('leave_type', $1::text, $2::text, $3::int, now(), 'system')
+ON CONFLICT (kind, code) DO NOTHING
+RETURNING id
+`
+
+type InsertSeedLeaveTypeItemParams struct {
+	Code      string
+	Name      string
+	SortOrder int32
+}
+
+// No row comes back when the code exists: an item that HR edited or closed keeps its state.
+func (q *Queries) InsertSeedLeaveTypeItem(ctx context.Context, arg InsertSeedLeaveTypeItemParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertSeedLeaveTypeItem, arg.Code, arg.Name, arg.SortOrder)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertSeedLeaveTypeVersion = `-- name: InsertSeedLeaveTypeVersion :execrows
+INSERT INTO settings_parameter_versions (parameter_key, scope_level, leave_type_id, value, effective_from, updated_at)
+SELECT $1::text, 'leave_type', $2::text, $3::jsonb, $4::date, now()
+WHERE NOT EXISTS (
+    SELECT 1 FROM settings_parameter_versions v
+    WHERE v.parameter_key = $1::text AND v.scope_key = 'leave_type:' || $2::text)
+`
+
+type InsertSeedLeaveTypeVersionParams struct {
+	ParameterKey  string
+	LeaveTypeID   string
+	Value         []byte
+	EffectiveFrom pgtype.Date
+}
+
+// The first value of a parameter for one leave type, with the same rule as InsertSeedGlobalVersion.
+func (q *Queries) InsertSeedLeaveTypeVersion(ctx context.Context, arg InsertSeedLeaveTypeVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSeedLeaveTypeVersion,
+		arg.ParameterKey,
+		arg.LeaveTypeID,
+		arg.Value,
+		arg.EffectiveFrom,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertSeedLevelPosition = `-- name: InsertSeedLevelPosition :exec
@@ -210,6 +487,90 @@ func (q *Queries) InsertSeedSystemPosition(ctx context.Context, arg InsertSeedSy
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listSeedWorkflowSteps = `-- name: ListSeedWorkflowSteps :many
+SELECT step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours
+FROM workflow_steps
+WHERE version_id = $1::text
+ORDER BY step_order
+`
+
+type ListSeedWorkflowStepsRow struct {
+	StepOrder            int32
+	ApproverKind         string
+	ApproverPermission   pgtype.Text
+	EscalationPermission string
+	TimeLimitHours       int32
+}
+
+func (q *Queries) ListSeedWorkflowSteps(ctx context.Context, versionID string) ([]ListSeedWorkflowStepsRow, error) {
+	rows, err := q.db.Query(ctx, listSeedWorkflowSteps, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSeedWorkflowStepsRow{}
+	for rows.Next() {
+		var i ListSeedWorkflowStepsRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverKind,
+			&i.ApproverPermission,
+			&i.EscalationPermission,
+			&i.TimeLimitHours,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSeedWorkflowVersions = `-- name: ListSeedWorkflowVersions :many
+SELECT id, (cancelled_at IS NOT NULL)::boolean AS cancelled, (company_id IS NULL)::boolean AS all_companies,
+       effective_from, effective_to
+FROM workflow_versions
+WHERE process_key = $1::text
+ORDER BY created_at, id
+`
+
+type ListSeedWorkflowVersionsRow struct {
+	ID            string
+	Cancelled     bool
+	AllCompanies  bool
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+}
+
+// Every version of the process, cancelled or not: one of them stops the seed.
+func (q *Queries) ListSeedWorkflowVersions(ctx context.Context, processKey string) ([]ListSeedWorkflowVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listSeedWorkflowVersions, processKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSeedWorkflowVersionsRow{}
+	for rows.Next() {
+		var i ListSeedWorkflowVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Cancelled,
+			&i.AllCompanies,
+			&i.EffectiveFrom,
+			&i.EffectiveTo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertSeedAccount = `-- name: UpsertSeedAccount :one
