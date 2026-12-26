@@ -38,7 +38,7 @@ Modules: [attendance](../modules/attendance/README.md), [leave](../modules/leave
 
 ## Execution Context
 
-- Plan approved: PENDING (revision 1: T3 re-runs the BB rows of Q1–Q4, user answer 2026-12-26)
+- Plan approved: user, 2026-12-26 (Plan stop, flow §5; revision 1: T3 re-runs the BB rows of Q1–Q4)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
