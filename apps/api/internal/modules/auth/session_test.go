@@ -250,12 +250,13 @@ func TestRefreshRefusesAnEmptyRefreshTokenField(t *testing.T) {
 	wantError(t, e.post("/api/auth/refresh", map[string]string{"refreshToken": ""}), 422, "ValidationError", "", "")
 }
 
-func TestRefreshWithAnUnknownRowIsNotRecognized(t *testing.T) {
+// SR-BR4: a readable token whose row is gone answers SESSION_ENDED (SR-AC8).
+func TestRefreshWithAnUnknownRowAnswersSessionEnded(t *testing.T) {
 	e := newEnv(t)
 	email := e.account("acc")
 	rt := str(t, e.login(email), "refreshToken")
 	mustExec(t, e.pool, `DELETE FROM refresh_tokens`)
-	wantError(t, e.post("/api/auth/refresh", map[string]string{"refreshToken": rt}), 401, "UnauthorizedError", "", "Refresh token not recognized")
+	wantError(t, e.post("/api/auth/refresh", map[string]string{"refreshToken": rt}), 401, "UnauthorizedError", "SESSION_ENDED", "Session ended")
 }
 
 // Reuse detection: a rotated token used again revokes the whole family, and the live token too.

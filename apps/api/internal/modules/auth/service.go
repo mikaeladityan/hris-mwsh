@@ -85,6 +85,9 @@ type service struct {
 	pusher *notify.Pusher
 	// verify is the one password check of a login. A test gives a counting check (AC89).
 	verify passwordVerifier
+	// afterFirstRead runs in Refresh after the first read of the token row and before the account lock. Only a test
+	// sets it: it removes the row in the gap between the two reads (SR-AC8).
+	afterFirstRead func(ctx context.Context)
 	// links writes the account link table (platform/accountlink). A test gives a fixed clock.
 	links *accountlink.Links
 	// limiter counts the redeems per client IP (AA-BR6).
@@ -266,6 +269,22 @@ type refreshState struct {
 	label string
 }
 
+func notRecognized() *httpx.AppError { return httpx.Unauthorized("Refresh token not recognized", "") }
+
+// rowGone answers a readable token whose refresh row no longer exists (SR-BR4). The cleanup deleted the row and its
+// session, so the session ended: SESSION_ENDED. A token of a missing account has no code: the account delete removed
+// the rows, and no session of that account is left to end. The error is the 401, or a read error.
+func rowGone(ctx context.Context, q *store.Queries, claims platformauth.RefreshClaims) error {
+	_, err := q.GetAccountEmail(ctx, claims.Sub)
+	switch {
+	case err == nil:
+		return endedError("")
+	case errors.Is(err, pgx.ErrNoRows):
+		return notRecognized()
+	}
+	return fmt.Errorf("auth: read account of a deleted token row: %w", err)
+}
+
 func pgTime(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
 // Refresh rotates the refresh token of a device session (flow.md → Refresh with a grace time). It decides, in this
@@ -284,10 +303,17 @@ func (s *service) Refresh(ctx context.Context, raw, attemptID string, dev Device
 	}
 	rec, err := store.New(s.pool).GetRefreshTokenByJTI(ctx, claims.JTI)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return RefreshResult{}, httpx.Unauthorized("Refresh token not recognized", "")
+		return RefreshResult{}, rowGone(ctx, store.New(s.pool), claims)
 	}
 	if err != nil {
 		return RefreshResult{}, fmt.Errorf("auth: read refresh token: %w", err)
+	}
+	// SR-BR4: a row of another account or family is no proof about this token. Nothing changes: the row and its session stay.
+	if rec.AccountID != claims.Sub || rec.FamilyID != claims.FID {
+		return RefreshResult{}, notRecognized()
+	}
+	if s.afterFirstRead != nil {
+		s.afterFirstRead(ctx)
 	}
 
 	var st refreshState
@@ -324,8 +350,12 @@ func (s *service) decideRefresh(ctx context.Context, tx pgx.Tx, claims platforma
 	}
 	// The token is read again under the lock: a refresh that waited for it may have rotated the token.
 	cur, err := q.GetRefreshTokenByJTI(ctx, claims.JTI)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (cur.AccountID != claims.Sub || cur.FamilyID != claims.FID)) {
-		return refreshState{}, httpx.Unauthorized("Refresh token not recognized", "")
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Nothing changed: the answer is the 401, and the transaction rolls back.
+		return refreshState{}, rowGone(ctx, q, claims)
+	}
+	if err == nil && (cur.AccountID != claims.Sub || cur.FamilyID != claims.FID) {
+		return refreshState{denied: notRecognized()}, nil
 	}
 	if err != nil {
 		return refreshState{}, fmt.Errorf("auth: read refresh token: %w", err)

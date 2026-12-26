@@ -107,6 +107,8 @@ type env struct {
 	prodRead *atomic.Bool
 	// checks counts the password checks of the login service of this env (AC89).
 	checks *atomic.Int64
+	// setRefreshHook sets the hook that runs in a refresh between the two reads of the token row (SR-AC8).
+	setRefreshHook func(hook func(context.Context))
 }
 
 // newEnv resets the access data, seeds the base division, position, and role, and mounts the module.
@@ -183,12 +185,12 @@ func newEnvWithDeps(t *testing.T, tuneDeps func(*deps.Deps), tune ...func(*confi
 		}
 		return clk.Now(), nil
 	}
-	auth.RegisterWithDecisionClock(mux, d, func(hash, plain string) (bool, error) {
+	setRefreshHook := auth.RegisterWithRefreshHook(mux, d, func(hash, plain string) (bool, error) {
 		checks.Add(1)
 		return platformauth.VerifyPassword(hash, plain)
 	}, decide)
 	h := dbtest.ValidateResponses(t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
-	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, clk: clk, dec: dec, prodRead: prodRead, checks: checks}
+	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, clk: clk, dec: dec, prodRead: prodRead, checks: checks, setRefreshHook: setRefreshHook}
 }
 
 func mustExec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {

@@ -23,6 +23,13 @@ func RegisterWithDecisionClock(mux *http.ServeMux, d deps.Deps, verify func(hash
 	registerAll(mux, d, verify, accountlink.New(), decide)
 }
 
+// RegisterWithRefreshHook is RegisterWithDecisionClock that also returns a setter. The hook it sets runs in a refresh
+// after the first read of the token row and before the account lock (SR-AC8). A nil hook removes it.
+func RegisterWithRefreshHook(mux *http.ServeMux, d deps.Deps, verify func(hash, plain string) (bool, error), decide func(context.Context, devicesession.DBTX) (time.Time, error)) func(hook func(context.Context)) {
+	svc := registerAll(mux, d, verify, accountlink.New(), decide)
+	return func(hook func(context.Context)) { svc.afterFirstRead = hook }
+}
+
 // RegisterWithVerifier mounts the auth routes with a given password check. A test uses it to count the checks of
 // a login (employee AC89). The check belongs to the service of that mount, so no package state changes.
 func RegisterWithVerifier(mux *http.ServeMux, d deps.Deps, verify func(hash, plain string) (bool, error)) {

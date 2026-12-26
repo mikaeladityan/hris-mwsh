@@ -37,7 +37,7 @@ func registerWith(mux *http.ServeMux, d deps.Deps, verify passwordVerifier, link
 }
 
 // registerAll is registerWith with the decision clock of the refresh given. A nil clock keeps the Postgres clock.
-func registerAll(mux *http.ServeMux, d deps.Deps, verify passwordVerifier, links *accountlink.Links, decide func(context.Context, devicesession.DBTX) (time.Time, error)) {
+func registerAll(mux *http.ServeMux, d deps.Deps, verify passwordVerifier, links *accountlink.Links, decide func(context.Context, devicesession.DBTX) (time.Time, error)) *service {
 	svc := newService(d)
 	svc.verify = verify
 	svc.links = links
@@ -67,6 +67,7 @@ func registerAll(mux *http.ServeMux, d deps.Deps, verify passwordVerifier, links
 	// validator (shape), then the handler (AA-BR6). The route has no Authenticate and no permission.
 	mux.Handle("POST /api/auth/link/redeem", httpx.Chain(httpx.Handler(h.redeemLink), sessionBody, linkRedeemLimit(svc.limiter), d.Validate))
 	mux.Handle("GET /api/auth/me", httpx.Chain(httpx.Handler(h.me), d.Guard.Authenticate, d.Validate))
+	return svc
 }
 
 // originGuard refuses a request whose Origin header is present and not allowed (x-guards: origin).
