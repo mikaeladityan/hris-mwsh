@@ -2,11 +2,13 @@ package auth_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
@@ -96,12 +98,14 @@ func TestSRAC3_GraceComparesDecisionTimesNotTheHostClock(t *testing.T) {
 	}
 }
 
-// SR-AC4: 60.001 s after the rotation the grace is over, whatever the host clock says.
+// SR-AC4: 60.001 s after the rotation the grace is over, whatever the host clock says. The rotation host clock is d-2 s,
+// so the host at the retry is d+57 s: a gap of 59 s, which a host-clock check would answer with 200.
 func TestSRAC4_ReuseJustAfterTheGraceWindow(t *testing.T) {
 	e, fam, t1, _, d := srRotated(t)
-	at := d.Add(60*time.Second + time.Millisecond)
+	decision := d.Add(60*time.Second + time.Millisecond)
+	host := d.Add(57 * time.Second)
 
-	rec := e.refreshAt(t1, attemptX, at, at)
+	rec := e.refreshAt(t1, attemptX, decision, host)
 
 	wantError(t, rec, 401, "UnauthorizedError", "SESSION_REUSE", "")
 	wantSessionEnded(t, e, fam, "REUSE")
@@ -354,13 +358,27 @@ func TestSRBR2_DecisionClockIsReadAfterTheAccountLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
+	reqCtx, cancelReq := context.WithCancel(ctx)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	started := false
+	// Every exit path releases the lock, cancels the request, and waits for the goroutine before the fixture cleanup.
+	defer func() {
+		if err := tx.Rollback(context.Background()); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			t.Errorf("rollback of the lock transaction: %v", err)
+		}
+		cancelReq()
+		if started {
+			<-done
+		}
+	}()
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7302001, hashtext('acc'))`); err != nil {
 		t.Fatal(err)
 	}
 	before := e.decides.Load()
-	done := make(chan *httptest.ResponseRecorder, 1)
-	go func() { done <- e.refresh(t1, attemptX) }()
+	started = true
+	go func() {
+		done <- e.refresh(t1, attemptX, func(r *http.Request) { *r = *r.WithContext(reqCtx) })
+	}()
 
 	deadline := time.Now().Add(10 * time.Second)
 	for scanOne[int](t, e.pool, `SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
@@ -379,6 +397,7 @@ func TestSRBR2_DecisionClockIsReadAfterTheAccountLock(t *testing.T) {
 	}
 
 	rec := <-done
+	started = false
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}

@@ -299,7 +299,7 @@ func TestSecurityRollbackSQL(t *testing.T) {
 		`UPDATE accounts SET sessions_revoked_at = clock_timestamp() + interval '1 minute' WHERE id = 'acc3' RETURNING sessions_revoked_at`).Scan(&r); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(context.Background(), `SELECT clock_timestamp()`).Scan(&clockBefore); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT clock_timestamp()::timestamptz(3)`).Scan(&clockBefore); err != nil {
 		t.Fatal(err)
 	}
 	var accPass1 time.Time

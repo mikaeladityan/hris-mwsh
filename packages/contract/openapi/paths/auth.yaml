@@ -114,8 +114,9 @@
       refresh cookie. Sets the new refresh cookie. A rate limiter answers 429.
       The new refresh token lives until the earlier of the idle limit and the absolute end of the session. A retry with the same
       token and the same `attemptId` within 60 s gets the same replacement (SP-BR6), and only while the session is live.
-      A 401 carries a stable `code` that names why the session ended (see the 401 response). A readable token whose
-      refresh row or session no longer exists answers 401 `SESSION_ENDED`. An ended session answers its stored reason.
+      A 401 carries a stable session `code` when the API can tell why the session ended (see the 401 response). A readable
+      token whose refresh row or session no longer exists answers 401 `SESSION_ENDED`, only for an active account (a missing
+      or inactive account answers `UNAUTHORIZED`). An ended session answers its stored reason.
       These answer 401 `UNAUTHORIZED` with no session code: a refused BFF credential (before any token check), no
       token in the body and none in the cookie, a token that does not decrypt, a row whose account or family differs
       from the token claims (that row and its session stay as they are), and a missing or inactive account. Reuse detection (`SESSION_REUSE`)

@@ -94,7 +94,8 @@ func (e *env) fanoutNaming(notificationID string) int {
 	return e.count(`SELECT count(*)::int FROM river_job WHERE kind = $1 AND args->'notification_ids' ? $2`, fanoutKind, notificationID)
 }
 
-// SR-AC6: the reuse end commits with 1 activity entry, 1 notification row, and 1 fan-out job that names the row.
+// SR-AC6: the reuse end writes 1 activity entry, 1 notification row, and 1 fan-out job that names the row. This test checks
+// the counts and the link. SR-AC7 is the atomicity check: a failing write rolls all three back.
 func TestSRAC6_ReuseEndCommitsEntryNotificationAndPushJobTogether(t *testing.T) {
 	e := newPushEnv(t)
 	fam, t1, at := reuseState(t, e)
