@@ -101,9 +101,10 @@ While CI cannot run, also run `bun run --cwd apps/api check:arch` without env fi
 While CI cannot run, run the full build check of `apps/api` (`bun run --cwd apps/api typecheck`) and the typecheck of `apps/web` locally before you merge to `staging` or `main` (L257).
 While CI cannot run, a back-merge head also runs `test:logic`, `test:ui`, and the API suite before its merge (L352).
 
-Earlier output does not count once the code changed after it. Two exceptions hold only when no code
-or docs outside those paths changed: the O7 reuse above, and a commit that only adds ledger rows
-after this verify. The `verify` ledger row names the SHA that this verify checked (flow §2.1). A step that cannot run
+Earlier output does not count once the code changed after it. The O7 reuse above is one exception,
+and only when no code or docs outside those paths changed. Fast tier only (flow §2.1): a commit that
+only adds ledger rows after this verify keeps its result for `Ready for PR`. The `verify` ledger row
+names the SHA that this verify checked. A step that cannot run
 (Postgres or Redis down, no `apps/api/.env.test`) makes the readiness
 `Implementation complete` at most; say which step.
 
