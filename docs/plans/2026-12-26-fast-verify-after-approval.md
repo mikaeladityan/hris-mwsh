@@ -14,10 +14,11 @@ Modules: `-`
 
 Flow §7 already lists `verify` as a ledger `Stage`. `branch-finish` §1 already puts the Fast verify output in the PR body.
 
-1. Flow §2.1: `## Record` holds the task Verification output of the implementation tasks: with a reviewer, before the
-   first round, updated after a `REVISE`; reviewer `none`, after the task checks. The full verify output goes in a `verify` ledger row and the PR.
+1. Flow §2.1: `## Record` holds the task Verification output of the implementation tasks.
+   With a reviewer, commit it before the first round and update it after a `REVISE`.
+   With reviewer `none`, write it after the task checks. The full verify output goes in a `verify` ledger row and the PR.
 2. Template `plan-mini.md` → `## Record` note: the same rule for Fast; Bug points to `bug-fix` §8.
-3. `branch-finish` §1 Fast line: add the `verify` ledger row. §2: a commit that only adds ledger rows keeps the verify result.
+3. `branch-finish` §1 Fast line: add the `verify` ledger row. §2, Fast only: a commit that only adds ledger rows keeps the verify result.
 
 Coverage: flow §2.1 and §7, the plan mini template, `branch-finish` §1 and §2, `bug-fix` §8, `import-pipeline` cross-track note, `POLICY.md` item 3.
 
@@ -44,7 +45,7 @@ Coverage: flow §2.1 and §7, the plan mini template, `branch-finish` §1 and §
 
 ## Record
 
-Task Verification output of T1 on `8e123692`:
+Task Verification output of T1 on `a1e41a5b`:
 - the no-match grep: exit 1
 - the positive control: `docs/ai-development-flow.md` 1, `plan-mini.md` 1, `branch-finish/SKILL.md` 2
 - `bun run check:skills`: 39 skills, 0 error · `bun run check:workflow`: 0 error
@@ -61,4 +62,5 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | task | T1 | claude:opus-5.5 | `c24371f9` → `08b19afe` | the T1 Verification commands | 0 | no match; 1 hit per file; `check:skills` 0 error; `check:workflow` 0 error |
-| review-DESIGN | r1 | codex:gpt-6.2-astra high | `004e993c` → this commit | `codex exec -s read-only` | REVISE on `004e993c`; 0 high, 4 medium | [r1](../reviews/2026-12-26-fast-verify-after-approval-design-r1.md) |
+| review-DESIGN | r1 | codex:gpt-6.2-astra high | `004e993c` → `6bb2b3c1` | `codex exec -s read-only` | REVISE on `004e993c`; 0 high, 4 medium | [r1](../reviews/2026-12-26-fast-verify-after-approval-design-r1.md); no lesson: wording and scope findings, fixed at the source |
+| review-DESIGN | r2 | codex:gpt-6.2-astra high | `6bb2b3c1` → this commit | `codex exec -s read-only` | REVISE on `6bb2b3c1`; 0 high, 1 medium | [r2](../reviews/2026-12-26-fast-verify-after-approval-design-r2.md); no lesson: scope finding, fixed at the source |
