@@ -30,14 +30,14 @@ Coverage: Clear — C1 (flow §2 Fast row), C3 (Non-goals), C11 (`feature-plan`,
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-26 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING (DESIGN review of another model family; flow §2.0)
+- Main executor: claude:opus-5.5 (this session, user answer 2026-12-26)
+- Code reviewer: codex (CLI, `CODEX_HOME=~/.codex`, default model) effort high; DESIGN stage (user answer 2026-12-26)
 - Review cap: 3
-- Finish: PENDING
+- Finish: push + PR + merge when `ci-ok` is green and the review is APPROVED (user answer 2026-12-26)
 - Team mode: solo
 - Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
 
