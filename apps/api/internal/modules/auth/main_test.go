@@ -102,9 +102,8 @@ type env struct {
 	cfg    config.Config
 	d      deps.Deps
 	clk    *testClock
-	// dec is the decision clock of a refresh when a test sets it; prodRead switches to the production Postgres read.
-	dec      *testClock
-	prodRead *atomic.Bool
+	// dec is the decision clock of a refresh when a test sets it.
+	dec *testClock
 	// decides counts the reads of the decision clock: one per refresh decision (SR-BR2).
 	decides *atomic.Int64
 	// checks counts the password checks of the login service of this env (AC89).
@@ -175,15 +174,11 @@ func newEnvWithDeps(t *testing.T, tuneDeps func(*deps.Deps), tune ...func(*confi
 	checks := &atomic.Int64{}
 	// The decision clock of a refresh (SR-BR2). It follows the service clock, so a device session test that sets that
 	// clock decides at the same instant. A test that sets `dec` makes the decision time unlike the host clock and the
-	// database clock; a test that sets `prodRead` uses the production read of the Postgres clock.
+	// database clock.
 	dec := &testClock{}
-	prodRead := &atomic.Bool{}
 	decides := &atomic.Int64{}
-	decide := func(ctx context.Context, q devicesession.DBTX) (time.Time, error) {
+	decide := func(_ context.Context, _ devicesession.DBTX) (time.Time, error) {
 		decides.Add(1)
-		if prodRead.Load() {
-			return devicesession.DecisionTime(ctx, q)
-		}
 		if dec.isSet() {
 			return dec.Now(), nil
 		}
@@ -194,7 +189,7 @@ func newEnvWithDeps(t *testing.T, tuneDeps func(*deps.Deps), tune ...func(*confi
 		return platformauth.VerifyPassword(hash, plain)
 	}, decide)
 	h := dbtest.ValidateResponses(t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
-	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, clk: clk, dec: dec, prodRead: prodRead, decides: decides, checks: checks, setRefreshHook: setRefreshHook}
+	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, clk: clk, dec: dec, decides: decides, checks: checks, setRefreshHook: setRefreshHook}
 }
 
 func mustExec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {

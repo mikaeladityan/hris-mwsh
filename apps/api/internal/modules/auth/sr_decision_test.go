@@ -139,15 +139,15 @@ func TestSRAC4a_GraceBoundaryAtStoredPrecision(t *testing.T) {
 	}
 }
 
-// SR-AC5: the row and last_seen_at came from the database clock at day 10. The refresh at database day 16 is inside the
-// 7-day idle limit, although the host clock is 25 hours ahead for this one refresh.
+// SR-AC5: the fixture sets created_at and last_seen_at to `base`, and expires_at to `base + 7 days`. The refresh at
+// `base + 6 days` is inside the 7-day idle limit, although the host clock is 25 hours ahead for this one refresh.
 func TestSRAC5_IdleEndUsesTheDecisionTimeNotTheHostClock(t *testing.T) {
 	e := newEnv(t)
 	base := srBase()
 	t1 := str(t, e.liveSession("acc", base), "refreshToken")
 	fam := e.familyOf(t1)
 	seedBrokenLimit(t, e, "auth.session_idle_days", "7")
-	// The fixture sets every stored time to the day-10 instant: the row, its expiry, and the last use (CODE r1 L).
+	// The fixture sets created_at and last_seen_at to `base`, and expires_at to `base + 7 days` (CODE r1 L, CODE r2 L).
 	mustExec(t, e.pool, `UPDATE refresh_tokens SET created_at = $2, expires_at = $3 WHERE jti = $1`, e.jtiOf(t1), base, base.Add(7*24*time.Hour))
 	mustExec(t, e.pool, `UPDATE auth_sessions SET last_seen_at = $2 WHERE family_id = $1`, fam, base)
 	at := base.Add(6 * 24 * time.Hour)
@@ -364,6 +364,7 @@ func TestSRBR2_DecisionClockIsReadAfterTheAccountLock(t *testing.T) {
 
 	deadline := time.Now().Add(10 * time.Second)
 	for scanOne[int](t, e.pool, `SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+		AND objsubid = 2 AND classid = 7302001 AND objid = hashtext('acc')::oid
 		AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`) == 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("the refresh never waited for the account lock")
