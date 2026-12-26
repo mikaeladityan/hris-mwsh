@@ -205,7 +205,12 @@ func (s *service) changePassword(ctx context.Context, accountID, current, next s
 		if err != nil {
 			return err
 		}
-		if valid, _ := platformauth.VerifyPassword(stored.Password, current); !valid {
+		valid, verifyErr := platformauth.VerifyPassword(stored.Password, current)
+		if verifyErr != nil {
+			// A stored hash that cannot be parsed is a server fault, never a wrong password.
+			return fmt.Errorf("me: verify password: %w", verifyErr)
+		}
+		if !valid {
 			return httpx.Unauthorized("Current password is incorrect", httpx.CodePasswordIncorrect)
 		}
 		firstLogin = stored.MustChangePassword

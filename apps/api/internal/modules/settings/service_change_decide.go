@@ -336,7 +336,11 @@ func (s *Service) checkPassword(ctx context.Context, q *store.Queries, accountID
 	if err != nil {
 		return fmt.Errorf("get account password: %w", err)
 	}
-	valid, _ := auth.VerifyPassword(hash, *password)
+	valid, err := auth.VerifyPassword(hash, *password)
+	if err != nil {
+		// A stored hash that cannot be parsed is a server fault, never a wrong password.
+		return fmt.Errorf("verify account password: %w", err)
+	}
 	if !valid {
 		return httpx.Unauthorized("Kata sandi salah", httpx.CodePasswordIncorrect)
 	}
