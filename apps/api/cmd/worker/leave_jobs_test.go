@@ -4,8 +4,10 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"reflect"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/riverqueue/river"
 
@@ -83,7 +85,9 @@ func TestLeavePeriodicSchedulesRunAtTheBusinessTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	from := time.Date(2027, 1, 5, 0, 10, 0, 0, zone)
+	// The input is in UTC: a schedule that follows the zone of its input, not the business zone, answers 01:00 UTC
+	// (08:00 Jakarta) here and fails (s0-F2).
+	from := time.Date(2027, 1, 5, 0, 10, 0, 0, zone).UTC()
 
 	if got, want := grant.Next(from), time.Date(2027, 1, 5, 1, 0, 0, 0, zone); !got.Equal(want) {
 		t.Errorf("grant next = %s, want %s", got, want)
@@ -91,8 +95,70 @@ func TestLeavePeriodicSchedulesRunAtTheBusinessTime(t *testing.T) {
 	if got, want := expiry.Next(from), time.Date(2027, 1, 5, 1, 30, 0, 0, zone); !got.Equal(want) {
 		t.Errorf("expiry next = %s, want %s", got, want)
 	}
-	afterRun := time.Date(2027, 1, 5, 1, 0, 0, 0, zone)
+	afterRun := time.Date(2027, 1, 5, 1, 0, 0, 0, zone).UTC()
 	if got, want := grant.Next(afterRun), time.Date(2027, 1, 6, 1, 0, 0, 0, zone); !got.Equal(want) {
 		t.Errorf("grant next after a run = %s, want %s", got, want)
+	}
+}
+
+// periodicParts reads the three private fields of a River periodic job: the ID, the schedule, and the job that its
+// constructor inserts. River has no accessor for them, and the binding of a schedule to its job is the rule (s0-F1).
+func periodicParts(t *testing.T, pj *river.PeriodicJob) (string, river.PeriodicSchedule, river.JobArgs) {
+	t.Helper()
+	v := reflect.ValueOf(pj).Elem()
+	field := func(name string) reflect.Value {
+		fv := v.FieldByName(name)
+		if !fv.IsValid() {
+			t.Fatalf("river.PeriodicJob has no field %q: update this helper", name)
+		}
+		return reflect.NewAt(fv.Type(), unsafe.Pointer(fv.UnsafeAddr())).Elem()
+	}
+	opts, _ := field("opts").Interface().(*river.PeriodicJobOpts)
+	schedule, _ := field("scheduleFunc").Interface().(river.PeriodicSchedule)
+	construct, _ := field("constructorFunc").Interface().(river.PeriodicJobConstructor)
+	if opts == nil || schedule == nil || construct == nil {
+		t.Fatal("a periodic job has no ID, schedule, or constructor")
+	}
+	args, _ := construct()
+	return opts.ID, schedule, args
+}
+
+// J09, s0-F1: the periodic job with the grant ID runs at 01:00 and inserts the grant job. The one with the expiry ID
+// runs at 01:30 and inserts the expiry job. A swap of the two schedules or of the two jobs fails here.
+func TestLeaveBuiltPeriodicJobsBindTheScheduleToTheJob(t *testing.T) {
+	pool := dbtest.Pool(t)
+	_, periodic, err := buildJobs(config.Config{RefreshTokenRetentionDays: 30, BusinessTimeZone: "Asia/Jakarta"}, pool, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, noStorage{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zone, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := time.Date(2027, 1, 5, 0, 10, 0, 0, zone).UTC()
+	want := map[string]struct {
+		kind string
+		next time.Time
+	}{
+		"leave-annual-grant": {"leave_annual_grant", time.Date(2027, 1, 5, 1, 0, 0, 0, zone)},
+		"leave-lot-expiry":   {"leave_lot_expiry", time.Date(2027, 1, 5, 1, 30, 0, 0, zone)},
+	}
+	seen := 0
+	for _, pj := range periodic {
+		id, schedule, args := periodicParts(t, pj)
+		w, ok := want[id]
+		if !ok {
+			continue
+		}
+		seen++
+		if args.Kind() != w.kind {
+			t.Errorf("periodic job %q inserts kind %q, want %q", id, args.Kind(), w.kind)
+		}
+		if got := schedule.Next(from); !got.Equal(w.next) {
+			t.Errorf("periodic job %q next = %s, want %s", id, got, w.next)
+		}
+	}
+	if seen != len(want) {
+		t.Errorf("found %d of %d leave periodic jobs", seen, len(want))
 	}
 }
