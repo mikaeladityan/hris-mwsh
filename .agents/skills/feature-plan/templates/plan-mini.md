@@ -39,14 +39,6 @@ A plan mini has no `Parallel executors`, `Doc reviewer`, `Base commit`, or `Envi
 track` field. Its `GitHub tracking` line appears only when the user answers `ya` at the Plan
 stop (`github-tracking`). `feature-execute` §1 checks only the fields above.
 
-## Ledger
-
-Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
-its hand-off.
-
-| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
-|---|---|---|---|---|---|---|
-
 ## Record
 
 Bug only: the `bug-fix` report goes here at the end. Fast: the verify output goes here.
@@ -54,3 +46,11 @@ Bug only: the `bug-fix` report goes here at the end. Fast: the verify output goe
 QA report: <`docs/qa/<date>-<topic>.md` + sign-off | n/a — <reason>>
 
 Lessons: <L0NN | none — reason>
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
