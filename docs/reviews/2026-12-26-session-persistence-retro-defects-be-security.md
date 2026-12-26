@@ -139,3 +139,23 @@ Section result: F1 closed. The orchestrator decided to fix it in the code, not i
 Re-review: CODE r1 item Q. The fix 2b commits are `c0998977`, `a213c135`, `bda2cc74`, and `b96c8715`. They change test files only; no production code changed.
 
 Section result: the wording of check 3 is corrected. When a write fails, the transaction rolls back. T1 receives 500, and the family remains live. A later presentation of T1 ends the family once the writes succeed. The earlier text said that no session lives longer because of it; that was too strong. Security impact: none, because the code did not change. The final status stays `Status: PASS` above.
+
+## Re-review (post-T12 production commits)
+
+Re-review: range `77c9a11e..HEAD` for `apps/api` and `packages/contract/openapi`. The production commits are `cfd91c61`, `729e710f`, `388ba781` (CODE r1 fix 1), `dbc5f014` (contract text), and `7cb79aba` (CODE branch r2 fix 5). The other commits of the range change test files only.
+
+Section result: no must-fix and no should-fix finding. Status stays `Status: PASS` above.
+
+- `cfd91c61`, `me/sessions.go` `reauth`: a wrong password on a session that ended during the call answers 401 `SESSION_ENDED`. The code reads the session row only after the password check, and the right password also ends in `SESSION_ENDED` through `SetSessionReauth` with 0 rows. The caller cannot use the code as a password oracle (S15, S20). The ended-session answer needs an access token that passed Authenticate.
+- `cfd91c61`, `me/profile.go` `changePassword`, `me/sessions.go`, and `settings/service_change_decide.go` `checkPassword`: a hash that fails to parse returns a wrapped error, which becomes a 500 with the generic message. The test of CODE r2 I asserts "Internal Server Error". The hash value never reaches a response (S03, S25). Before this change the same fault counted as a wrong password.
+- `729e710f`, `388ba781`, `7cb79aba`, `auth/service.go` `rowGone` and `decideRefresh`: the new reads are `devicesession.Account` through the pool or the transaction. They write nothing, and the transaction rolls back on the 401. An inactive or missing account answers `UNAUTHORIZED` with no session code (SR-BR4). A caller learns `SESSION_ENDED` only with a token that decrypts, so this is no account enumeration (S15). Lock order is unchanged (D14).
+- `729e710f`, `devicesession.go` `TimeFromEpochMS`, and `auth/service.go` `refreshState.at`: the end notification time comes from the Postgres decision time, not the host clock (S25, ADR 0010, L276). The rounding helper has its own test.
+- `dbc5f014`: contract text only. The 401 description now matches the code. No schema, status, or permission change. `api.gen.go` differs only in the embedded spec text and the generator output.
+- Coverage: IDOR, SQL, and input checks have no new surface. The changed routes keep their chains (`/api/app/me/reauth`, `/api/app/me/password`, the settings approval, `/api/auth/refresh`) and no route was added. Idempotency and races: no new write path; the account lock of the refresh stays.
+
+## Re-review scan (post-T12 commits)
+
+Command (after `git fetch origin main staging`, exit code 0):
+`bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`
+
+SCAN_PLACEHOLDER
