@@ -218,7 +218,7 @@ func (s *service) reauth(ctx context.Context, accountID, family, password string
 	}
 	if valid, _ := platformauth.VerifyPassword(stored.Password, password); !valid {
 		s.logActivity(ctx, activity.Update, "Step-up password check failed")
-		return contract.ResponseMeReauth{}, httpx.Unauthorized("Kata sandi salah", "")
+		return contract.ResponseMeReauth{}, httpx.Unauthorized("Kata sandi salah", httpx.CodePasswordIncorrect)
 	}
 	now := s.now()
 	n, err := s.q().SetSessionReauth(ctx, store.SetSessionReauthParams{

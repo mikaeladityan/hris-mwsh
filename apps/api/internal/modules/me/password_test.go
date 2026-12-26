@@ -208,6 +208,32 @@ func TestChangePasswordWithAWrongCurrentPasswordChangesNothing(t *testing.T) {
 	}
 }
 
+// SR-AC10: a wrong current password answers 401 PASSWORD_INCORRECT, and the same token answers a later call.
+func TestSRAC10_ChangePasswordWithAWrongCurrentPasswordAnswersPasswordIncorrect(t *testing.T) {
+	e := newEnv(t)
+	e.account("a1")
+	e.setPassword("a1")
+	tok := e.token("a1")
+
+	rec := e.as(tok, http.MethodPatch, passwordPath, map[string]any{"current_password": "WrongPass1!", "new_password": "NewPassword2@"})
+
+	wantError(t, rec, 401, "UnauthorizedError", "PASSWORD_INCORRECT")
+	wantStatus(t, e.as(tok, http.MethodGet, "/api/app/me", nil), 200)
+}
+
+// SR-AC11: a token issued before the account stamp answers UNAUTHORIZED on the password change.
+func TestSRAC11_ChangePasswordWithAStaleTokenAnswersUnauthorized(t *testing.T) {
+	e := newEnv(t)
+	e.account("a1")
+	e.setPassword("a1")
+	stale := e.token("a1", time.Now().Add(-time.Hour))
+	mustExec(t, e.pool, `UPDATE accounts SET sessions_revoked_at = now() WHERE id = 'a1'`)
+
+	rec := e.as(stale, http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "NewPassword2@"})
+
+	wantError(t, rec, 401, "UnauthorizedError", "UNAUTHORIZED")
+}
+
 func TestChangePasswordRefusesABadBodyWith422(t *testing.T) {
 	e := newEnv(t)
 	e.account("a1")

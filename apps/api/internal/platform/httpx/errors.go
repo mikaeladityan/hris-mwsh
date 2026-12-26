@@ -41,6 +41,10 @@ func BadRequest(message, code string) *AppError {
 	return &AppError{400, "BadRequestError", or(code, "BAD_REQUEST"), or(message, "Bad request"), nil, 0}
 }
 
+// CodePasswordIncorrect is the code of a 401 for a wrong password on a route that asks for it again: the reauth, the
+// password change, and the settings approval. The session stays live; a stale token keeps UNAUTHORIZED (SR-BR5).
+const CodePasswordIncorrect = "PASSWORD_INCORRECT"
+
 // Unauthorized is a 401.
 func Unauthorized(message, code string) *AppError {
 	return &AppError{401, "UnauthorizedError", or(code, "UNAUTHORIZED"), or(message, "Unauthorized"), nil, 0}

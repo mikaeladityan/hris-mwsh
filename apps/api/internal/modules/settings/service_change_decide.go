@@ -338,7 +338,7 @@ func (s *Service) checkPassword(ctx context.Context, q *store.Queries, accountID
 	}
 	valid, _ := auth.VerifyPassword(hash, *password)
 	if !valid {
-		return httpx.Unauthorized("Kata sandi salah", "")
+		return httpx.Unauthorized("Kata sandi salah", httpx.CodePasswordIncorrect)
 	}
 	return nil
 }
