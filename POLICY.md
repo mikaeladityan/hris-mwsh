@@ -41,8 +41,8 @@ Change a line here when its setting changes:
 
 - Branch protection: `main` and `staging` are not protected.
 - Rulesets: the repository has 0 rulesets.
-- Effect of the two lines above: GitHub does not block a red merge, a direct push to `main` or
-  `staging`, a PR into the wrong base, or a force push.
+- GitHub does not block a red merge, a direct push to `main` or `staging`, a PR into the wrong
+  base, or a force push.
 - Default branch: `staging`. A new PR targets `staging` by default. Set the base to `main` by hand
   only for the release PR and a `hotfix/*` PR.
 - `delete_branch_on_merge`: on. GitHub deletes the head branch of a PR when the PR merges. With
