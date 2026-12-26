@@ -1,23 +1,101 @@
-# Plan: session persistence retro defects
+# Plan: session persistence retro defects (refresh core)
 
 Date: 2026-12-26 · Branch: `bugfix/session-persistence-retro-defects` (flow §2.0) · Tier: Full (escalated bugfix) · Job: bugfix
 Modules: [auth](../modules/auth/README.md), [me](../modules/me/README.md), [settings](../modules/settings/README.md)
 
-Status: discovery (O1). Sections below the roster are written in O1 and O2.
+## Change brief
 
-## Execution Context (roster, O0)
+Branch A of the retro scope (user answer Q1). It fixes five rules of `docs/modules/auth/README.md` → Change 2026-12-26:
+SR-BR1 (the revocation stamp moves at least 1 ms; H3), SR-BR2 (one Postgres decision time per refresh; M6), SR-BR3 (a refresh end
+commits with its activity and notification; M7), SR-BR4 (a refresh 401 names its reason; M34), SR-BR5 (`PASSWORD_INCORRECT`; the
+API part of M24). Design: `api.md` → Session persistence retro defects, `flow.md` → Change 2026-12-26, `data.md` (stamp and
+rollback SQL), settings `api.md` → Error cases. DESIGN review APPROVED in round 4
+(`docs/reviews/2026-12-26-session-persistence-retro-defects-design-r1.md` to `-r4.md`).
+Tables inspected, no change: `accounts` (`sessions_revoked_at`, trigger `accounts_sessions_revoked_at_monotonic`),
+`refresh_tokens`, `auth_sessions`, `notifications` (flow §6.2 step 1). No migration, no permission key, no new River job kind,
+no screen. Non-goals: branches B and C, M17, M13, F8, the six low QA white box findings.
 
-- Run shape: pipeline (`orchestrator`), transport `orca` (`worker-start`); user answers 2026-12-26
-- Orchestrator and doc author: claude:opus-5.5 (this session)
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA. FE is `n/a`: no web change in this branch.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready passed (2026-12-26); SA hand-off note in README → SR Ready | ARC (Mikael) |
+| ARC | Mikael | T4–T6, T14–T15 | Start bundle approved; contract commit with the contract gate green (contract SHA); records done | BE (Mikael); after T15: QA |
+| BE | Mikael | T7–T13 | `be` tasks in the ledger; affected tests and API type check green; security evidence; CODE review per track APPROVED; merged into `<branch>` | ARC (Mikael) for records |
+| FE | n/a | – | – | – |
+| QA | Mikael | T16–T19 | CODE branch review APPROVED; QA report PASS; sign-off | User (end stop) |
+
+The full gate (`backend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/auth/README.md` → SR Problem, BR, AC, Abuse cases, Coverage, Clarifications | `feature-discovery`, `module-documentation` | – | Ready line in README → SR Ready (done, `a60669f7`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA` copied from the SA hand-off note | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | SA hand-off note in README → SR Ready; next ARC (Mikael) | T2 |
+| T4 | contract | ARC | contract | `packages/contract/openapi/components/responses.yaml` (`Unauthorized`), `packages/contract/openapi/paths/auth.yaml` (refresh 401), `packages/contract/openapi/paths/me.yaml` (reauth, password 401), `packages/contract/openapi/paths/settings.yaml` (approve 401), regenerated `packages/contract/openapi.bundled.yaml`, `packages/contract/src/api.gen.ts`, `apps/api/internal/contract/api.gen.go` | `backend-endpoint`, `frontend-api-client` | H06, ADR 0032 | `bun run --cwd packages/contract gate`; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck`; the 401 text of each operation matches `docs/modules/auth/api.md` → Session persistence retro defects | T3 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, plan checks greps, every SR-AC maps to a task Verification | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded; next BE (Mikael) | T4, T5 |
+| T7 | be | BE | database | `apps/api/internal/platform/devicesession/queries.sql`, `apps/api/internal/platform/devicesession/store/`, `apps/api/internal/modules/rbac/queries.sql`, `apps/api/internal/modules/rbac/store/`, tests in `apps/api/internal/platform/devicesession/` and `apps/api/internal/modules/rbac/` | `backend-database`, `backend-testing` | D13, D14 | `go test -race -count=1 -run 'TestSRAC[12]_' ./internal/platform/devicesession/ ./internal/modules/rbac/` fails first, then passes (SR-AC1 for each writer, SR-AC2); `go tool sqlc diff`; `bun run --cwd apps/api typecheck`; see N1 | T6 |
+| T8 | be | BE | service | `apps/api/internal/modules/auth/service.go`, `apps/api/internal/platform/devicesession/devicesession.go`, `apps/api/internal/platform/devicesession/queries.sql`, `apps/api/internal/platform/devicesession/store/`, `apps/api/internal/modules/auth/*_test.go` | `backend-dev-flow`, `backend-database`, `backend-testing` | D14 | `go test -race -count=1 -run 'TestSRAC[345]' ./internal/modules/auth/` (SR-AC3, SR-AC4, SR-AC4a, SR-AC5 fail first); `go test -race -count=1 -run TestSPAC ./internal/modules/auth/` (the SP-AC boundary tests stay green); `bun run --cwd apps/api typecheck`; see N2 | T7 |
+| T9 | be | BE | service | `apps/api/internal/modules/auth/service.go`, `apps/api/internal/modules/auth/*_test.go` | `backend-dev-flow`, `backend-testing` | J02, S02, D03 | `go test -race -count=1 -run 'TestSRAC[67]' ./internal/modules/auth/` (SR-AC6, SR-AC7, SR-AC7a fail first); `go test -race -count=1 -run TestSPAC7 ./internal/modules/auth/`; `bun run --cwd apps/api typecheck`; see N3 | T8 |
+| T10 | be | BE | service | `apps/api/internal/modules/auth/service.go`, `apps/api/internal/modules/auth/*_test.go` (`session_test.go:232` stays: an empty body answers `UNAUTHORIZED`) | `backend-dev-flow`, `backend-testing` | ADR 0032 | `go test -race -count=1 -run 'TestSRAC[89]_' ./internal/modules/auth/` (SR-AC8 API part and SR-AC9 fail first, including the claim mismatch that leaves the other row live); `go test -race -count=1 -run TestRefresh ./internal/modules/auth/`; `bun run --cwd apps/api typecheck` | T9 |
+| T11 | be | BE | endpoint | `apps/api/internal/platform/httpx/errors.go` (code constant), `apps/api/internal/modules/me/sessions.go`, `apps/api/internal/modules/me/profile.go`, `apps/api/internal/modules/settings/service_change_decide.go`, `apps/api/internal/modules/me/sessions_test.go`, `apps/api/internal/modules/me/password_test.go`, `apps/api/internal/modules/settings/change_test.go` | `backend-endpoint`, `backend-testing` | S01, S05, A04 | `go test -race -count=1 -run 'TestSRAC1[01]_' ./internal/modules/me/ ./internal/modules/settings/` (SR-AC10 for each route and SR-AC11 fail first; `change_test.go:99` asserts the new code); `go test -race -count=1 ./internal/modules/me/ ./internal/modules/settings/`; `bun run --cwd apps/api typecheck`; see N4 | T10 |
+| T12 | be | BE | self-review | – | `backend-security-review` | – | `bun run --cwd apps/api typecheck` and the affected tests green; security evidence file `docs/reviews/2026-12-26-session-persistence-retro-defects-be-security.md`; ledger row `self-review BE` | T11 |
+| T13 | be | BE | hand-off | – | none (hand-off) | – | `be` track merged into `<branch>` after the per-track CODE review APPROVED; next ARC (Mikael) for records | T12 |
+| T14 | docs | ARC | docs | `docs/modules/auth/README.md`, `docs/modules/auth/api.md`, `docs/modules/auth/flow.md`, `docs/modules/auth/data.md`, `docs/modules/settings/api.md`, `docs/prd/README.md`, `docs/testing/session-persistence-release.md` (line for ASSUMPTION A3) | `module-documentation` | – | SR items `implemented`; PRD row A `implemented` with `Next: -`; the OpenAPI 401 texts match `api.md`; `bun run check:workflow` | T13 |
+| T15 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Mikael) | T14 |
+| T16 | qa | QA | black box | `docs/qa/2026-12-26-session-persistence-retro-defects.md` → Black box; harness in `.design-board/qa/session-persistence-retro-defects/` | `backend-testing`, `frontend-testing` | – | One BB case per SR-AC; SR-AC8 live with a BFF record that still holds the token and rows deleted in a database copy, after the user's yes (FQ06); every row PASS | T15 |
+| T17 | qa | QA | white box | `docs/qa/2026-12-26-session-persistence-retro-defects.md` → White box, Security evidence, Code review | `backend-security-review`, `backend-code-review` | – | One WB row per SR-BR and per SR-AB with `path:line` and the exact test title (L508); security evidence PASS; CODE reviews APPROVED | T15 |
+| T18 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every SR-AC has a BB case, every SR-BR a WB row, every finding a status | T16, T17 |
+| T19 | qa | QA | hand-off | `docs/qa/2026-12-26-session-persistence-retro-defects.md` → Sign-off | none (hand-off) | – | QA final review round APPROVED; the user signs the black box part; `branch-finish` | T18 |
+
+Notes:
+- N1 (T7): today `apps/api/internal/platform/devicesession/queries.sql:83` and `apps/api/internal/modules/rbac/queries.sql:394` set
+  `GREATEST(sessions_revoked_at, clock_timestamp())`. T7 changes both to `GREATEST(sessions_revoked_at + interval '1 millisecond',
+  clock_timestamp())`. The test sets the stamp 1 minute ahead of the clock, so the result is exactly R + 1 ms.
+- N2 (T8): today `apps/api/internal/modules/auth/service.go:316` takes `s.now()`, and `devicesession.IssuedAt` reads the clock
+  again (`service.go:445`, `:481`). T8 reads `clock_timestamp()` once after `LockAccountSessions`, rounded to the millisecond,
+  through a service clock seam that tests replace. The same value writes the new row `created_at` (a parameter, not the column
+  default) and gives `iat = max(decision time, stamp + 1 ms)`. Login keeps `devicesession/queries.sql:36`.
+- N3 (T9): today `service.go:303` calls `afterEnd` after the commit. T9 writes `LogAsTx` and `InsertAndPush` with the refresh
+  transaction and removes `afterEnd`. SR-AC7 needs a failing notification insert: the service takes the notification writer as
+  a narrow interface, and the test passes a writer that returns an error (fake of the notify call only; the database stays real).
+- N4 (T11): `PASSWORD_INCORRECT` is one constant in `platform/httpx` (both `me` and `settings` use it; a module never imports
+  another module, A04). The message text of each route stays.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:opus-5.5 (Orca worker) | `bugfix/session-persistence-retro-defects` | `packages/contract/openapi/`, the regenerated files (ADR 0032) | `apps/api/internal/`, `apps/web/`, `docs/` |
+| be | claude:sonnet-5.5 (Orca worker) | `bugfix/session-persistence-retro-defects-be` | `apps/api/internal/platform/devicesession/`, `apps/api/internal/platform/httpx/errors.go`, `apps/api/internal/modules/auth/`, `apps/api/internal/modules/me/`, `apps/api/internal/modules/rbac/` (`queries.sql`, `store/`, tests), `apps/api/internal/modules/settings/` (`service_change_decide.go`, `change_test.go`), `docs/reviews/2026-12-26-session-persistence-retro-defects-be-security.md` | `packages/`, `apps/web/`, `apps/api/migrations/`, `docs/modules/` |
+| docs | orchestrator (this session) | `bugfix/session-persistence-retro-defects`, after the `be` merge | `docs/modules/auth/`, `docs/modules/settings/api.md`, `docs/prd/README.md`, `docs/testing/session-persistence-release.md`, the plan's ledger | `apps/`, `packages/` |
+| qa | QA holder's session (Mikael; agent of this session family under it, read-only on code) | `bugfix/session-persistence-retro-defects`, after the records commit | `docs/qa/2026-12-26-session-persistence-retro-defects.md`, its review records in `docs/reviews/`, the plan's ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: PENDING (start bundle)
+- Transport: orca (`worker-start`); reviewers through `codex exec` (`cli`)
+- Orchestrator: claude:opus-5.5 (this session)
+- Doc author: claude:opus-5.5 (this session)
 - Doc reviewer: codex (CLI, `CODEX_HOME=~/.codex`, default model) effort high
-- Main executor (contract lock): claude:opus-5.5, Orca worker
-- Parallel executors: be = claude:sonnet-5.5, Orca worker; fe = claude:sonnet-5.5, Orca worker
+- Main executor (contract): claude:opus-5.5, Orca worker
+- Parallel executors: be = claude:sonnet-5.5, Orca worker; fe = none (no `fe` track)
 - Code reviewer: codex (CLI, `CODEX_HOME=~/.codex`, default model) effort high; fallback agy:gemini-4-neon-high (smoke test in O3)
 - Review cap: 5 per stage (Full)
 - Finish: push + draft PR + CI check
 - GitHub tracking: no
-- Team mode: solo · Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
-- Execution mode: PENDING (start bundle)
+- Team mode: solo
+- Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=n/a; QA=Mikael
+- QA report: `docs/qa/2026-12-26-session-persistence-retro-defects.md`
+- Contract SHA: PENDING
+- Fork SHA (track worktrees start here): PENDING
+- Base commit: PENDING
+- Environment per track: PENDING (O3)
 
 ## Scope input
 
@@ -27,3 +105,16 @@ part of M24 of [`2026-12-24-session-persistence-review-fixes`](2026-12-24-sessio
 Branch B (cleanup audit: M2, M4) and branch C (web: M19, M22, M31, M35, the act-as toast, the BFF part of M24) are PRD rows (`idea`).
 Out of scope: M17 (no defect, Q4), M13 (deferred by the user, Q2 of 2026-12-24), F8, the six low white box findings of the QA run.
 Tracks: API only (no frontend track), so no contract lock fan-out; the contract task comes first (`feature-plan` rule 2).
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus-5.5 | `a60669f7` | `feature-discovery/references/coverage.md` §4 | – | Definition of Ready passed; copied from README → SR Ready |
+| review-DESIGN | r1 | codex:gpt-6.2-astra high | `2ac806d6` → `ac424c27` | `codex exec -s read-only` (two slices) | REVISE on `2ac806d6`; 2 high, 17 medium | [r1](../reviews/2026-12-26-session-persistence-retro-defects-design-r1.md) |
+| review-DESIGN | r2 | codex:gpt-6.2-astra high | `e7f99d87` → `7cfcc378` | `codex exec -s read-only` | REVISE on `e7f99d87`; 1 high, 1 medium | [r2](../reviews/2026-12-26-session-persistence-retro-defects-design-r2.md); F1 closed by user answer Q10 |
+| review-DESIGN | r3 | codex:gpt-6.2-astra high | `7cfcc378` → `42a1ba02` | `codex exec -s read-only` | APPROVED on `7cfcc378`; 0 high, 0 medium; 2 low fixed | [r3](../reviews/2026-12-26-session-persistence-retro-defects-design-r3.md) |
+| review-DESIGN | r4 | codex:gpt-6.2-astra high | `42a1ba02` | `codex exec -s read-only` (scope-limited) | APPROVED on `42a1ba02`; 0 high, 0 medium | [r4](../reviews/2026-12-26-session-persistence-retro-defects-design-r4.md) |
+| self-review ARC | T5 | claude:opus-5.5 | `f5479b9f` → this commit | `feature-plan` checklist; `references/plan-checks.md` greps (tests asserting the wrong-password and refresh 401 text: `me/sessions_test.go`, `me/password_test.go`, `settings/change_test.go:99`, `auth/session_test.go:232`; stamp tests across modules unchanged) | – | every SR-AC maps to a task Verification; no pipe in a task cell; 9 columns in each of the 19 rows |
