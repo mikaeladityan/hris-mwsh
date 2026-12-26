@@ -96,13 +96,40 @@ func TestAWrongPasswordRefusesTheApproval(t *testing.T) { // AC22
 	c := e.submitted(e.maker(), key, e.versionBody("global", nil, 5.5, "2027-04-01", "Naikkan"))
 	checker := e.approver()
 
-	wantError(t, e.approve(checker, c.Id, "wrong-password"), http.StatusUnauthorized, "")
+	wantError(t, e.approve(checker, c.Id, "wrong-password"), http.StatusUnauthorized, "PASSWORD_INCORRECT")
 	if st := e.changeRowByID(c.Id).Status; st != "pending" {
 		t.Fatalf("status = %s, want pending", st)
 	}
 	// A missing password is a validation error, not a decision.
 	rec := e.do(http.MethodPost, changePath(c.Id)+"/approve", checker.Token, map[string]any{"idempotency_key": e.newKey()})
 	wantError(t, rec, http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+}
+
+// SR-AC10: a wrong password on the approval answers 401 PASSWORD_INCORRECT, and the same token answers a later call.
+func TestSRAC10_AWrongApprovalPasswordAnswersPasswordIncorrectAndKeepsTheSession(t *testing.T) {
+	e := newEnvAt(t, clockAt(2027, 3, 1, 10, 0))
+	e.defaultWorkflow()
+	key := e.rate()
+	c := e.submitted(e.maker(), key, e.versionBody("global", nil, 5.5, "2027-04-01", "Naikkan"))
+	checker := e.approver()
+
+	wantError(t, e.approve(checker, c.Id, "wrong-password"), http.StatusUnauthorized, "PASSWORD_INCORRECT")
+
+	wantStatus(t, e.do(http.MethodGet, changePath(c.Id), checker.Token, nil), http.StatusOK)
+}
+
+// SR-AC11: a token issued before the account stamp answers UNAUTHORIZED on the approval, with the right password.
+func TestSRAC11_AStaleTokenOnTheApprovalAnswersUnauthorized(t *testing.T) {
+	e := newEnvAt(t, clockAt(2027, 3, 1, 10, 0))
+	e.defaultWorkflow()
+	key := e.rate()
+	c := e.submitted(e.maker(), key, e.versionBody("global", nil, 5.5, "2027-04-01", "Naikkan"))
+	checker := e.approver()
+	// The token is live (one minute old, live family): the read passes before the stamp, so only the stamp refuses it (CODE r1 D).
+	wantStatus(t, e.do(http.MethodGet, changePath(c.Id), checker.Token, nil), http.StatusOK)
+	mustExec(t, e.pool, `UPDATE accounts SET sessions_revoked_at = now() WHERE id = $1`, checker.ID)
+
+	wantError(t, e.approve(checker, c.Id, checkerPassword), http.StatusUnauthorized, "UNAUTHORIZED")
 }
 
 func TestARightPasswordSchedulesTheVersionAndTheHistoryNamesBothAccounts(t *testing.T) { // AC23

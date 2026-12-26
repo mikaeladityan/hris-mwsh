@@ -205,8 +205,13 @@ func (s *service) changePassword(ctx context.Context, accountID, current, next s
 		if err != nil {
 			return err
 		}
-		if valid, _ := platformauth.VerifyPassword(stored.Password, current); !valid {
-			return httpx.Unauthorized("Current password is incorrect", "")
+		valid, verifyErr := platformauth.VerifyPassword(stored.Password, current)
+		if verifyErr != nil {
+			// A stored hash that cannot be parsed is a server fault, never a wrong password.
+			return fmt.Errorf("me: verify password: %w", verifyErr)
+		}
+		if !valid {
+			return httpx.Unauthorized("Current password is incorrect", httpx.CodePasswordIncorrect)
 		}
 		firstLogin = stored.MustChangePassword
 		// The change ends the password period (BR37) before it clears the flag: the period has one writer,

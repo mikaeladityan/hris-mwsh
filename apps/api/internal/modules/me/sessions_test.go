@@ -230,6 +230,42 @@ func TestReauthWithAWrongPasswordIs401AndKeepsTheSession(t *testing.T) {
 	wantStatus(t, e.as(tokenA, http.MethodGet, sessionsPath, nil), 200)
 }
 
+// SR-AC10: a wrong password on the reauth answers 401 PASSWORD_INCORRECT, and the same session answers a later call.
+func TestSRAC10_ReauthWithAWrongPasswordAnswersPasswordIncorrect(t *testing.T) {
+	e, tokenA := sessionsEnv(t)
+
+	rec := e.as(tokenA, http.MethodPost, reauthPath, map[string]any{"password": "WrongPass1!"})
+
+	wantError(t, rec, 401, "UnauthorizedError", "PASSWORD_INCORRECT")
+	wantStatus(t, e.as(tokenA, http.MethodGet, sessionsPath, nil), 200)
+}
+
+// SR-AC11: a token issued before the account stamp answers UNAUTHORIZED, not PASSWORD_INCORRECT, with the right password.
+func TestSRAC11_ReauthWithAStaleTokenAnswersUnauthorized(t *testing.T) {
+	e, _ := sessionsEnv(t)
+	// A live token (one minute old, inside the 900 s TTL) of a live family: only the stamp can refuse it (CODE r1 D).
+	stale, err := e.tokens.EncryptAccess(platformauth.AccessClaims{
+		Sub: "a1", Role: "staffrole", Email: "a1@example.test", Fid: "famA",
+	}, platformauth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, e.as(stale, http.MethodGet, sessionsPath, nil), 200)
+	mustExec(t, e.pool, `UPDATE accounts SET sessions_revoked_at = now() WHERE id = 'a1'`)
+
+	wantError(t, e.as(stale, http.MethodPost, reauthPath, map[string]any{"password": password}), 401, "UnauthorizedError", "UNAUTHORIZED")
+}
+
+// SR-BR5: a session whose row is gone while the token still passes the guard keeps SESSION_ENDED (the race of the reauth).
+func TestSRAC11_ReauthOfASessionWhoseRowIsGoneKeepsSessionEnded(t *testing.T) {
+	e, tokenA := sessionsEnv(t)
+	mustExec(t, e.pool, `DELETE FROM auth_sessions WHERE family_id = 'famA'`)
+
+	rec := e.as(tokenA, http.MethodPost, reauthPath, map[string]any{"password": password})
+
+	wantError(t, rec, 401, "UnauthorizedError", "SESSION_ENDED")
+}
+
 func TestReauthValidatesTheBody(t *testing.T) {
 	e, tokenA := sessionsEnv(t)
 	for _, body := range []map[string]any{{}, {"password": ""}, {"password": string(make([]byte, 129))}} {

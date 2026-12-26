@@ -27,6 +27,39 @@ func (q *Queries) AccountTokenIssuedAt(ctx context.Context, id string) (float64,
 	return issued_ms, err
 }
 
+const accountTokenIssuedAtFrom = `-- name: AccountTokenIssuedAtFrom :one
+SELECT (extract(epoch FROM GREATEST($1::timestamptz, sessions_revoked_at + interval '1 millisecond')) * 1000)::float8 AS issued_ms
+FROM accounts
+WHERE id = $2
+`
+
+type AccountTokenIssuedAtFromParams struct {
+	Decision pgtype.Timestamptz
+	ID       string
+}
+
+// SR-BR2: the `iat` of a token issued at the decision time of a refresh: the later of that time and 1 ms after the
+// account revocation time. It reads no clock. A null revocation time is ignored by GREATEST.
+func (q *Queries) AccountTokenIssuedAtFrom(ctx context.Context, arg AccountTokenIssuedAtFromParams) (float64, error) {
+	row := q.db.QueryRow(ctx, accountTokenIssuedAtFrom, arg.Decision, arg.ID)
+	var issued_ms float64
+	err := row.Scan(&issued_ms)
+	return issued_ms, err
+}
+
+const decisionClock = `-- name: DecisionClock :one
+SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS decision_ms
+`
+
+// SR-BR2: the Postgres clock as epoch milliseconds. A refresh reads it once under the account lock; the caller rounds
+// it to the millisecond. Epoch milliseconds cross the boundary so the value is the same instant in every session time zone.
+func (q *Queries) DecisionClock(ctx context.Context) (float64, error) {
+	row := q.db.QueryRow(ctx, decisionClock)
+	var decision_ms float64
+	err := row.Scan(&decision_ms)
+	return decision_ms, err
+}
+
 const endAccountAuthSessions = `-- name: EndAccountAuthSessions :execrows
 UPDATE auth_sessions
 SET ended_at = $1::timestamptz, end_reason = $2
@@ -229,6 +262,42 @@ func (q *Queries) InsertRefreshToken(ctx context.Context, arg InsertRefreshToken
 	return id, err
 }
 
+const insertRotatedRefreshToken = `-- name: InsertRotatedRefreshToken :one
+INSERT INTO refresh_tokens (id, jti, family_id, account_id, expires_at, created_at, user_agent, ip, rotation_attempt_hash)
+VALUES (gen_random_uuid()::text, $1, $2, $3, $4,
+        $5, $6, $7, $8)
+RETURNING id
+`
+
+type InsertRotatedRefreshTokenParams struct {
+	Jti                 string
+	FamilyID            string
+	AccountID           string
+	ExpiresAt           pgtype.Timestamp
+	CreatedAt           pgtype.Timestamp
+	UserAgent           pgtype.Text
+	Ip                  pgtype.Text
+	RotationAttemptHash pgtype.Text
+}
+
+// SR-BR2: the row that a rotation writes. `created_at` is the decision time of the refresh, not the column default.
+// Both times hold the UTC wall clock.
+func (q *Queries) InsertRotatedRefreshToken(ctx context.Context, arg InsertRotatedRefreshTokenParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertRotatedRefreshToken,
+		arg.Jti,
+		arg.FamilyID,
+		arg.AccountID,
+		arg.ExpiresAt,
+		arg.CreatedAt,
+		arg.UserAgent,
+		arg.Ip,
+		arg.RotationAttemptHash,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const revokeAccountRefreshTokens = `-- name: RevokeAccountRefreshTokens :exec
 UPDATE refresh_tokens
 SET revoked_at = $1::timestamp
@@ -264,12 +333,13 @@ func (q *Queries) RevokeRefreshFamilies(ctx context.Context, arg RevokeRefreshFa
 
 const stampAccountRevocation = `-- name: StampAccountRevocation :execrows
 UPDATE accounts
-SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
+SET sessions_revoked_at = GREATEST(sessions_revoked_at + interval '1 millisecond', clock_timestamp())
 WHERE id = $1
 `
 
-// BR3: the revocation time comes from the Postgres clock and never goes back. Run it in the transaction that holds
-// the account lock, after the write of that transaction (L168).
+// BR3, SR-BR1: the revocation time comes from the Postgres clock, and is at least the previous stamp + 1 ms, so a
+// token issued after the previous stamp (iat = stamp + 1 ms) never survives the new one. Run it in the transaction
+// that holds the account lock, after the write of that transaction (L168).
 func (q *Queries) StampAccountRevocation(ctx context.Context, id string) (int64, error) {
 	result, err := q.db.Exec(ctx, stampAccountRevocation, id)
 	if err != nil {

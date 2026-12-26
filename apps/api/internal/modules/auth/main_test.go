@@ -23,6 +23,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
@@ -78,6 +79,12 @@ func (c *testClock) Now() time.Time {
 	return time.Now()
 }
 
+func (c *testClock) isSet() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.fixed != nil
+}
+
 func (c *testClock) set(t time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -95,13 +102,25 @@ type env struct {
 	cfg    config.Config
 	d      deps.Deps
 	clk    *testClock
+	// dec is the decision clock of a refresh when a test sets it.
+	dec *testClock
+	// decides counts the reads of the decision clock: one per refresh decision (SR-BR2).
+	decides *atomic.Int64
 	// checks counts the password checks of the login service of this env (AC89).
 	checks *atomic.Int64
+	// setRefreshHook sets the hook that runs in a refresh between the two reads of the token row (SR-AC8).
+	setRefreshHook func(hook func(context.Context))
 }
 
 // newEnv resets the access data, seeds the base division, position, and role, and mounts the module.
 // tune changes the config before the module reads it.
 func newEnv(t *testing.T, tune ...func(*config.Config)) *env {
+	t.Helper()
+	return newEnvWithDeps(t, nil, tune...)
+}
+
+// newEnvWithDeps is newEnv with a hook that changes the deps (for example the Pusher) before the module reads them.
+func newEnvWithDeps(t *testing.T, tuneDeps func(*deps.Deps), tune ...func(*config.Config)) *env {
 	t.Helper()
 	pool := dbtest.Pool(t)
 	dbtest.ResetAccessData(t, pool)
@@ -148,14 +167,29 @@ func newEnv(t *testing.T, tune ...func(*config.Config)) *env {
 		Validate: validate,
 		Now:      clk.Now,
 	}
+	if tuneDeps != nil {
+		tuneDeps(&d)
+	}
 	mux := httpx.NewRouter()
 	checks := &atomic.Int64{}
-	auth.RegisterWithVerifier(mux, d, func(hash, plain string) (bool, error) {
+	// The decision clock of a refresh (SR-BR2). It follows the service clock, so a device session test that sets that
+	// clock decides at the same instant. A test that sets `dec` makes the decision time unlike the host clock and the
+	// database clock.
+	dec := &testClock{}
+	decides := &atomic.Int64{}
+	decide := func(_ context.Context, _ devicesession.DBTX) (time.Time, error) {
+		decides.Add(1)
+		if dec.isSet() {
+			return dec.Now(), nil
+		}
+		return clk.Now(), nil
+	}
+	setRefreshHook := auth.RegisterWithRefreshHook(mux, d, func(hash, plain string) (bool, error) {
 		checks.Add(1)
 		return platformauth.VerifyPassword(hash, plain)
-	})
+	}, decide)
 	h := dbtest.ValidateResponses(t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
-	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, clk: clk, checks: checks}
+	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, clk: clk, dec: dec, decides: decides, checks: checks, setRefreshHook: setRefreshHook}
 }
 
 func mustExec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {
