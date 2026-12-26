@@ -143,14 +143,17 @@ func TestLeaveBuiltPeriodicJobsBindTheScheduleToTheJob(t *testing.T) {
 		"leave-annual-grant": {"leave_annual_grant", time.Date(2027, 1, 5, 1, 0, 0, 0, zone)},
 		"leave-lot-expiry":   {"leave_lot_expiry", time.Date(2027, 1, 5, 1, 30, 0, 0, zone)},
 	}
-	seen := 0
+	// One registration per ID and per kind (tofinal r2 s0-F3): two grant registrations and no expiry must fail.
+	seen := map[string]int{}
+	kinds := map[string]int{}
 	for _, pj := range periodic {
 		id, schedule, args := periodicParts(t, pj)
 		w, ok := want[id]
 		if !ok {
 			continue
 		}
-		seen++
+		seen[id]++
+		kinds[args.Kind()]++
 		if args.Kind() != w.kind {
 			t.Errorf("periodic job %q inserts kind %q, want %q", id, args.Kind(), w.kind)
 		}
@@ -158,7 +161,12 @@ func TestLeaveBuiltPeriodicJobsBindTheScheduleToTheJob(t *testing.T) {
 			t.Errorf("periodic job %q next = %s, want %s", id, got, w.next)
 		}
 	}
-	if seen != len(want) {
-		t.Errorf("found %d of %d leave periodic jobs", seen, len(want))
+	for id, w := range want {
+		if seen[id] != 1 {
+			t.Errorf("periodic job %q is registered %d times, want once", id, seen[id])
+		}
+		if kinds[w.kind] != 1 {
+			t.Errorf("kind %q has %d periodic registrations, want one", w.kind, kinds[w.kind])
+		}
 	}
 }

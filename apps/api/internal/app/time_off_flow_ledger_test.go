@@ -174,11 +174,17 @@ func TestCancellationRollsBackTheFirstReversalWhenTheSecondFails_BB28(t *testing
 
 	// A test-only trigger on the test clone: a REVERSAL insert fails when the employee already has one, which is the
 	// case for the second write of the same transaction only. The cleanup drops it.
+	// A sequence counts every REVERSAL insert attempt. A sequence is not rolled back, so the count proves that the first
+	// write happened and that the second one was reached before the failure (tofinal r2 s0-F1).
 	for _, stmt := range []string{
+		`CREATE SEQUENCE test_reversal_attempts`,
 		`CREATE FUNCTION test_refuse_second_reversal() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN
-			IF NEW.kind::text = 'REVERSAL' AND EXISTS (SELECT 1 FROM leave_ledger_entries WHERE employee_id = NEW.employee_id AND kind::text = 'REVERSAL') THEN
-				RAISE EXCEPTION 'test: second reversal refused';
+			IF NEW.kind::text = 'REVERSAL' THEN
+				PERFORM nextval('test_reversal_attempts');
+				IF EXISTS (SELECT 1 FROM leave_ledger_entries WHERE employee_id = NEW.employee_id AND kind::text = 'REVERSAL') THEN
+					RAISE EXCEPTION 'test: second reversal refused';
+				END IF;
 			END IF;
 			RETURN NEW;
 		END $$`,
@@ -191,11 +197,19 @@ func TestCancellationRollsBackTheFirstReversalWhenTheSecondFails_BB28(t *testing
 	t.Cleanup(func() {
 		_, _ = w.pool.Exec(w.ctx, `DROP TRIGGER IF EXISTS test_refuse_second_reversal ON leave_ledger_entries`)
 		_, _ = w.pool.Exec(w.ctx, `DROP FUNCTION IF EXISTS test_refuse_second_reversal()`)
+		_, _ = w.pool.Exec(w.ctx, `DROP SEQUENCE IF EXISTS test_reversal_attempts`)
 	})
 
 	rec := w.decide(hr, cancellation.Id, 2, "APPROVE")
-	if rec.Code < 400 {
-		t.Fatalf("status = %d, want an error: the second REVERSAL write fails", rec.Code)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500: the database refuses the second REVERSAL write\n%s", rec.Code, rec.Body.String())
+	}
+	var attempts int
+	if err := w.pool.QueryRow(w.ctx, `SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM test_reversal_attempts`).Scan(&attempts); err != nil {
+		t.Fatal(err)
+	}
+	if attempts != 2 {
+		t.Fatalf("%d REVERSAL insert attempts, want 2: the first write must happen and the second must fail", attempts)
 	}
 
 	if b := w.annualBalance(reffy); b.BalanceUnits != 20 || b.HeldUnits != 0 || b.AvailableUnits != 20 {

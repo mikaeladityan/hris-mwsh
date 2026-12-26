@@ -51,11 +51,17 @@ var overtimeReads = []string{
 	"GET /api/app/overtime/realizations/{id}",
 }
 
+// inModule is true for the base path of the module and for every path below it. The base path itself counts (s0-F2): a
+// new `GET /api/app/overtime` must not escape the list.
+func inModule(path, base string) bool {
+	return path == base || strings.HasPrefix(path, base+"/")
+}
+
 func readOperations(t *testing.T, prefix string) []string {
 	t.Helper()
 	var out []string
 	for _, op := range operations(t) {
-		if strings.HasPrefix(op.Path, prefix) && op.Method == http.MethodGet {
+		if inModule(op.Path, prefix) && op.Method == http.MethodGet {
 			out = append(out, op.String())
 		}
 	}
@@ -68,7 +74,7 @@ func TestOvertimeReadRoutesAreAClosedList_OAB10(t *testing.T) {
 	if !sort.StringsAreSorted(overtimeReads) {
 		t.Fatal("the expected list is not sorted")
 	}
-	got := readOperations(t, "/api/app/overtime/")
+	got := readOperations(t, "/api/app/overtime")
 	if !slices.Equal(got, overtimeReads) {
 		t.Fatalf("GET operations of overtime changed:\n got %q\nwant %q\nA new read route needs a review against O-AB10 (no route exposes a port) before it enters this list.", got, overtimeReads)
 	}
@@ -78,7 +84,7 @@ func mutatingOperations(t *testing.T, prefix string) []string {
 	t.Helper()
 	var out []string
 	for _, op := range operations(t) {
-		if strings.HasPrefix(op.Path, prefix) && op.Method != http.MethodGet {
+		if inModule(op.Path, prefix) && op.Method != http.MethodGet {
 			out = append(out, op.String())
 		}
 	}
@@ -93,8 +99,8 @@ func TestTimeOffMutatingRoutesAreAClosedList_PAB12_OAB10(t *testing.T) {
 		name, prefix string
 		want         []string
 	}{
-		{"permohonan", "/api/app/permohonan/", permohonanMutations},
-		{"overtime", "/api/app/overtime/", overtimeMutations},
+		{"permohonan", "/api/app/permohonan", permohonanMutations},
+		{"overtime", "/api/app/overtime", overtimeMutations},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if !sort.StringsAreSorted(c.want) {
