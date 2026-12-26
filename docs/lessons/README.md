@@ -654,3 +654,4 @@ Lesson ids on staging differ from main for these lessons:
 | L614 | 2026-12-26 | process | In the bugfix PR that closes a QA finding, set its status in that QA report to fixed. | qa, finding, bugfix, status, report, stale, prd | active |
 | L615 | 2026-12-26 | process | On a fresh QA database, run migrate seed-atasan before a live out-of-zone attendance punch. | browser, qa, attendance, fixture, seed-atasan, workflow, START_BEGUN, schedule | active |
 | L616 | 2026-12-26 | process | Check the live repo state before a step acts on a recorded repo setting. | auto-delete, delete_branch_on_merge, branch, cleanup, POLICY, stale, ls-remote | active |
+| L617 | 2026-12-26 | process | Write the plan mini Coverage line with the C1–C13 categories of feature-discovery coverage.md, grouped by status. | coverage, plan | active |

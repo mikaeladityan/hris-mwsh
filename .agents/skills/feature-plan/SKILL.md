@@ -23,7 +23,9 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 1. Copy `templates/plan-mini.md` to `docs/plans/YYYY-MM-DD-<topic>.md`.
 2. Fill `## Brief` and `## Design` (at most 10 lines). Bug: the `bug-fix` capture, the failing
    test that T1 writes, the expected result with its source, and the root cause with
-   `path:line`. Fast: the approach, the files, and the reason.
+   `path:line`. Fast: the approach, the files, and the reason. End a Fast Design with the
+   `Coverage:` line of the template: the categories C1–C13 of
+   `feature-discovery/references/coverage.md` §1, grouped by status.
 3. Write 1–3 tasks in the same table shape as the full plan, with the `Owner` column, so the
    board draws them. No per-position groups and no `## Per position` table: the last task names
    the hand-off. A fourth task or a Standard trigger means a wrong tier: escalate (flow §2.0
