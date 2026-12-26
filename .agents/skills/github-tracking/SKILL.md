@@ -81,8 +81,8 @@ checklist changes later.
 
 ## Branch cleanup
 
-`POLICY.md` records the repo setting `delete_branch_on_merge`. Today it is on (checked 2026-12-26).
-If it changes, update `POLICY.md` first. When it is on, at
+`POLICY.md` → Repository settings records `delete_branch_on_merge`. If the setting changes, update
+`POLICY.md` first. When it is on, at
 `branch-finish` step 6, before the user merges, ask once:
 
 ```text
@@ -93,12 +93,12 @@ When it is off, skip this question: `branch-finish` asks `hapus branch?` after t
 
 - `1`: nothing to do.
 - `2`: record `keep` as a `cleanup` row in the plan's ledger (a new ledger row keeps the approval
-  valid; `POLICY.md` → Manual merge rule, item 3). After the merge, restore the branch:
-  `branch restore --name <branch> --sha <head sha>`. GitHub deletes it first; the restore
-  recreates the ref at the same commit.
+  valid; `POLICY.md` → Manual merge rule, item 3). After the merge, restore the branch only when
+  `branch-finish` §6 step 2 shows that it is gone:
+  `branch restore --name <branch> --sha <head sha>`. The restore recreates the ref at the same commit.
 - To change the repo default for every future merge: `setting auto-delete --value off` (then
   `branch-finish` asks `hapus branch?` after each merge and runs `git push origin --delete`
-  on `yes`). Only on the user's explicit request; record the change in `POLICY.md`.
+  on `ya`). Only on the user's explicit request; record the change in `POLICY.md`.
 
 ## Rules
 

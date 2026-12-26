@@ -653,4 +653,4 @@ Lesson ids on staging differ from main for these lessons:
 | L613 | 2026-12-24 | process | In a Fast or Bug job, commit the plan mini with its Plan approved line before the first code commit. | check:plan-gate, plan-mini, worker, commit | active |
 | L614 | 2026-12-26 | process | In the bugfix PR that closes a QA finding, set its status in that QA report to fixed. | qa, finding, bugfix, status, report, stale, prd | active |
 | L615 | 2026-12-26 | process | On a fresh QA database, run migrate seed-atasan before a live out-of-zone attendance punch. | browser, qa, attendance, fixture, seed-atasan, workflow, START_BEGUN, schedule | active |
-| L616 | 2026-12-26 | process | Before a step acts on a recorded repo setting, check the live result and report a mismatch. | auto-delete, delete_branch_on_merge, branch, cleanup, POLICY, stale, ls-remote | active |
+| L616 | 2026-12-26 | process | Check the live repo state before a step acts on a recorded repo setting. | auto-delete, delete_branch_on_merge, branch, cleanup, POLICY, stale, ls-remote | active |

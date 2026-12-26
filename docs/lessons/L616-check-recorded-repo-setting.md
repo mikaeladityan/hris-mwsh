@@ -13,11 +13,11 @@ After PR #146 merged, `git push origin --delete docs/qa-records-tidy feature/tim
 
 ## Rule
 
-Before a step acts on a recorded repo setting, check the live result and report a mismatch.
+Check the live repo state before a step acts on a recorded repo setting.
 
 ## Guard
 
-`branch-finish` §6 runs `git ls-remote --heads origin <branch>` after the merge and reports a mismatch with `POLICY.md`. `POLICY.md` now records the setting with its check date.
+`branch-finish` §6 step 2 checks the remote branch after the merge. Step 3 reports a result that does not fit `POLICY.md`. `POLICY.md` → Repository settings now records the setting with its check date.
 
 ## Evidence
 
