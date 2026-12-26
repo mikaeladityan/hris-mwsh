@@ -1,0 +1,59 @@
+# Plan: Fast verify after approval
+
+Date: 2026-12-26 · Branch: `docs/fast-verify-after-approval` (flow §2.0) · Tier: Fast · Job: docs
+Modules: `-`
+
+## Brief
+
+- Goal: flow §2.1 puts the Fast verify output in the plan mini's `## Record`. The full verify of `branch-finish` §2 runs on the final commit, after the review approval.
+  `POLICY.md` → Manual merge rule, item 3 refuses a plan edit above `## Ledger` after the approval.
+- Expected result: `## Record` is complete before the final review round. The final verify goes in a `verify` ledger row and the PR.
+- Non-goals: no change of `POLICY.md`. No edit of existing plans. No change of the Bug flow (PR #150).
+
+## Design
+
+Flow §7 already lists `verify` as a ledger `Stage`. `branch-finish` §1 already puts the Fast verify output in the PR body.
+
+1. Flow §2.1: `## Record` holds the task Verification output, written before the final review round. The final verify of
+   `branch-finish` §2 goes in a `verify` ledger row and the PR. After the final `APPROVED`, `## Record` stays unchanged.
+2. Template `plan-mini.md` → `## Record` note: the same rule for Fast; Bug points to `bug-fix` §8.
+3. `branch-finish` §1 Fast line: add the `verify` ledger row next to the PR body.
+
+Coverage: flow §2.1 and §7, the plan mini template, `branch-finish` §1 and §2, `bug-fix` §8, `import-pipeline` cross-track note, `POLICY.md` item 3.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | docs | `docs/ai-development-flow.md`, `.agents/skills/feature-plan/templates/plan-mini.md`, `.agents/skills/branch-finish/SKILL.md` | `feature-plan`, `branch-finish` | ``rg -n -e 'verify output goes in the plan mini' -e 'goes here at the end' docs/ai-development-flow.md .agents/skills/feature-plan/templates/plan-mini.md`` exits 1; positive control ``rg -c -e 'verify. ledger row' docs/ai-development-flow.md .agents/skills/feature-plan/templates/plan-mini.md .agents/skills/branch-finish/SKILL.md`` prints a count for each of the 3 files; `bun run check:skills`; `bun run check:workflow` | – |
+| T2 | docs | ARC | docs | `docs/reviews/2026-12-26-fast-verify-after-approval-design-r<n>.md` | `none (cross-model DESIGN review, .agents/prompt-review.md)` | the reviewer answers APPROVED on the last commit that changes a reviewed file; later commits add only review files and ledger rows (`POLICY.md` item 3) | T1 |
+| T3 | docs | ARC | hand-off | – | `none (hand-off)` | `branch-finish`; end stop to the user | T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING (DESIGN review of another model family; flow §2.0)
+- Review cap: 3
+- Finish: PENDING
+- Team mode: solo
+- Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
+
+## Record
+
+Verify output of T1: PENDING (written before the final review round).
+
+QA report: n/a — agent-doc change; no endpoint, screen, or form.
+
+Lessons: none — the conflict is fixed at the source in flow §2.1; a lesson would repeat it.
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
