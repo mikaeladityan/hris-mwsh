@@ -15,6 +15,10 @@ Modules: [<module>](../modules/<module>/README.md), or `-`
 the expected result with its source (doc, test, or the user's confirmation), the root cause with
 `path:line`, and the fix. Link the module doc section the change follows.>
 
+Coverage: <Fast only. Group the categories C1–C13 of `feature-discovery/references/coverage.md` §1 by
+status. Format: Clear — C1 (source), C3 (source); Partial — ids or none; Missing — ids or none; N/A —
+ids (reason). If any category is Missing, ask about all of them in one round (`feature-discovery`).>
+
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
