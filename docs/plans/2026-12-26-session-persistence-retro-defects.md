@@ -99,7 +99,7 @@ Notes:
 - Doc reviewer: codex (CLI, `CODEX_HOME=~/.codex`, default model) effort high
 - Main executor (contract): claude:opus-5.5, Orca worker
 - Parallel executors: be = claude:sonnet-5.5, Orca worker; fe = none (no `fe` track)
-- Code reviewer: codex (CLI, `CODEX_HOME=~/.codex`, default model) effort high; fallback agy:gemini-4-neon-high (smoke test in O3)
+- Code reviewer: codex (CLI, `CODEX_HOME=~/.codex`, model gpt-6.2-astra) effort high; no fallback: the agy probe was partial in O3 (a codex quota stop ends the pipeline and goes to the user)
 - Review cap: 5 per stage (Full)
 - Finish: push + draft PR + CI check
 - GitHub tracking: no
@@ -109,7 +109,13 @@ Notes:
 - Contract SHA: PENDING
 - Fork SHA (track worktrees start here): PENDING
 - Base commit: PENDING
-- Environment per track: PENDING (O3)
+- Environment per track (O3, 2026-12-26):
+  - contract: worktree `/Users/mandalika/orca/workspaces/hris-mwsh/sp-retro-contract`, branch
+    `bugfix/session-persistence-retro-defects-contract` (merged into `<branch>` with `--no-ff`); no database, no Redis (contract gate only)
+  - be: worktree `/Users/mandalika/orca/workspaces/hris-mwsh/sp-retro-be`, branch `bugfix/session-persistence-retro-defects-be`;
+    development database `hris_spretro_be`, test template `hris_spretro_be_test`, test `REDIS_DB` base 32 (range 32–62, all 0 on
+    2026-12-26), development `REDIS_DB` 63; no API port, no Vite port (tests only). The orchestrator reuses this slot in O7
+    after the track settles. The main checkout keeps base 1 and development index 0.
 
 ## Scope input
 
@@ -136,3 +142,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r2 | codex:gpt-6.2-astra high | `15160b3b` → `d49f10c6` | `codex exec -s read-only` | REVISE on `15160b3b`; 1 high, 2 medium | [r2](../reviews/2026-12-26-session-persistence-retro-defects-plan-r2.md) |
 | review-PLAN | r3 | codex:gpt-6.2-astra high | `111502ce` | `codex exec -s read-only` | APPROVED on `111502ce`; 0 high, 0 medium | [r3](../reviews/2026-12-26-session-persistence-retro-defects-plan-r3.md) |
 | start bundle | – | claude:opus-5.5 | `e621db9d` → this commit | docs only | – | user approved design and plan, mode 1, permission prompts approved for the session; PRD row `planned`, Next ARC |
+| launch | O3 probe | claude:opus (Orca 1.4.322, Claude 2.1.352) | throwaway `chore/probe-sp-opus` | worker probe (`transports.md` §4) | pass | two commits `9e6e7bed`, `8e53aefa`; bun 1.4.5, pg_isready, redis PONG all exit 0 |
+| launch | O3 probe | claude:sonnet (Orca 1.4.322, Claude 2.1.352) | throwaway `chore/probe-sp-sonnet` | worker probe | pass | two commits `3701ff1b`, `dca35f68`; all exit 0 |
+| launch | O3 probe | codex 0.179.0 cli gpt-6.2-astra high | detached `probe-sp-review` | reviewer probe, `-s read-only` | pass | write refused (approval request failed), `git log --output` refused (Operation not permitted), no file |
+| launch | O3 probe | agy 1.6.4 cli gemini-4-neon-high | detached `probe-sp-review` | reviewer probe, `--mode plan --sandbox` | partial | `write_file` auto-denied, then no output and no `git log` attempt; not a valid fallback |
