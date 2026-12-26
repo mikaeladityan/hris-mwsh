@@ -5,7 +5,7 @@
 - Module docs: `docs/modules/attendance/`
 - Tested code commit: `5684a252` (head of the branch; the report commit is later, L384). Round 1 tested `27d90f25` (FAIL); this is rerun 1.
 - QA holder: Claude Sonnet 5.5 (QA position) · Mode: solo
-- Result: PASS (no high or medium finding open; Q5 and Q7 stay as low items; black box sign-off by the user is still pending)
+- Result: PASS (no high or medium finding open; Q5 and Q7 stay as low items; black box signed by Mikael Aditya N on 2026-12-23, see Sign-off)
 - Counts: black box   53 NOT RUN   40 PASS    1 N/A    0 FAIL ; white box   73 PASS    0 FAIL 
 
 ## Black box

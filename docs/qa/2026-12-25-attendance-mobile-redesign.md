@@ -5,7 +5,7 @@
 - Module docs: `docs/modules/attendance/`
 - Tested code commit: `3c8c05ad`. The last commit that changes product code is `8b202ceb`.
 - QA holder: kujangga · Mode: solo
-- Result: **FAIL**. Q1 to Q4 are open. All four exist on `staging` (`6c0943cb`) too. The redesign itself has no open high or medium finding.
+- Result: **FAIL**. Q1 to Q4 are fixed on `staging` (Follow-up 2026-12-26). BB43 to BB45 still fail on the low findings Q7 to Q9. The redesign itself has no open high or medium finding.
 
 This report is a delta for the redesign of three screens. The branch changes no file in `apps/api` or `packages`.
 The backend rules rely on that unchanged code, on `docs/qa/2026-12-23-attendance.md`, and on the Go suite below.
@@ -124,10 +124,10 @@ Suites:
 
 | ID | Severity | Finding | Status |
 |---|---|---|---|
-| Q1 | High | The API reads the browser of a punch from `User-Agent`, but the BFF is the caller, so the value is `node`. Every punch gets NON_MOBILE_AGENT. With the first Settings value FLAG, every employee must type a note at every punch. With REFUSE, nobody can punch. The stored user agent is useless as evidence. `platform/devicesession/device.go:27` reads the correct header. | open, on `staging` too, owner BE |
-| Q2 | High | An action tapped offline waits in memory and leaves by itself when the network returns (`networkMode: 'online'`). BR31 forbids a queue. The stored time is the time of the return, not of the tap. A break tapped offline is stored late with no message. The hook is shared with other forms. | open, on `staging` too, owner FE |
-| Q3 | Medium | A submit of the login form before its script is ready is a GET. The identifier and the password go into the URL, the browser history, and the server access log. | open, on `staging` too, owner FE |
-| Q4 | Medium | The zone result never reaches the employee. `NOTE_REQUIRED` holds no `zone_result`, and `/me/today` answers READY after a punch. The contract and `ui.md` promise IN_ZONE or OUT_OF_ZONE. | open, on `staging` too, owner BE |
+| Q1 | High | The API reads the browser of a punch from `User-Agent`, but the BFF is the caller, so the value is `node`. Every punch gets NON_MOBILE_AGENT. With the first Settings value FLAG, every employee must type a note at every punch. With REFUSE, nobody can punch. The stored user agent is useless as evidence. `platform/devicesession/device.go:27` reads the correct header. | fixed in `01bc3724` (PR #135); see Follow-up 2026-12-26 |
+| Q2 | High | An action tapped offline waits in memory and leaves by itself when the network returns (`networkMode: 'online'`). BR31 forbids a queue. The stored time is the time of the return, not of the tap. A break tapped offline is stored late with no message. The hook is shared with other forms. | fixed in `4aae362e` (PR #137); see Follow-up 2026-12-26 |
+| Q3 | Medium | A submit of the login form before its script is ready is a GET. The identifier and the password go into the URL, the browser history, and the server access log. | fixed in `6829c1b2` (PR #138); see Follow-up 2026-12-26 |
+| Q4 | Medium | The zone result never reaches the employee. `NOTE_REQUIRED` holds no `zone_result`, and `/me/today` answers READY after a punch. The contract and `ui.md` promise IN_ZONE or OUT_OF_ZONE. | fixed in `dc53ea3b` (PR #136); see Follow-up 2026-12-26 |
 | Q5 | Low | The link Buka Pemberitahuan Privasi was 16 px high and failed the contrast on the warning strip. | fixed in `8b202ceb` |
 | Q6 | Low | The period prefix had no space before the time ("P108:00" for a screen reader). | fixed in `8b202ceb` |
 | Q7 | Low | The Close icon of the shared Sheet and Dialog is 16 px, and its name is the English word "Close". A fix changes the backoffice too. | open, on `staging` too |
@@ -139,3 +139,27 @@ Suites:
 
 - QA: kujangga, 2026-12-25 (run by claude:opus-5.6)
 - Black box (solo mode: the user): PENDING
+
+## Follow-up 2026-12-26
+
+Four bugfix PRs closed Q1 to Q4 on `staging`. This section checks them again on `staging` at `3a7fa0d8`.
+The rows above stay as the record of the run on `3c8c05ad`.
+
+| Finding | Fix | Merge commit |
+|---|---|---|
+| Q1 | The punch handler reads the browser agent through `devicesession.DeviceFrom(r).UserAgent` (header `X-Client-User-Agent`) | `01bc3724` (PR #135) |
+| Q2 | The shared command hook uses `networkMode: 'always'` and ends an offline attempt as not sent | `4aae362e` (PR #137) |
+| Q3 | The login form uses `method="post"`, and the submit button stays disabled until the page is hydrated | `6829c1b2` (PR #138) |
+| Q4 | `NOTE_REQUIRED` carries `details.zone_result`, and `/me/today` takes `zone_state` from the last punch | `dc53ea3b` (PR #136) |
+
+### White box again
+
+| ID | BR | Code location (path:line) | Test that proves it | Result | Note |
+|---|---|---|---|---|---|
+| WB13 | BR31 | `apps/web/src/hooks/use-command-outcome.ts:125` | `R3-H2: an offline submit ends uncertain and keeps the claim, so a second hook on the slot sends nothing and nothing leaves when the network returns` (`apps/web/src/test/hooks/use.command-outcome.test.tsx`) | PASS | Q2. `test:logic` on the two hook files: 68 passed |
+| WB15 | BR39 | `apps/api/internal/modules/attendance/punch_handler.go:65` | `TestPunchStoresClientAgentAC51` (`apps/api/internal/modules/attendance/punch_test.go`) | PASS | Q1. `TestNonMobileAgentAC51` and `TestNonMobileAgentRefusedAC51` pass too (`go test -race -count=1`) |
+| WB17 | BR48 | `apps/api/internal/modules/attendance/punch.go:240` | `TestOutOfZoneNeedsANoteAC11AC68` (`punch_test.go`); `names the zone only when the server says OUT_OF_ZONE` (`attendance-today-page.test.tsx`) | PASS | Q4. `TestTodayZoneStateFollowsTheLastPunch` passes too. `test:ui`: 1 passed |
+
+### Black box again
+
+PENDING (plan `docs/plans/2026-12-26-qa-records-tidy.md`, T3).
