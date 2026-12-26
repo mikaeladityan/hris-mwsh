@@ -91,7 +91,8 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: PENDING (start bundle)
+- Plan approved: user, 2026-12-26 (start bundle: design and plan together, flow §5)
+- Execution mode: 1 (Full execution; user answer at the start bundle)
 - Transport: orca (`worker-start`); reviewers through `codex exec` (`cli`)
 - Orchestrator: claude:opus-5.5 (this session)
 - Doc author: claude:opus-5.5 (this session)
@@ -134,3 +135,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-PLAN | r1 | codex:gpt-6.2-astra high | `04f72a30` → `07bcfd83` | `codex exec -s read-only` | REVISE on `04f72a30`; 3 high, 8 medium | [r1](../reviews/2026-12-26-session-persistence-retro-defects-plan-r1.md) |
 | review-PLAN | r2 | codex:gpt-6.2-astra high | `15160b3b` → `d49f10c6` | `codex exec -s read-only` | REVISE on `15160b3b`; 1 high, 2 medium | [r2](../reviews/2026-12-26-session-persistence-retro-defects-plan-r2.md) |
 | review-PLAN | r3 | codex:gpt-6.2-astra high | `111502ce` | `codex exec -s read-only` | APPROVED on `111502ce`; 0 high, 0 medium | [r3](../reviews/2026-12-26-session-persistence-retro-defects-plan-r3.md) |
+| start bundle | – | claude:opus-5.5 | `e621db9d` → this commit | docs only | – | user approved design and plan, mode 1, permission prompts approved for the session; PRD row `planned`, Next ARC |

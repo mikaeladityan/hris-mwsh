@@ -1002,7 +1002,7 @@ User action (not code, issue #133): check the server access logs for old `/login
 
 # Change 2026-12-26: session persistence retro defects (refresh core)
 
-Status: designed (2026-12-26; DESIGN review APPROVED in round 4). Branch `bugfix/session-persistence-retro-defects`, tier Full (escalated bugfix: API in three modules and a
+Status: planned (2026-12-26; start bundle approved, mode 1). Branch `bugfix/session-persistence-retro-defects`, tier Full (escalated bugfix: API in three modules and a
 contract change). Plan: [2026-12-26-session-persistence-retro-defects](../../plans/2026-12-26-session-persistence-retro-defects.md).
 Row IDs carry the prefix `SR-`. This change completes rules of the session persistence change above (SP-BR5, SP-BR6, SP-BR17,
 SP-BR20, D14); it adds no new feature.
