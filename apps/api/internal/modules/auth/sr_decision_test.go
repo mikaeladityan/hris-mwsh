@@ -444,3 +444,47 @@ func TestSRBR2_AbsoluteEndFollowsTheDecisionTimeNotTheHostClock(t *testing.T) {
 		})
 	}
 }
+
+// SR-BR3: an end that cannot write its activity entry does not commit. The account of an ended session is gone: no
+// refresh route reaches this (refresh_tokens.account_id cascades), so the test runs `recordEnd` in a transaction.
+func TestSRBR3_RecordEndFailsWhenTheAccountIsGoneAndWritesNoActivity(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	err = auth.RecordEndInTx(ctx, e.d, tx, "no-such-account", devicesession.ReasonIdle, srBase())
+
+	if err == nil {
+		t.Fatal("recordEnd returned nil for an account that is gone")
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*)::int FROM logging_activities`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("activity rows = %d, want 0", n)
+	}
+}
+
+// SR-BR2, the 401 side of SR-AC5: the idle limit is 7 days and last_seen_at is `base + 10 days 12:00`. The decision
+// time is 1 ms past the idle end, so the session is idle. The host clock is 25 hours behind, so the host clock alone
+// would call the session live.
+func TestSRAC5_IdleEndUsesTheDecisionTimeWhenTheHostClockIsBehind(t *testing.T) {
+	e := newEnv(t)
+	base := srBase()
+	t1 := str(t, e.liveSession("acc", base), "refreshToken")
+	fam := e.familyOf(t1)
+	seedBrokenLimit(t, e, "auth.session_idle_days", "7")
+	seen := base.Add(10 * 24 * time.Hour)
+	mustExec(t, e.pool, `UPDATE refresh_tokens SET created_at = $2, expires_at = $3 WHERE jti = $1`, e.jtiOf(t1), seen, seen.Add(7*24*time.Hour))
+	mustExec(t, e.pool, `UPDATE auth_sessions SET last_seen_at = $2, absolute_expires_at = $3 WHERE family_id = $1`, fam, seen, base.Add(90*24*time.Hour))
+	decision := seen.Add(7*24*time.Hour + time.Millisecond)
+
+	rec := e.refreshAt(t1, attemptX, decision, decision.Add(-25*time.Hour))
+
+	wantError(t, rec, 401, "UnauthorizedError", "SESSION_IDLE_EXPIRED", "")
+}

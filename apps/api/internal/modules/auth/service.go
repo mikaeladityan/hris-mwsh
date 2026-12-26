@@ -551,12 +551,13 @@ func (s *service) grace(ctx context.Context, tx pgx.Tx, q *store.Queries, t1 sto
 
 // recordEnd writes what belongs to an end that a refresh made, in the transaction of that end: the activity entry, and
 // for reuse one notification row with its push job (SR-BR3, SP-BR5, SP-BR20; J02). An error rolls the whole end back:
-// the answer is 500, and the next presentation of the token ends the session again.
+// the answer is 500, and the next presentation of the token ends the session again. An account that is gone is such
+// an error: the end never commits without its activity entry.
 func (s *service) recordEnd(ctx context.Context, tx pgx.Tx, accountID string, st refreshState) error {
 	email, err := store.New(tx).GetAccountEmail(ctx, accountID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		// The account is gone: no actor email for the entry, and no row to notify.
-		return nil
+		// The account is gone: the entry has no actor email. The end must not commit without its entry (SR-BR3).
+		return fmt.Errorf("auth: the account of an ended session is gone: %w", err)
 	}
 	if err != nil {
 		return fmt.Errorf("auth: read the account of an ended session: %w", err)

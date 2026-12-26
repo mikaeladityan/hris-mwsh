@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountlink"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
@@ -25,4 +26,11 @@ func RegisterWithLinks(mux *http.ServeMux, d deps.Deps, links *accountlink.Links
 func RegisterWithRefreshHook(mux *http.ServeMux, d deps.Deps, verify func(hash, plain string) (bool, error), decide func(context.Context, devicesession.DBTX) (time.Time, error)) func(hook func(context.Context)) {
 	svc := registerAll(mux, d, verify, accountlink.New(), decide)
 	return func(hook func(context.Context)) { svc.afterFirstRead = hook }
+}
+
+// RecordEndInTx runs `recordEnd` in the given transaction for an end with the reason `ended`, as a refresh does after it
+// ended a session. A test uses it for an account that is gone, which no refresh route can reach (SR-BR3).
+func RecordEndInTx(ctx context.Context, d deps.Deps, tx pgx.Tx, accountID, ended string, at time.Time) error {
+	svc := newService(d)
+	return svc.recordEnd(ctx, tx, accountID, refreshState{ended: ended, at: at})
 }
