@@ -14,7 +14,10 @@ func TestCodeR1I_ABrokenStoredHashRefusesTheApprovalWith500(t *testing.T) {
 	checker := e.approver()
 	mustExec(t, e.pool, `UPDATE accounts SET password = 'not-a-phc-hash' WHERE id = $1`, checker.ID)
 
-	wantError(t, e.approve(checker, c.Id, checkerPassword), http.StatusInternalServerError, "INTERNAL_SERVER_ERROR")
+	body := wantError(t, e.approve(checker, c.Id, checkerPassword), http.StatusInternalServerError, "INTERNAL_SERVER_ERROR")
+	if body["message"] != "Internal Server Error" {
+		t.Fatalf("message = %v, want Internal Server Error", body["message"])
+	}
 	if st := e.changeRowByID(c.Id).Status; st != "pending" {
 		t.Fatalf("status = %s, want pending", st)
 	}

@@ -2,6 +2,7 @@ package me
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -27,6 +28,15 @@ func TestCodeR1I_ReauthWithABrokenStoredHashAnswers500(t *testing.T) {
 	rec := e.as(tokenA, http.MethodPost, reauthPath, map[string]any{"password": password})
 
 	wantError(t, rec, 500, "InternalServerError", "INTERNAL_SERVER_ERROR")
+	wantInternalMessage(t, rec)
+}
+
+// wantInternalMessage checks the message of the 500 answer of httpx: no detail of the error reaches the client.
+func wantInternalMessage(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if m := decode(t, rec)["message"]; m != "Internal Server Error" {
+		t.Fatalf("message = %v, want Internal Server Error", m)
+	}
 }
 
 func TestCodeR1I_ChangePasswordWithABrokenStoredHashAnswers500(t *testing.T) {
@@ -39,4 +49,5 @@ func TestCodeR1I_ChangePasswordWithABrokenStoredHashAnswers500(t *testing.T) {
 	rec := e.as(tok, http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "NewPassword2@"})
 
 	wantError(t, rec, 500, "InternalServerError", "INTERNAL_SERVER_ERROR")
+	wantInternalMessage(t, rec)
 }
