@@ -1,0 +1,62 @@
+# Plan: bug report before approval
+
+Date: 2026-12-26 · Branch: `docs/bug-report-before-approval` (flow §2.0) · Tier: Fast · Job: docs
+Modules: `-`
+
+## Brief
+
+- Goal: `bug-fix` §8 writes the bug report, with `Review: <file and verdict>` and `Lessons:`, into `## Record` after the CODE approval.
+  `POLICY.md` → Manual merge rule, item 3 refuses any plan edit above `## Ledger` after the approval.
+- Expected result: the bug report is complete before the final CODE round. After the `APPROVED`, only ledger rows and review files change.
+- Non-goals: no change of `POLICY.md` item 3. No change of the Fast finish (flow §2.1). No edit of existing plans.
+
+## Design
+
+`.agents/skills/bug-fix/SKILL.md` §7 item 2 already sends "the bug report (§8 format, written now)" to the reviewer.
+Only the `Review:` verdict and the `Lessons:` line depend on the result. Flow §7 already puts each verdict in a `review-CODE` ledger row.
+
+1. §8: write and commit the report before the first CODE round. Update it in the fix commit before each later round.
+   After the final `APPROVED`, never edit `## Record`. A lesson after the `APPROVED` needs a new CODE round.
+2. §8 template: `Review:` names the `review-CODE` ledger rows, not a verdict; `none (user decision)` stays.
+3. §8 close-out order: run it before the final round, so `Lessons:` is final at that round.
+
+Follow-up, out of scope: flow §2.1 puts the Fast verify output in `## Record`, and the full verify runs after the approval.
+
+Coverage: `bug-fix` §7 and §8, `branch-finish` §1 and §3, `POLICY.md` items 3 and 4, flow §7, `review-loop.md` → Ledger row per round, `prompt-review.md` → Bug report.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | docs | `.agents/skills/bug-fix/SKILL.md` | `bug-fix`, `lessons-learned` | ``rg -n -e 'file and verdict' .agents/skills/bug-fix/SKILL.md`` exits 1; positive control ``rg -c -e 'review-CODE' .agents/skills/bug-fix/SKILL.md`` prints 1 or more; `bun run check:skills`; `bun run check:workflow` | – |
+| T2 | docs | ARC | docs | `docs/reviews/2026-12-26-bug-report-before-approval-design-r<n>.md` | `none (cross-model DESIGN review, .agents/prompt-review.md)` | the reviewer answers APPROVED on the final commit | T1 |
+| T3 | docs | ARC | hand-off | – | `none (hand-off)` | `branch-finish`; end stop to the user | T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING (DESIGN review of another model family; flow §2.0)
+- Review cap: 3
+- Finish: PENDING
+- Team mode: solo
+- Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
+
+## Record
+
+Verify output of T1: PENDING (written before the final review round).
+
+QA report: n/a — agent-doc change; no endpoint, screen, or form.
+
+Lessons: none — the conflict is fixed at the source in `bug-fix` §8; a lesson would repeat it.
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
