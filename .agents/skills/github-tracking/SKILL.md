@@ -81,8 +81,8 @@ checklist changes later.
 
 ## Branch cleanup
 
-`POLICY.md` records the repo setting `delete_branch_on_merge` as off. If it changes, update
-`POLICY.md` first. When it is on, at
+`POLICY.md` records the repo setting `delete_branch_on_merge`. Today it is on (checked 2026-12-26).
+If it changes, update `POLICY.md` first. When it is on, at
 `branch-finish` step 6, before the user merges, ask once:
 
 ```text

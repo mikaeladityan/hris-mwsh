@@ -237,9 +237,9 @@ merge, check each `POLICY.md` → Manual merge rule item and report its evidence
   approval (or the reviewer-`none` reason);
 - the open findings.
 
-Ask the branch cleanup choice only when the repo auto-deletes merged branches. `POLICY.md` records
-that setting as off, so today this step is skipped. It applies only when the plan says
-`GitHub tracking: yes` or `ya (issue #<n>)` (`github-tracking` → Branch cleanup). Then ask once,
+`POLICY.md` records the repo setting `delete_branch_on_merge`. Today it is on: GitHub deletes the
+head branch when the PR merges. Ask the branch cleanup choice only when the setting is on and the
+plan says `GitHub tracking: yes` or `ya (issue #<n>)` (`github-tracking` → Branch cleanup). Then ask once,
 with the §4 readiness report. Ask before the push in §5. A `keep` answer adds a ledger `cleanup` row. Commit that row before the push, so
 CI runs on that head:
 
@@ -247,10 +247,12 @@ CI runs on that head:
 Branch cleanup setelah merge? 1 = hapus otomatis (default repo), 2 = simpan branch
 ```
 
-After the user reports the merge: `pr view --number <n>` for the merge SHA; on `2`, restore the
-branch at the head SHA. If the repo's auto-delete is off (`POLICY.md`), ask `hapus branch?`
-instead. Run `git push origin --delete <branch>` only on `ya`; that answer is the go-ahead
-that the Never list requires. When tracking is on, close the related issues that are still open.
+After the user reports the merge: `pr view --number <n>` for the merge SHA. Then run
+`git ls-remote --heads origin <branch>`. No output means GitHub deleted the branch. A result that
+does not match `POLICY.md` means the record is stale: tell the user. On `2`, restore the branch at
+the head SHA. If `POLICY.md` records the setting as off, ask `hapus branch?` instead. Run
+`git push origin --delete <branch>` only on `ya`; that answer is the go-ahead that the Never list
+requires. Delete the local branch (`git branch -d`) only on the user's go-ahead. When tracking is on, close the related issues that are still open.
 Close the milestone only when the plan records one and all its issues are closed
 (`github-tracking` → PR merged). A Fast or Bug job records an issue only, so it closes no milestone.
 

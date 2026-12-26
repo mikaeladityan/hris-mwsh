@@ -30,7 +30,7 @@ After the merge of PR #146, `git push origin --delete docs/qa-records-tidy featu
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | docs | `POLICY.md`, `.agents/skills/branch-finish/SKILL.md`, `.agents/skills/github-tracking/SKILL.md`, `docs/lessons/` | `lessons-learned` | `rg -n -e 'as off' .agents/skills/branch-finish/SKILL.md .agents/skills/github-tracking/SKILL.md` exits 1; positive control `rg -c -e 'delete_branch_on_merge' POLICY.md` prints 1 or more; `bun run check:skills`; `bun run check:workflow`; `lessons.ts check` | – |
+| T1 | docs | ARC | docs | `POLICY.md`, `.agents/skills/branch-finish/SKILL.md`, `.agents/skills/github-tracking/SKILL.md`, `docs/lessons/` | `lessons-learned` | `rg -n -e 'that setting as off' -e 'on_merge` as off' .agents/skills/branch-finish/SKILL.md .agents/skills/github-tracking/SKILL.md` exits 1 (the fallback line "records the setting as off" stays); positive control `rg -c -e 'delete_branch_on_merge' POLICY.md` prints 1 or more; `bun run check:skills`; `bun run check:workflow`; `lessons.ts check` | – |
 | T2 | docs | ARC | docs | `docs/reviews/2026-12-26-branch-auto-delete-note-review.md` | `none (cross-model DESIGN review, .agents/prompt-review.md)` | the reviewer of another model family answers APPROVED on the final commit | T1 |
 | T3 | docs | ARC | hand-off | – | `none (hand-off)` | `branch-finish`; end stop to the user | T2 |
 

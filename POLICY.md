@@ -38,8 +38,11 @@ Server-side branch protection and rulesets are not checked for this repository
 (`mikaeladityan/hris-mwsh`) yet. Until they are, assume GitHub does not block a red merge, a direct
 push to `main` or `staging`, a PR into the wrong base, or a force push. The GitHub default branch
 is `main`, so a new PR targets `main` by default: set the base to `staging` by hand for a feature
-PR. The manual merge rule below is the binding control. The user decides whether to delete the
-head branch after a merge; when GitHub tracking is on, `github-tracking` → Branch cleanup applies.
+PR. The manual merge rule below is the binding control.
+
+The repository setting `delete_branch_on_merge` is on (checked 2026-12-26). GitHub deletes the head
+branch of a PR when the PR merges. A user who wants to keep a branch says so before the merge;
+`github-tracking` → Branch cleanup restores it. Change this paragraph when the setting changes.
 
 ## Manual merge rule (GitHub Free)
 
