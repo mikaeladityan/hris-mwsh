@@ -999,3 +999,140 @@ Frontend only. The API, the contract, and the login rules of the employee module
 | LF-AC4 | LF-BR2 | Given the page is ready, then the submit button is enabled and a valid submit sends the request. | `/login` | `apps/web/src/test/auth/login-prehydration.test.tsx`, `apps/web/src/test/auth/login-identifier.test.tsx` |
 
 User action (not code, issue #133): check the server access logs for old `/login?...` entries that hold a typed value, and change each password that a log shows.
+
+# Change 2026-12-26: session persistence retro defects (refresh core)
+
+Status: discovery. Branch `bugfix/session-persistence-retro-defects`, tier Full (escalated bugfix: API in three modules and a
+contract change). Plan: [2026-12-26-session-persistence-retro-defects](../../plans/2026-12-26-session-persistence-retro-defects.md).
+Row IDs carry the prefix `SR-`. This change completes rules of the session persistence change above (SP-BR5, SP-BR6, SP-BR17,
+SP-BR20, D14); it adds no new feature.
+
+## SR Problem and impact
+
+- Problem: the retroactive CODE review of session persistence (PR #104) left defects that the review-fixes branch deferred
+  ([`2026-12-24-session-persistence-review-fixes`](../../plans/2026-12-24-session-persistence-review-fixes.md) → Follow-up rows).
+  The QA run of 2026-12-26 found them still open at `staging` `f88b809e`.
+- Who has it: every account with a session. H3 lets an old token survive a revocation; M7 can lose the security notice of a
+  token theft; M34 shows no reason after a long absence; M24 shows "Kata sandi salah" for a correct password after a role change.
+- Outcome: the five rules below hold, each with a test. The session persistence QA report can then pass.
+- Success signal: the SR-AC rows pass as tests; the session persistence QA report has no open high or medium finding of this scope.
+- Non-goals: the cleanup audit (M2, M4: branch B), the web items (M19, M22, M31, M35, the act-as toast, the BFF part of M24:
+  branch C), M17 (no defect, user answer Q4), M13 (user decision Q2 of 2026-12-24), F8.
+- Modules: `auth` (refresh, revocation), `me` (step-up, password change), `settings` (approval password), the shared SQL of
+  `platform/devicesession` and `rbac`, the OpenAPI spec.
+
+## SR Codebase findings
+
+Checked at `staging` `f88b809e` (QA run 2026-12-26; draft `.design-board/qa/session-persistence/discovery-draft.md`, gitignored).
+
+- H3: `apps/api/internal/platform/devicesession/queries.sql:36` issues `iat = GREATEST(clock_timestamp(), sessions_revoked_at + 1 ms)`.
+  The stamps at `devicesession/queries.sql:83` and `apps/api/internal/modules/rbac/queries.sql:394` set
+  `GREATEST(sessions_revoked_at, clock_timestamp())`. A stamp in the same millisecond as an `iat` of stamp + 1 ms stays below that
+  `iat`, so the check `apps/api/internal/platform/db/queries.sql:13` (`issued_at <= sessions_revoked_at`) keeps the token. The
+  column is `TIMESTAMPTZ(3)`.
+- M6: `apps/api/internal/modules/auth/service.go:316` takes `now := s.now()` (API host clock); `:385` compares the grace window
+  with it, and `:438` writes `revoked_at` from it. SP-BR6(a) and `flow.md:203-204` name the Postgres clock.
+- M7: `service.go:303` calls `afterEnd` after the commit; `:491` says "best effort". `notify` `InsertAndPush`
+  (`apps/api/internal/platform/notify/push.go:102`) and `activity` `LogAsTx` (`apps/api/internal/platform/activity/activity.go:194`)
+  already take the caller's transaction.
+- M34: refresh 401s without a session code at `service.go:274`, `:280`, `:284`, `:320`. The contract promises a code
+  (`packages/contract/openapi/components/responses.yaml:5-8`, `paths/auth.yaml:117`). The web maps `SESSION_ENDED` to the notice
+  `expired` (`apps/web/src/lib/session-notice.ts:14`), whose text is "Sesi Anda sudah mencapai batas waktu. Masuk lagi untuk
+  melanjutkan." (`apps/web/src/features/auth/login-notice.ts:42-45`).
+- M24: wrong-password answers with the default code `UNAUTHORIZED`: `apps/api/internal/modules/me/sessions.go:221`,
+  `me/profile.go:209`, `apps/api/internal/modules/settings/service_change_decide.go:341`. A stale access token gets the same code.
+
+### Practice (sourced)
+
+- Practice: invalidate sessions after a privilege change (OWASP Session Management Cheat Sheet,
+  <https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html>); repo decision D14 (above).
+- Practice: one clock for ordering decisions across instances; PostgreSQL `clock_timestamp()` is the current time inside a
+  transaction (<https://www.postgresql.org/docs/current/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT>).
+- Practice: commit a follow-up write with its data (transactional outbox,
+  <https://microservices.io/patterns/data/transactional-outbox.html>; ADR 0034: `InsertTx`; rule J02).
+- Practice: a distinct error code for a bad token versus other refusals (RFC 6750 §3.1, <https://www.rfc-editor.org/rfc/rfc6750#section-3.1>).
+- Practice: the spec is the single wire contract, so its text matches the behavior (ADR 0032).
+
+### Weak points of the request
+
+- All five items change the refresh path of `auth/service.go`. The user split the retro scope in three branches (Q1) so this
+  branch stays reviewable. Still the highest risk is SR-BR2 (clock source) in the refresh path.
+- SR-BR5 helps the user only when the BFF uses the new code (branch C). Until then the API sends it and the BFF keeps today's
+  behavior (`keepSessionOn401`). No regression: the status stays 401.
+
+## SR Business rules
+
+| ID | Rule | Source | Layer | Status |
+|---|---|---|---|---|
+| SR-BR1 | A revocation stamp is at least 1 ms later than the previous stamp of the account and never earlier than the Postgres clock. So every token issued before the stamp has `iat` at or before it. | H3; D14 | API, SQL | planned |
+| SR-BR2 | Every time that a refresh compares or writes (grace window, rotation `revoked_at`, idle end, absolute end, `last_seen_at`) comes from one Postgres clock read, taken after the account lock. | M6; SP-BR6(a); D14; user Q2 | API, SQL | planned |
+| SR-BR3 | A session end, its activity entry, and (for `REUSE`) its notification commit in one transaction. None of them exists without the others. | M7; SP-BR5; SP-BR20; J02 | API | planned |
+| SR-BR4 | A refresh 401 for a token that this API issued names a reason code. A well-formed token whose session or refresh row no longer exists answers `SESSION_ENDED`. A token that the API cannot read answers 401 with no session code. The contract text lists both cases. | M34; SP-BR17; ADR 0032; user Q5 | API, contract | planned |
+| SR-BR5 | A wrong password on the step-up route, the password change, and the settings approval answers 401 with its own stable code (name set in design, for example `PASSWORD_INCORRECT`). A stale access token on these routes keeps the code `UNAUTHORIZED`. | M24; SP-BR12; user Q6 | API, contract | planned |
+
+## SR Acceptance criteria
+
+Times are Postgres clock times; `TIMESTAMPTZ(3)` rounds to the millisecond.
+
+| ID | BR | Example | Test |
+|---|---|---|---|
+| SR-AC1 | SR-BR1 | Given a stamp R = 10:00:00.000 and a refresh at 10:00:00.0002 that issued `iat` = 10:00:00.001 (R + 1 ms), when a role change stamps at 10:00:00.0003, then the new stamp is max(.000 + 1 ms, .000) = 10:00:00.001, and the token with `iat` .001 answers 401 (.001 ≤ .001). Today the stamp stays .000 and the token answers 200. | service test |
+| SR-AC2 | SR-BR1 | Negative: given the stamp 10:00:00.001, when a login runs at 10:00:00.0004, then `iat` = max(.000, .001 + 1 ms) = 10:00:00.002, and the new token answers 200 (.002 > .001). | service test |
+| SR-AC3 | SR-BR2 | Given an API host clock 2 s behind Postgres and T1 rotated by attempt X at 12:00:00.000, when T1 is presented with X at 12:00:59.500, then the answer is 200 with the same replacement (59.5 s ≤ 60 s). Today the stored `revoked_at` is 11:59:58.000 and a correct-clock host answers 401 `SESSION_REUSE` (61.5 s). | service test |
+| SR-AC4 | SR-BR2 | Negative: the same rotation, presented at 12:01:00.001, answers 401 `SESSION_REUSE` (60.001 s > 60 s), whatever the host clock. | service test |
+| SR-AC5 | SR-BR2 | Given `auth.session_idle_days` = 7, a last refresh at day 10 12:00, and an API host clock 25 hours ahead of Postgres, when a refresh runs at day 16 12:00, then the answer is 200 (6 days < 7). Today the host sees day 17 13:00 (7 days 1 hour) and answers 401 `SESSION_IDLE_EXPIRED`. | service test |
+| SR-AC6 | SR-BR3 | Given a refresh with a token rotated more than 60 s ago, when the transaction commits, then the session has `end_reason REUSE`, and exactly 1 activity entry and 1 notification row exist in the same commit. No write runs after the commit. | service test |
+| SR-AC7 | SR-BR3 | Negative: given the same refresh and a failing notification insert, then the transaction rolls back, the answer is 500, and the session stays live. The next presentation ends it with 1 entry and 1 notification. | service test |
+| SR-AC8 | SR-BR4 | Given a session whose rows the cleanup deleted 10 days ago, when its refresh token is presented, then the answer is 401 `SESSION_ENDED`, and the sign-in page shows the `expired` notice. | service test; QA black box |
+| SR-AC9 | SR-BR4 | Negative: given a refresh token that does not decrypt, or no token, then the answer is 401 with no session code, and the sign-in page shows no notice. | service test |
+| SR-AC10 | SR-BR5 | Given a fresh access token, when a wrong password is sent to the step-up route, the password change, or the settings approval, then each answers 401 with the wrong-password code, and the session stays live. | route test |
+| SR-AC11 | SR-BR5 | Negative: given an access token issued before the account stamp, when the correct password is sent to the step-up route, then the answer is 401 `UNAUTHORIZED`, not the wrong-password code. | route test |
+
+## SR Abuse cases
+
+| ID | Abuse | Actor and method | Expected | Rule | Example |
+|---|---|---|---|---|---|
+| SR-AB1 | Token survives a revocation | A token issued in the millisecond of a stamp is replayed after a role change or a password change | 401 | SR-BR1 | SR-AC1 |
+| SR-AB2 | Clock skew as a replay window | A host with a slow clock widens the grace window for a stolen token | The window is 60 s of the Postgres clock | SR-BR2 | SR-AC3, SR-AC4 |
+| SR-AB3 | Silent theft | A crash after the reuse end drops the security notice | The end and the notice commit together | SR-BR3 | SR-AC6 |
+| SR-AB4 | Password oracle | The new code tells a wrong password from a right one | No new information: the message already says "Kata sandi salah"; the step-up limit (SP-BR19) stays | SR-BR5 | SR-AC10 |
+
+## SR Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | SR Problem and impact |
+| C2 | Actors, permissions, scope | Clear | No permission change; every account; SP actors above |
+| C3 | Scope and non-goals | Clear | User Q1, Q4 |
+| C4 | Rules and examples | Clear | SR-BR1–SR-BR5, SR-AC1–SR-AC11 |
+| C5 | Data, lifecycle, delete strategy | N/A | No table change; M17 dropped (Q4) |
+| C6 | States and transitions | Clear | SP session states unchanged; SR-BR3 binds the end transition |
+| C7 | UX flow and list mode | N/A | No screen change in this branch (branch C) |
+| C8 | Edge, failure, and abuse cases | Clear | SR-AC7, SR-AC9, SR-AC11, SR Abuse cases |
+| C9 | Integrations and background work | Clear | No new River job (SR-BR3 writes in the transaction) |
+| C10 | Non-functional, privacy, compliance | Clear | SP-BR20 log rules unchanged; no secret in the new code |
+| C11 | Impact on modules and the contract | Clear | `auth`, `me`, `settings`, `platform/devicesession`, `rbac`, OpenAPI (SR-BR4, SR-BR5) |
+| C12 | Terminology | Clear | Terms of the SP section; no new product term |
+| C13 | Completion signal | Clear | SR-AC rows as tests; QA black box SR-AC8 |
+
+## SR Clarifications
+
+### Session 2026-12-26
+
+- Q1 → split the retro scope: A (this branch) refresh core and contract; B cleanup audit (M2, M4); C web, after the contract of A merges.
+- Q2 → the Postgres clock for every refresh decision (SR-BR2).
+- Q3 → the cleanup writes one activity entry per ended session (branch B).
+- Q4 → M17 is out of scope (no defect found).
+- Q5 → a token whose session is gone answers `SESSION_ENDED`; the sign-in page shows the `expired` notice (SR-BR4).
+- Q6 → a wrong password answers 401 with its own code (SR-BR5).
+
+### ASSUMPTION rows (the Ready stop shows them)
+
+- A1: the `expired` notice keeps its current text "Sesi Anda sudah mencapai batas waktu. Masuk lagi untuk melanjutkan."
+  (`login-notice.ts:42-45`). A new text is a web change for branch C.
+- A2: under SR-BR3, a failing notification insert rolls back the reuse end (SR-AC7); the session stays live until the next
+  presentation of the old token ends it.
+
+## SR Ready
+
+PENDING

@@ -21,7 +21,9 @@ Status: discovery (O1). Sections below the roster are written in O1 and O2.
 
 ## Scope input
 
-The deferred items of [`2026-12-24-session-persistence-review-fixes`](2026-12-24-session-persistence-review-fixes.md) → Disposition and
-Follow-up rows, checked at `staging` `f88b809e` in the QA run of 2026-12-26 (`.design-board/qa/session-persistence/deferred.md`):
-H3 (high), M2, M4, M6, M7, M17, M19, M22, M24, M31, M34, M35 (medium), and the QA finding "two act-as toasts on the first `/account` load".
-Out of scope: M13 (deferred by the user, Q2), F8 (real-Redis Lua test), the six low white box findings of the QA run.
+Branch A of three (user answer Q1, 2026-12-26; `docs/modules/auth/README.md` → Change 2026-12-26): H3, M6, M7, M34, and the API
+part of M24 of [`2026-12-24-session-persistence-review-fixes`](2026-12-24-session-persistence-review-fixes.md), checked at `staging`
+`f88b809e` in the QA run of 2026-12-26 (`.design-board/qa/session-persistence/deferred.md`, gitignored).
+Branch B (cleanup audit: M2, M4) and branch C (web: M19, M22, M31, M35, the act-as toast, the BFF part of M24) are PRD rows (`idea`).
+Out of scope: M17 (no defect, Q4), M13 (deferred by the user, Q2 of 2026-12-24), F8, the six low white box findings of the QA run.
+Tracks: API only (no frontend track), so no contract lock fan-out; the contract task comes first (`feature-plan` rule 2).
