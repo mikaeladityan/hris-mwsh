@@ -53,6 +53,14 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| execute | T1 | claude:opus-5.5 | `67d23a48` → `14ab787a` | the T1 Verification commands | 0 | grep exits 1; positive control 1; `check:skills` 0 error; `check:workflow` 0 error; lessons ok; L616 |
+| review DESIGN r1 | T2 | codex:gpt-6.2-astra high | `14ab787a` → `d82c0f60` | `codex exec -s read-only` | 0 | REVISE, F1–F10 accepted ([r1](../reviews/2026-12-26-branch-auto-delete-note-design-r1.md)) |
+| review DESIGN r2 | T2 | codex:gpt-6.2-astra high | `2730bd33` → `d249750c` | `codex exec -s read-only` | 0 | REVISE; 7 accepted, F12 rejected; a probe denied by the agent permissions (force push rule) changed F3 ([r2](../reviews/2026-12-26-branch-auto-delete-note-design-r2.md)) |
+| review DESIGN r3 | T2 | codex:gpt-6.2-astra high | `70a6d1ea` → `0aa1c0ad` | `codex exec -s read-only` | 0 | REVISE, cap 3 reached; F3, F15, F9, F16 accepted ([r3](../reviews/2026-12-26-branch-auto-delete-note-design-r3.md)) |
+| review DESIGN r4 | T2 | codex:gpt-6.2-astra high | `222bfa3e` → `68e3bd00` | `codex exec -s read-only` (scope-limited, review-loop step 7) | 0 | REVISE, F17 accepted ([r4](../reviews/2026-12-26-branch-auto-delete-note-design-r4.md)) |
+| review DESIGN r5 | T2 | codex:gpt-6.2-astra high | `8ccfdabf` | `codex exec -s read-only` (scope-limited) | 0 | APPROVED ([r5](../reviews/2026-12-26-branch-auto-delete-note-design-r5.md)) |
+| self-review ARC | T3 | claude:opus-5.5 | – | workflow docs self-check (`.agents/prompt-review.md`): sentence length, twin files | – | no long sentence; `hapus branch` and `delete_branch_on_merge` twins agree |
+| hand-off | T3 | claude:opus-5.5 | – | `branch-finish`; end stop to the user | – | – |
 
 ## Record
 
