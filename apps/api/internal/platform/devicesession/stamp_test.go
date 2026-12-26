@@ -133,6 +133,40 @@ func TestSRAC1_DevicesessionStampAdvancesPastAStampAheadOfTheClock(t *testing.T)
 	}
 }
 
+// SR-BR1, clock side (QA F4): from a stamp in the past the writer stores the Postgres clock, not the previous stamp + 1 ms
+// and not an older value. The stored stamp lies between two clock reads that surround the writer (millisecond precision).
+func TestSRBR1_DevicesessionStampFollowsTheClockFromAStampInThePast(t *testing.T) {
+	// No newStampEnv: its stamp is ahead of the clock, and the trigger accounts_sessions_revoked_at_monotonic refuses a
+	// lower stamp. The seeded account has no stamp (NULL), so the test sets one in the past.
+	pool := dbtest.Pool(t)
+	dbtest.ResetAccessData(t, pool)
+	dbtest.SeedBase(t, pool, nil)
+	e := &stampEnv{t: t, pool: pool}
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `UPDATE accounts SET sessions_revoked_at = clock_timestamp() - interval '1 hour' WHERE id = 'acc'`); err != nil {
+		t.Fatal(err)
+	}
+	var past bool
+	if err := pool.QueryRow(ctx, `SELECT sessions_revoked_at < clock_timestamp() - interval '59 minutes' FROM accounts WHERE id = 'acc'`).Scan(&past); err != nil || !past {
+		t.Fatalf("the stamp is not in the past: %v, %v", past, err)
+	}
+	var before, after time.Time
+	if err := e.pool.QueryRow(ctx, `SELECT clock_timestamp()::timestamptz(3)`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := devicesession.Stamp(ctx, e.pool, "acc"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := e.pool.QueryRow(ctx, `SELECT clock_timestamp()::timestamptz(3)`).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.readStamp(); got.Before(before.UTC()) || got.After(after.UTC()) {
+		t.Fatalf("stamp = %s, want between %s and %s", got.Format(time.RFC3339Nano), before.UTC().Format(time.RFC3339Nano), after.UTC().Format(time.RFC3339Nano))
+	}
+}
+
 // SR-AC2: a login while the clock is still below R issues `iat` = stamp + 1 ms = R + 2 ms, and that token answers 200.
 func TestSRAC2_LoginIatFollowsTheStampWhileTheClockIsBehind(t *testing.T) {
 	e := newStampEnv(t)

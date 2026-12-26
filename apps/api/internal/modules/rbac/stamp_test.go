@@ -88,6 +88,34 @@ func TestSRAC1_RbacStampAdvancesPastAStampAheadOfTheClock(t *testing.T) {
 	wantError(t, e.do(http.MethodGet, stampRoute, tok, nil), 401, "UnauthorizedError", "")
 }
 
+// SR-BR1, clock side (QA F4): from a stamp in the past the rbac writer stores the Postgres clock, not the previous stamp
+// + 1 ms and not an older value. The stored stamp lies between two clock reads that surround the writer.
+func TestSRBR1_RbacStampFollowsTheClockFromAStampInThePast(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `UPDATE accounts SET sessions_revoked_at = clock_timestamp() - interval '1 hour' WHERE id = $1`, e.superID); err != nil {
+		t.Fatal(err)
+	}
+	var before, after, stamp time.Time
+	if err := e.pool.QueryRow(ctx, `SELECT clock_timestamp()::timestamptz(3)`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+
+	if n, err := store.New(e.pool).StampAccountRevocation(ctx, e.superID); err != nil || n != 1 {
+		t.Fatalf("stamp rows = %d, err = %v", n, err)
+	}
+
+	if err := e.pool.QueryRow(ctx, `SELECT clock_timestamp()::timestamptz(3)`).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(ctx, `SELECT sessions_revoked_at FROM accounts WHERE id = $1`, e.superID).Scan(&stamp); err != nil {
+		t.Fatal(err)
+	}
+	if stamp.Before(before) || stamp.After(after) {
+		t.Fatalf("stamp = %s, want between %s and %s", stamp.UTC().Format(time.RFC3339Nano), before.UTC().Format(time.RFC3339Nano), after.UTC().Format(time.RFC3339Nano))
+	}
+}
+
 // SR-AC2: a login after the rbac stamp, with the clock still below R, issues `iat` = stamp + 1 ms = R + 2 ms, and that
 // token answers 200 on a protected route.
 func TestSRAC2_RbacStampThenLoginIatIsAboveTheStamp(t *testing.T) {
