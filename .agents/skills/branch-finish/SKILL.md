@@ -264,10 +264,11 @@ Then the branch:
 - Setting on, tracking answer `2`: when the branch does not exist, restore it at the head SHA
   (`github-tracking` → Branch cleanup). When it exists at the head SHA, do nothing. When it exists
   at another SHA, report that SHA. Keep the branch.
-- Setting off: when the branch exists at the head SHA, ask `hapus branch?`. On `ya`, run
-  `git push --force-with-lease=refs/heads/<branch>:<head sha> origin :refs/heads/<branch>`.
-  That answer is the go-ahead that the Never list requires. The lease refuses the delete when a new
-  commit arrived; report the refusal. When the branch does not exist, do not ask.
+- Setting off: when the branch exists at the head SHA, ask `hapus branch?`. That answer is the
+  go-ahead that the Never list requires. On `ya`, run step 2 again. When the branch is still at the
+  head SHA, run `git push origin --delete <branch>`. Otherwise, report the new SHA and keep the
+  branch. When the branch does not exist, do not ask. Do not use `--force-with-lease`: the agent
+  permissions deny every `git push --force*` command.
 - The local branch: ask the user. On `ya`, switch every worktree away from it. Then run
   `git branch -d <branch>`.
 
