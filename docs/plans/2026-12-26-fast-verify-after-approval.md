@@ -15,7 +15,7 @@ Modules: `-`
 Flow §7 already lists `verify` as a ledger `Stage`. `branch-finish` §1 already puts the Fast verify output in the PR body.
 
 1. Flow §2.1: `## Record` holds the task Verification output of the implementation tasks.
-   With a reviewer, commit it before the first round and update it after a `REVISE`.
+   With a reviewer, commit it before the first round. After a `REVISE`, update the affected lines.
    With reviewer `none`, write it after the task checks. The full verify output goes in a `verify` ledger row and the PR.
 2. Template `plan-mini.md` → `## Record` note: the same rule for Fast; Bug points to `bug-fix` §8.
 3. `branch-finish` §1 Fast line: add the `verify` ledger row. §2, Fast only: a commit that only adds ledger rows keeps the verify result.
@@ -63,4 +63,5 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | task | T1 | claude:opus-5.5 | `c24371f9` → `08b19afe` | the T1 Verification commands | 0 | no match; 1 hit per file; `check:skills` 0 error; `check:workflow` 0 error |
 | review-DESIGN | r1 | codex:gpt-6.2-astra high | `004e993c` → `6bb2b3c1` | `codex exec -s read-only` | REVISE on `004e993c`; 0 high, 4 medium | [r1](../reviews/2026-12-26-fast-verify-after-approval-design-r1.md); no lesson: wording and scope findings, fixed at the source |
-| review-DESIGN | r2 | codex:gpt-6.2-astra high | `6bb2b3c1` → this commit | `codex exec -s read-only` | REVISE on `6bb2b3c1`; 0 high, 1 medium | [r2](../reviews/2026-12-26-fast-verify-after-approval-design-r2.md); no lesson: scope finding, fixed at the source |
+| review-DESIGN | r2 | codex:gpt-6.2-astra high | `6bb2b3c1` → `74d2f9c5` | `codex exec -s read-only` | REVISE on `6bb2b3c1`; 0 high, 1 medium | [r2](../reviews/2026-12-26-fast-verify-after-approval-design-r2.md); no lesson: scope finding, fixed at the source |
+| review-DESIGN | r3 | codex:gpt-6.2-astra high | `74d2f9c5` → this commit | `codex exec -s read-only` | APPROVED on `74d2f9c5`; 0 high, 0 medium; 1 low (F8) fixed | [r3](../reviews/2026-12-26-fast-verify-after-approval-design-r3.md); no lesson: wording |
