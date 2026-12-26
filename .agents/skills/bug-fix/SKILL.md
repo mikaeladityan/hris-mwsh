@@ -166,11 +166,12 @@ this order:
 2. **CODE.** The builder never closes it on its own fix. Send the diff to the reviewer named in
    the `start-feature` step 0 line (another model family) with `.agents/prompt-review.md`,
    stage CODE, launched read-only with the reviewer row of
-   `orchestrator/references/transports.md`, the plan mini as `Plan`, and the bug report (§8 format, written
-   now) as `Bug report`. OpenCode is never valid. When the reviewer row has no `pass` for the
-   installed CLI version, run its reviewer probe (`transports.md` §4) first; a `partial` or
+   `orchestrator/references/transports.md`, the plan mini as `Plan`, and the bug report as
+   `Bug report`. Write and commit the report (§8) before the round. OpenCode is never valid.
+   When the reviewer row has no `pass` for the installed CLI version, run its reviewer probe (`transports.md` §4) first; a `partial` or
    `fail` row is not valid.
    Save each round in `docs/reviews/<date>-<topic>-code-branch-r<n>.md` with the dispositions.
+   Add one `review-CODE` ledger row per round (`orchestrator/references/review-loop.md` → Ledger row per round).
    - `bugfix`: the normal loop (`orchestrator/references/review-loop.md`), review cap 5.
    - `hotfix`: the same loop, review cap 2. If round 2 is not `APPROVED`, stop and report to the
      user. The user decides: ship with the open findings listed in the PR (readiness at most
@@ -181,12 +182,23 @@ this order:
 
 ## 8. Report
 
-This is the one close-out of a Bug job (`lessons-learned` → Close-out). `branch-finish` §3 does
-not run it again. Run it before the report. The report ends with its `Lessons:` line: the lesson
-ids, or `none` with the reason. Add `Fold due: N active lessons` when `check` warns.
+The CODE approval covers the plan text up to `## Ledger` (`POLICY.md` → Manual merge rule, item 3).
+So the report is complete before the CODE round that approves it:
 
-With the §7 affected-test and typecheck runs, any reruns after security fixes, and the final
-security output in hand, write the report into the plan mini's `## Record`:
+1. Write the report into the plan mini's `## Record` after the §7 security gate. Commit it before the
+   first CODE round.
+2. Update it in the fix commit before each later round, when the fix changes a line.
+3. After the final `APPROVED`, do not edit `## Record`. Add only ledger rows and review files. A
+   lesson or a report change after the `APPROVED` needs a new CODE round.
+4. Reviewer `none` (the user said so): write the report before `branch-finish`. No approval applies.
+
+This is the one close-out of a Bug job (`lessons-learned` → Close-out). `branch-finish` §3 does
+not run it again. Run it before each report commit of step 1 or 2. The report ends with its
+`Lessons:` line: the lesson ids, or `none` with the reason. Add `Fold due: N active lessons` when
+`check` warns.
+
+Use the §7 affected-test and typecheck runs, any reruns after security fixes, and the final
+security output. Write the report in this format:
 
 ```markdown
 Bug: <symptom>
@@ -195,7 +207,7 @@ Fix: <what changed> (<commit>)
 Test: <test name> — failed before, passes after (outputs attached)
 Verification: <§7 affected tests and typecheck, reruns after security fixes, final security scan output; the full gate follows in `branch-finish` §2; note unavailable steps>
 Security: <findings and dispositions, or "none — checked: <what>">
-Review: <docs/reviews/... file and verdict, or "none (user decision)">
+Review: <"CODE review: the review-CODE rows in ## Ledger", or "none (user decision)">
 Related risks: <sibling cases not covered, if any>
 Lessons: <L0NN[, L0NN] | none — <reason: a one-step slip, a product decision>>
 ```
