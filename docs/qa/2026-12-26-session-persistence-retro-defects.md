@@ -3,9 +3,9 @@
 - Branch: `bugfix/session-persistence-retro-defects`
 - Plan: `docs/plans/2026-12-26-session-persistence-retro-defects.md`
 - Module docs: `docs/modules/auth/` → README "Change 2026-12-26", `api.md`, `flow.md`, `data.md`
-- Tested code commit: `9591be4b` — the last commit that changes code is `13b37409` (fix 8, tests). The test-based rows were mapped at `fc21b475`; every later code change is tests only (QA fixes 6, 7, 8) and each was rerun by the orchestrator. The report commit is later (L384).
+- Tested code commit: `fe268223` — the last commit that changes code is `64c81fd0` (QA fix 9). The test-based rows were mapped at `fc21b475`; every later code change is tests only (QA fixes 6, 7, 8) or the reviewed QA fix 9 (Q3), and each was rerun by the orchestrator. The report commit is later (L384).
 - QA holder: Mikael (white box and live run by claude:opus-5.5 agents; reports checked by the orchestrator) · Mode: solo
-- Result: PENDING (user black box sign-off). Every BB and WB row is PASS, and no high or medium finding is open.
+- Result: PASS. Every BB and WB row is PASS, no finding is open, and the user signed the black box part (2026-12-26).
 
 ## Black box
 
@@ -63,6 +63,7 @@ Test-based rows: Steps and Expected come from `docs/modules/auth/README.md` → 
 | `docs/reviews/2026-12-26-session-persistence-retro-defects-code-branch-r4.md` | `ecc58ee8` (whole branch, QA fix 6) | APPROVED (0 high, 0 medium) | None |
 | `docs/reviews/2026-12-26-session-persistence-retro-defects-code-branch-r5.md` | `0466ff74` (whole branch, QA fix 7) | REVISE (1 medium) | None: F1 fixed in fix 8 (`13b37409`) |
 | `docs/reviews/2026-12-26-session-persistence-retro-defects-code-branch-r6.md` | `9591be4b` (whole branch, fix 8, scope-limited after the cap) | APPROVED (0 high, 0 medium) | None |
+| `docs/reviews/2026-12-26-session-persistence-retro-defects-code-branch-r7.md` | `fe268223` (whole branch, QA fix 9, user decision) | APPROVED (0 high, 0 medium) | None |
 
 ## Findings
 
@@ -70,10 +71,10 @@ Test-based rows: Steps and Expected come from `docs/modules/auth/README.md` → 
 |---|---|---|---|
 | Q1 | Low | The security evidence did not cover the production commits after T12 (`cfd91c61`, `729e710f`, `388ba781`, `dbc5f014`, `7cb79aba`). | fixed in `c4b1b038` and `4c519345` (re-review, no finding; check:security PASS) |
 | Q2 | Low | SR-AB4: the reauth and the approval wrong-password tests did not assert the message "Kata sandi salah". | fixed in `8fb0c0ca` (CODE review r4 APPROVED) |
-| Q3 | Low | `recordEnd` (`apps/api/internal/modules/auth/service.go:557-560`) writes no activity entry when the account row is gone; no test reaches that branch. It cannot run during a refresh: `refresh_tokens.account_id` is ON DELETE CASCADE (`apps/api/migrations/00001_hris_init.sql:222`) and the account delete takes the same lock (security evidence, check (a)). | open (the user decides at the sign-off) |
-| Q4 | Low | Weak spots that change no result: the skewed host clock is tested for the idle end only on the 200 side (SR-AC5); the rbac writer's clock side of SR-BR1 is asserted as `NOT NULL` in `TestAccountAssignAssignsRoleAndKeepsTheSession` (the exact value is asserted in the SR-AC1 stamp tests); SR-AC6 does not observe "no write after the commit" itself (SR-AC7 does, by rollback). | open: the SR-AC6 part is fixed (`449d722e`, `13b37409`) and the rbac clock part is fixed (`290aeba3`); the idle 200-side part waits for the user at the sign-off |
+| Q3 | Low | `recordEnd` (`apps/api/internal/modules/auth/service.go:557-560`) writes no activity entry when the account row is gone; no test reaches that branch. It cannot run during a refresh: `refresh_tokens.account_id` is ON DELETE CASCADE (`apps/api/migrations/00001_hris_init.sql:222`) and the account delete takes the same lock (security evidence, check (a)). | fixed in `5bbc8e23` (user decision at the sign-off: the end rolls back with 500; test `TestSRBR3_RecordEndFailsWhenTheAccountIsGoneAndWritesNoActivity`) |
+| Q4 | Low | Weak spots that change no result: the skewed host clock is tested for the idle end only on the 200 side (SR-AC5); the rbac writer's clock side of SR-BR1 is asserted as `NOT NULL` in `TestAccountAssignAssignsRoleAndKeepsTheSession` (the exact value is asserted in the SR-AC1 stamp tests); SR-AC6 does not observe "no write after the commit" itself (SR-AC7 does, by rollback). | fixed: SR-AC6 in `449d722e` and `13b37409`, the rbac clock side in `290aeba3`, the idle 401 side in `64c81fd0` (`TestSRAC5_IdleEndUsesTheDecisionTimeWhenTheHostClockIsBehind`) |
 
 ## Sign-off
 
 - QA: Mikael (QA position; agents claude:opus-5.5), 2026-12-26
-- Black box (solo mode: the user): SIGNED by Mikael Aditya N on 2026-12-26 (end stop answer "Ya, black box OK"). Q3 and Q4: the user chose to fix them before the PR (QA fix 9).
+- Black box (solo mode: the user): SIGNED by Mikael Aditya N on 2026-12-26 (end stop answer "Ya, black box OK"). Q3 and Q4: the user chose to fix them before the PR; fixed in QA fix 9 and approved by CODE review r7.

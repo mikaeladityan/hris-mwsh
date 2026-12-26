@@ -205,3 +205,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | qa | end stop | claude:opus-5.5 | `d3826d03` | – | – | user: black box OK (signed); Q3 and Q4 to be fixed before the PR (QA fix 9) |
 | launch | QA fix 9 | claude:sonnet (Orca worker) | `a6ff401e` | worker-start, spec /tmp/sp-retro/spec-fix9.md | – | Q3 recordEnd gone account → error; Q4 idle 401 side with a skewed host |
 | fix | QA fix 9 | claude:sonnet (Orca worker) | `a6ff401e` → `64c81fd0`, merged at `005571f9` | go test auth; api gate | 0 | Q3: `recordEnd` returns an error for a gone account (RED then GREEN, `5bbc8e23`); Q4: idle 401 side with the host 25 h behind (mutation: 200), `64c81fd0`; the orchestrator reran 3 tests: PASS |
+| review-CODE branch | r7 | codex:gpt-6.2-astra high | `fe268223` | `codex exec -s read-only` (scope-limited, user decision) | APPROVED on `fe268223`; 0 high, 0 medium | [r7](../reviews/2026-12-26-session-persistence-retro-defects-code-branch-r7.md) |
+| hand-off | T19 | claude:opus-5.5 | – | – | – | QA report Result PASS; the user signed the black box part; next: branch-finish |
