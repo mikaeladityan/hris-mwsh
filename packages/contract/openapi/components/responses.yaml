@@ -4,8 +4,15 @@ Unauthorized:
     No BFF credential, no bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations
     also use it for bad credentials and refresh failures. A refresh failure carries a stable `code` (session
     persistence SP-BR17): `SESSION_IDLE_EXPIRED`, `SESSION_ABSOLUTE_EXPIRED`, `SESSION_REUSE`,
-    `SESSION_REMOTE_ENDED`, `SESSION_PASSWORD_CHANGED`, or `SESSION_ENDED` (revoked, reason unknown). The
-    messages keep their text.
+    `SESSION_REMOTE_ENDED`, `SESSION_PASSWORD_CHANGED`, or `SESSION_ENDED` (revoked, reason unknown). A readable
+    refresh token whose refresh row or session no longer exists answers `SESSION_ENDED` only for an active account
+    (SR-BR4); a missing or inactive account answers `UNAUTHORIZED`. A refresh failure carries a session code only
+    when the API can tell why the session ended. These refresh
+    401s carry no session code (`UNAUTHORIZED`): a refused BFF credential (before any token check), no token in
+    the body and none in the cookie, a token that does not decrypt, a row whose account or family differs from
+    the token claims, and a missing or inactive account. A wrong password on the three password-entry operations
+    (`meReauth`, `meChangePassword`, `settingsApproveChange`) answers `PASSWORD_INCORRECT` (SR-BR5); a stale or
+    missing access token on them keeps `UNAUTHORIZED`. The messages keep their text.
   content:
     application/json:
       schema:

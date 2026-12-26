@@ -71,6 +71,9 @@ type service struct {
 	tokens *platformauth.Tokens
 	cfg    config.Config
 	now    func() time.Time
+	// decide reads the decision time of a refresh under the account lock: the Postgres clock, rounded to the
+	// millisecond (SR-BR2). A test replaces it.
+	decide func(ctx context.Context, d devicesession.DBTX) (time.Time, error)
 	log    *slog.Logger
 	// activity writes the LOGIN and LOGOUT entries (platform/activity).
 	activity *activity.Writer
@@ -82,6 +85,9 @@ type service struct {
 	pusher *notify.Pusher
 	// verify is the one password check of a login. A test gives a counting check (AC89).
 	verify passwordVerifier
+	// afterFirstRead runs in Refresh after the first read of the token row and before the account lock. Only a test
+	// sets it: it removes the row in the gap between the two reads (SR-AC8).
+	afterFirstRead func(ctx context.Context)
 	// links writes the account link table (platform/accountlink). A test gives a fixed clock.
 	links *accountlink.Links
 	// limiter counts the redeems per client IP (AA-BR6).
@@ -92,7 +98,7 @@ type service struct {
 type passwordVerifier func(hash, plain string) (bool, error)
 
 func newService(d deps.Deps) *service {
-	s := &service{pool: d.Pool, rdb: d.Redis, tokens: d.Tokens, cfg: d.Config, now: d.Now, log: d.Logger, pusher: d.Pusher, verify: platformauth.VerifyPassword}
+	s := &service{pool: d.Pool, rdb: d.Redis, tokens: d.Tokens, cfg: d.Config, now: d.Now, decide: devicesession.DecisionTime, log: d.Logger, pusher: d.Pusher, verify: platformauth.VerifyPassword}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -258,9 +264,41 @@ type refreshState struct {
 	// denied is the 401 to answer after the transaction committed. The transaction commits first when the state
 	// changed (a session ended), so the end is never lost.
 	denied *httpx.AppError
-	// ended names the reason when this call ended the session, so the caller writes the activity entry.
+	// ended names the reason when this call ended the session, so the caller writes the activity entry in the same transaction.
 	ended string
 	label string
+	// at is the decision time of the refresh that ended the session (SR-BR2). The push settings version of the end
+	// notification is picked by its date, never by the host clock.
+	at time.Time
+}
+
+func notRecognized() *httpx.AppError { return httpx.Unauthorized("Refresh token not recognized", "") }
+
+// rowGone answers a readable token whose refresh row no longer exists (SR-BR4). The cleanup deleted the row and its
+// session, so the session ended: SESSION_ENDED. A token of a missing or inactive account has no code (SR-BR4): the
+// account delete removed the rows, and an inactive account has no session to report. The error is the 401, or a read error.
+func rowGone(ctx context.Context, d devicesession.DBTX, claims platformauth.RefreshClaims) error {
+	active, err := accountIsActive(ctx, d, claims.Sub)
+	switch {
+	case err != nil:
+		return fmt.Errorf("auth: read account of a deleted token row: %w", err)
+	case active:
+		// The code is SESSION_ENDED; the message keeps its old text, as the contract says (T12 F1).
+		return httpx.Unauthorized("Refresh token not recognized", "SESSION_ENDED")
+	}
+	return notRecognized()
+}
+
+// accountIsActive reads the account status. A missing account is not active and is no error.
+func accountIsActive(ctx context.Context, d devicesession.DBTX, id string) (bool, error) {
+	acc, err := devicesession.Account(ctx, d, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return isActive(acc.Status), nil
 }
 
 func pgTime(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
@@ -281,10 +319,17 @@ func (s *service) Refresh(ctx context.Context, raw, attemptID string, dev Device
 	}
 	rec, err := store.New(s.pool).GetRefreshTokenByJTI(ctx, claims.JTI)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return RefreshResult{}, httpx.Unauthorized("Refresh token not recognized", "")
+		return RefreshResult{}, rowGone(ctx, s.pool, claims)
 	}
 	if err != nil {
 		return RefreshResult{}, fmt.Errorf("auth: read refresh token: %w", err)
+	}
+	// SR-BR4: a row of another account or family is no proof about this token. Nothing changes: the row and its session stay.
+	if rec.AccountID != claims.Sub || rec.FamilyID != claims.FID {
+		return RefreshResult{}, notRecognized()
+	}
+	if s.afterFirstRead != nil {
+		s.afterFirstRead(ctx)
 	}
 
 	var st refreshState
@@ -295,13 +340,14 @@ func (s *service) Refresh(ctx context.Context, raw, attemptID string, dev Device
 		}
 		var err error
 		st, err = s.decideRefresh(ctx, tx, claims, attemptID, dev)
-		return err
+		if err != nil || st.ended == "" {
+			return err
+		}
+		// SR-BR3: the end, its activity entry, its notification, and its push job commit together or not at all.
+		return s.recordEnd(ctx, tx, rec.AccountID, st)
 	})
 	if err != nil {
 		return RefreshResult{}, err
-	}
-	if st.ended != "" {
-		s.afterEnd(ctx, rec.AccountID, st)
 	}
 	if st.denied != nil {
 		return RefreshResult{}, st.denied
@@ -313,11 +359,19 @@ func (s *service) Refresh(ctx context.Context, raw, attemptID string, dev Device
 // commits what it changed.
 func (s *service) decideRefresh(ctx context.Context, tx pgx.Tx, claims platformauth.RefreshClaims, attemptID string, dev Device) (refreshState, error) {
 	q := store.New(tx)
-	now := s.now()
+	// SR-BR2: one clock read under the account lock. Every compare and write of this refresh uses it.
+	now, err := s.decide(ctx, tx)
+	if err != nil {
+		return refreshState{}, err
+	}
 	// The token is read again under the lock: a refresh that waited for it may have rotated the token.
 	cur, err := q.GetRefreshTokenByJTI(ctx, claims.JTI)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (cur.AccountID != claims.Sub || cur.FamilyID != claims.FID)) {
-		return refreshState{}, httpx.Unauthorized("Refresh token not recognized", "")
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Nothing changed: the answer is the 401, and the transaction rolls back.
+		return refreshState{}, rowGone(ctx, tx, claims)
+	}
+	if err == nil && (cur.AccountID != claims.Sub || cur.FamilyID != claims.FID) {
+		return refreshState{denied: notRecognized()}, nil
 	}
 	if err != nil {
 		return refreshState{}, fmt.Errorf("auth: read refresh token: %w", err)
@@ -325,6 +379,14 @@ func (s *service) decideRefresh(ctx context.Context, tx pgx.Tx, claims platforma
 	sess, err := q.GetAuthSessionByFamily(ctx, cur.FamilyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// A family that the backfill skipped: no row means no session (data.md → Rollback).
+		// SR-BR4: an inactive or missing account has no session to report, so its answer has no session code.
+		active, err := accountIsActive(ctx, tx, claims.Sub)
+		if err != nil {
+			return refreshState{}, fmt.Errorf("auth: read account of a missing session: %w", err)
+		}
+		if !active {
+			return refreshState{denied: notRecognized()}, nil
+		}
 		return refreshState{denied: endedError("")}, nil
 	}
 	if err != nil {
@@ -412,7 +474,7 @@ func (s *service) endSession(ctx context.Context, q *store.Queries, cur store.Ge
 	if reason == devicesession.ReasonAccountInactive {
 		denied = invalidCredentials()
 	}
-	return refreshState{denied: denied, ended: reason, label: sess.DeviceLabel}, nil
+	return refreshState{denied: denied, ended: reason, label: sess.DeviceLabel, at: now}, nil
 }
 
 // rotation holds what the rotate and the grace answer need beyond the token rows.
@@ -442,15 +504,15 @@ func (s *service) rotate(ctx context.Context, tx pgx.Tx, q *store.Queries, cur s
 	if n == 0 {
 		return s.endSession(ctx, q, cur, sess, devicesession.ReasonReuse, r.now)
 	}
-	issuedAt, err := devicesession.IssuedAt(ctx, tx, cur.AccountID, r.now)
+	issuedAt, err := devicesession.IssuedAtFrom(ctx, tx, cur.AccountID, r.now)
 	if err != nil {
 		return refreshState{}, err
 	}
 	newJTI := platformauth.NewJTI()
 	newExpiry := devicesession.EarlierOf(r.now.Add(r.limits.Idle()), r.absoluteEnd)
-	newID, err := devicesession.InsertRefreshToken(ctx, tx, devicesession.RefreshRow{
+	newID, err := devicesession.InsertRotatedRefreshToken(ctx, tx, devicesession.RefreshRow{
 		JTI: newJTI, FamilyID: cur.FamilyID, AccountID: cur.AccountID, ExpiresAt: newExpiry, Device: r.dev, AttemptHash: attemptHash(r.attemptID),
-	})
+	}, r.now)
 	if err != nil {
 		return refreshState{}, err
 	}
@@ -478,7 +540,7 @@ func (s *service) grace(ctx context.Context, tx pgx.Tx, q *store.Queries, t1 sto
 	if errors.Is(err, pgx.ErrNoRows) || !isActive(row.Status) {
 		return refreshState{denied: invalidCredentials()}, nil
 	}
-	issuedAt, err := devicesession.IssuedAt(ctx, tx, t1.AccountID, r.now)
+	issuedAt, err := devicesession.IssuedAtFrom(ctx, tx, t1.AccountID, r.now)
 	if err != nil {
 		return refreshState{}, err
 	}
@@ -487,27 +549,32 @@ func (s *service) grace(ctx context.Context, tx pgx.Tx, q *store.Queries, t1 sto
 	return refreshState{result: session}, err
 }
 
-// afterEnd writes what follows an end that a refresh made: the activity entry, and for reuse one notification to the
-// account (SP-BR5, SP-BR20). Both are best effort: the end is committed already and the 401 does not wait on them.
-func (s *service) afterEnd(ctx context.Context, accountID string, st refreshState) {
-	email, err := store.New(s.pool).GetAccountEmail(ctx, accountID)
+// recordEnd writes what belongs to an end that a refresh made, in the transaction of that end: the activity entry, and
+// for reuse one notification row with its push job (SR-BR3, SP-BR5, SP-BR20; J02). An error rolls the whole end back:
+// the answer is 500, and the next presentation of the token ends the session again. An account that is gone is such
+// an error: the end never commits without its activity entry.
+func (s *service) recordEnd(ctx context.Context, tx pgx.Tx, accountID string, st refreshState) error {
+	email, err := store.New(tx).GetAccountEmail(ctx, accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The account is gone: the entry has no actor email. The end must not commit without its entry (SR-BR3).
+		return fmt.Errorf("auth: the account of an ended session is gone: %w", err)
+	}
 	if err != nil {
-		s.log.ErrorContext(ctx, "could not read the account of an ended session", "error", err.Error())
-		return
+		return fmt.Errorf("auth: read the account of an ended session: %w", err)
 	}
 	if text, ok := endActivity[st.ended]; ok {
-		s.logActivity(ctx, email, activity.Logout, text)
+		if err := s.activity.LogAsTx(ctx, tx, email, "", activity.Logout, text); err != nil {
+			return fmt.Errorf("auth: write the end activity: %w", err)
+		}
 	}
 	if st.ended != devicesession.ReasonReuse {
-		return
+		return nil
 	}
-	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		return s.pusher.InsertAndPush(ctx, tx, s.now(), []string{accountID},
-			"Sesi dihentikan demi keamanan", "Sesi di "+st.label+" dihentikan demi keamanan.", "/me")
-	})
-	if err != nil {
-		s.log.ErrorContext(ctx, "could not write the reuse notification", "error", err.Error())
+	if err := s.pusher.InsertAndPush(ctx, tx, st.at, []string{accountID},
+		"Sesi dihentikan demi keamanan", "Sesi di "+st.label+" dihentikan demi keamanan.", "/me"); err != nil {
+		return fmt.Errorf("auth: write the reuse notification: %w", err)
 	}
+	return nil
 }
 
 // Logout revokes the whole family of the refresh token and returns the email of the account for the

@@ -60,6 +60,25 @@ If the stored `absolute_expires_at` is later than `started_at + the current limi
 
 ---
 
+# Session persistence retro defects — API (change 2026-12-26, implemented (`docs/plans/2026-12-26-session-persistence-retro-defects.md`))
+
+Rules: `README.md` → Change 2026-12-26 (SR-BR4, SR-BR5). No new endpoint, no new field, no status change: each change adds a
+stable `code` to an existing 401 (H06: additive; ADR 0032: the spec text follows the behavior).
+
+| Method | Path | Change | 401 codes after the change |
+|---|---|---|---|
+| POST | `/api/auth/refresh` | A readable refresh token whose refresh row or session no longer exists (for example deleted by the cleanup) answers `SESSION_ENDED` | `SESSION_IDLE_EXPIRED`, `SESSION_ABSOLUTE_EXPIRED`, `SESSION_REUSE`, `SESSION_REMOTE_ENDED`, `SESSION_PASSWORD_CHANGED`, `SESSION_ENDED`; `UNAUTHORIZED` with no session code for: no token in the body and none in the cookie, a token that does not decrypt, a row whose account or family differs from the token claims, a missing or inactive account (unchanged), and a refused BFF credential (before any token check) |
+| POST | `/api/app/me/reauth` | A wrong password answers `PASSWORD_INCORRECT` | `PASSWORD_INCORRECT`; `SESSION_ENDED` (the session ended during the check, unchanged); `UNAUTHORIZED` (a stale or missing access token); `ACT_AS_ENDED` (from `Authenticate` when the act-as session ended, for example an expired act-as token; unchanged) |
+| PATCH | `/api/app/me/password` | A wrong current password answers `PASSWORD_INCORRECT` | `PASSWORD_INCORRECT`; `UNAUTHORIZED` (a stale or missing access token); `ACT_AS_ENDED` (from `Authenticate` when the act-as session ended, for example an expired act-as token; unchanged) |
+| POST | `/api/app/settings/changes/{changeId}/approve` | A wrong password answers `PASSWORD_INCORRECT` (settings `api.md` → Error cases) | `PASSWORD_INCORRECT`; `UNAUTHORIZED` (a stale or missing access token); `ACT_AS_ENDED` (from `Authenticate` when the act-as session ended, for example an expired act-as token; unchanged) |
+
+Contract text (`packages/contract/openapi/`): `components/responses.yaml` → `Unauthorized` lists the refresh codes, says which
+refresh 401s carry no session code, and adds `PASSWORD_INCORRECT` for the three password-entry operations. `paths/auth.yaml`
+(refresh) and the operations of the three routes repeat the case in their 401 text. Messages keep their text.
+
+The BFF use of `PASSWORD_INCORRECT` (keep the session only for that code; refresh once and retry once for any other 401) is
+branch C (PRD row "Session persistence web fixes (C)"). Until then the BFF keeps `keepSessionOn401`, so nothing regresses.
+
 # Account links — API (change 2026-12-24, implemented)
 
 After the contract lock, the source of truth is the OpenAPI files (`packages/contract/openapi/paths/auth.yaml`, `employee.yaml`, `user.yaml`). This section lists the delta. Rules: [README.md](README.md) → AA-BR1 to AA-BR20.

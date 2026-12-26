@@ -216,11 +216,27 @@ func (s *service) reauth(ctx context.Context, accountID, family, password string
 	if err != nil {
 		return contract.ResponseMeReauth{}, fmt.Errorf("me: read password: %w", err)
 	}
-	if valid, _ := platformauth.VerifyPassword(stored.Password, password); !valid {
-		s.logActivity(ctx, activity.Update, "Step-up password check failed")
-		return contract.ResponseMeReauth{}, httpx.Unauthorized("Kata sandi salah", "")
+	valid, verifyErr := platformauth.VerifyPassword(stored.Password, password)
+	if verifyErr != nil {
+		// A stored hash that cannot be parsed is a server fault, never a wrong password.
+		return contract.ResponseMeReauth{}, fmt.Errorf("me: verify password: %w", verifyErr)
 	}
 	now := s.now()
+	if !valid {
+		// SR-BR5: a session that ended during the reauth keeps SESSION_ENDED, with a wrong password too.
+		_, err := s.q().GetCallerSessionReauth(ctx, store.GetCallerSessionReauthParams{
+			FamilyID: family, AccountID: accountID, Now: pgtype.Timestamptz{Time: now, Valid: true},
+		})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			s.logActivity(ctx, activity.Update, "Step-up password check refused: session ended")
+			return contract.ResponseMeReauth{}, httpx.Unauthorized("Session ended", "SESSION_ENDED")
+		case err != nil:
+			return contract.ResponseMeReauth{}, fmt.Errorf("me: read session: %w", err)
+		}
+		s.logActivity(ctx, activity.Update, "Step-up password check failed")
+		return contract.ResponseMeReauth{}, httpx.Unauthorized("Kata sandi salah", httpx.CodePasswordIncorrect)
+	}
 	n, err := s.q().SetSessionReauth(ctx, store.SetSessionReauthParams{
 		ReauthAt: pgtype.Timestamptz{Time: now, Valid: true}, FamilyID: family, AccountID: accountID,
 	})

@@ -388,10 +388,10 @@ SET role_id = @role_id, updated_at = now() AT TIME ZONE 'UTC'
 WHERE id = @id;
 
 -- name: StampAccountRevocation :execrows
--- BR3: the revocation time comes from the Postgres clock, in the transaction that holds the account lock.
--- The trigger accounts_sessions_revoked_at_monotonic keeps it from going down.
+-- BR3, SR-BR1: the revocation time comes from the Postgres clock, and is at least the previous stamp + 1 ms, in the
+-- transaction that holds the account lock. The trigger accounts_sessions_revoked_at_monotonic keeps it from going down.
 UPDATE accounts
-SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
+SET sessions_revoked_at = GREATEST(sessions_revoked_at + interval '1 millisecond', clock_timestamp())
 WHERE id = $1;
 
 -- Company access list (ADR 0035 §2) ----------------------------------------------------------------

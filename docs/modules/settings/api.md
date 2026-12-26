@@ -126,7 +126,7 @@ version. The client reads the status code, not a flag, to choose the next screen
 
 | Status | `code` | When |
 |---|---|---|
-| 401 | `UNAUTHORIZED` | Approve with a wrong password (BR16, AC22); the session stays |
+| 401 | `PASSWORD_INCORRECT` | Approve with a wrong password (BR16, AC22); the session stays (change 2026-12-26, `docs/modules/auth/README.md` → SR-BR5) |
 | 403 | `FORBIDDEN` | Missing key; a global, division, position, or employee type write without `company:access:all` (BR27, AC33, AC44; `flow.md` → Scope write rule); maker decides own change (BR15, AC21); create or delete a company without `company:access:all` |
 | 403 | `ACT_AS_BLOCKED` | During act-as: approve, reject, a sensitive parameter write, a workflow or template version (BR37, AC49, AC50) |
 | 404 | `NOT_FOUND` | Unknown key or id; a company-bound row or scope target outside the actor's scope (BR26, AC32) |

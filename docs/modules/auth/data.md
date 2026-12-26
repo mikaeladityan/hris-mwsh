@@ -70,6 +70,9 @@ Data rules:
 - Clock source: the time is `clock_timestamp()` of Postgres, read after the account lock. Login and refresh take
   `iat` from the same clock under the same lock, as `GREATEST(clock_timestamp(), sessions_revoked_at + 1 ms)`
   (plan BR4b). The API host clock never orders a revocation against a token.
+- Each stamp moves at least 1 ms: `GREATEST(sessions_revoked_at + 1 ms, clock_timestamp())` (change 2026-12-26, SR-BR1,
+  implemented). Without it, a stamp in the same millisecond as an `iat` of stamp + 1 ms stays below that `iat`, and the token
+  survives the revocation (retro H3). No schema change: the trigger above still keeps the larger value.
 - The writers take the time under the account lock, in the same transaction as their own write (L168):
   - password change (`me`);
   - password reset, role change, and suspend (`user`);
@@ -186,7 +189,7 @@ family that has none. Stale `last_seen_at` values are fine.
 
 **Security rollback (the new build has a security bug).** The soft rollback above leaves the sessions the bug may have affected. The runbook then adds one fixed SQL step in a single transaction. **Mandatory precondition (review d4-F1): no API instance, new or old, serves traffic while the SQL runs.** Order: (1) the BFF is rolled back first as in the soft rollback; (2) **stop every new API instance and confirm that none is running** (the process list and the health check of each host answer "down"; a refresh that is still in flight commits or aborts before its process ends, so wait for the drain); (3) run the SQL below; (4) run the check below; (5) only then start the old API. A refresh cannot commit after the SQL, so no token escapes the revoke and the stamp. The drain is not optional; without it the step does not give the guarantee, and the runbook says so:
 `UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE revoked_at IS NULL AND created_at >= '<release time>'` and
-`UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id IN (SELECT DISTINCT account_id FROM refresh_tokens WHERE created_at >= '<release time>')`.
+`UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at + interval '1 millisecond', clock_timestamp()) WHERE id IN (SELECT DISTINCT account_id FROM refresh_tokens WHERE created_at >= '<release time>')` (formula of change 2026-12-26, SR-BR1: the old `GREATEST(sessions_revoked_at, clock_timestamp())` can keep a token whose `iat` is the stamp + 1 ms).
 (`refresh_tokens.created_at` is UTC, `TIMESTAMP(3)`; `00001_hris_init.sql:115-126`.) **Write `<release time>` as a UTC value:** `'2026-12-23 08:00:00'` for `refresh_tokens.created_at`,
 and `'2026-12-23 08:00:00+00'` for the `accounts.sessions_revoked_at` comparison (a `timestamptz`; a literal with no offset reads in the time zone of the session). The SQL and both zero-count checks are tested on a database clone in `apps/api/migrations/auth_sessions_test.go`. It signs out every family that the new build created or rotated since the release (all active users, in practice) and
 leaves the families that the new build never touched.

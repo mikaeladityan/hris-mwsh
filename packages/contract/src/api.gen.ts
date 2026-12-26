@@ -55,7 +55,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate the refresh token and issue a new access token
-         * @description Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller. Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429. The new refresh token lives until the earlier of the idle limit and the absolute end of the session. A retry with the same token and the same `attemptId` within 60 s gets the same replacement (SP-BR6), and only while the session is live. A 401 carries a stable `code` that names why the session ended (see the 401 response). Reuse detection (`SESSION_REUSE`) ends the whole session and answers 401: the request that triggers it gets no replacement refresh token, and the answer sets no cookie.
+         * @description Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller. Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429. The new refresh token lives until the earlier of the idle limit and the absolute end of the session. A retry with the same token and the same `attemptId` within 60 s gets the same replacement (SP-BR6), and only while the session is live. A 401 carries a stable session `code` when the API can tell why the session ended (see the 401 response). A readable token whose refresh row or session no longer exists answers 401 `SESSION_ENDED`, only for an active account (a missing or inactive account answers `UNAUTHORIZED`). An ended session answers its stored reason. These answer 401 `UNAUTHORIZED` with no session code: a refused BFF credential (before any token check), no token in the body and none in the cookie, a token that does not decrypt, a row whose account or family differs from the token claims (that row and its session stay as they are), and a missing or inactive account. Reuse detection (`SESSION_REUSE`) ends the whole session and answers 401: the request that triggers it gets no replacement refresh token, and the answer sets no cookie.
          */
         post: operations["authRefresh"];
         delete?: never;
@@ -229,7 +229,7 @@ export interface paths {
         head?: never;
         /**
          * Change the password of the token account
-         * @description A wrong current password answers 401 (`Current password is incorrect`). It clears `must_change_password`. It ends every other session of the account and every old refresh token, and keeps the device that changed the password signed in: the answer is the new session of that device (session persistence SP-BR10). The old refresh token of the caller answers 401 afterwards, so the BFF must store the new tokens. The new password must differ from the default password (employee BR23). This route is exempt from the 403 `PASSWORD_CHANGE_REQUIRED` that every other `/api/app/*` route answers while the flag is true.
+         * @description A wrong current password answers 401 `PASSWORD_INCORRECT` (`Current password is incorrect`). A stale or missing access token answers 401 `UNAUTHORIZED`; an ended act-as session answers 401 `ACT_AS_ENDED`. It clears `must_change_password`. It ends every other session of the account and every old refresh token, and keeps the device that changed the password signed in: the answer is the new session of that device (session persistence SP-BR10). The old refresh token of the caller answers 401 afterwards, so the BFF must store the new tokens. The new password must differ from the default password (employee BR23). This route is exempt from the 403 `PASSWORD_CHANGE_REQUIRED` that every other `/api/app/*` route answers while the flag is true.
          */
         patch: operations["meChangePassword"];
         trace?: never;
@@ -265,7 +265,7 @@ export interface paths {
         put?: never;
         /**
          * Enter the password again (step-up)
-         * @description Checks the password of the token account and sets `reauth_at` of the session of the token. Routes with the guard `step-up` then pass for 5 minutes (SP-BR12). A wrong password answers 401 and the BFF keeps the session. A rate limiter (`auth-reauth`, 5 per 300 s per session) answers 429.
+         * @description Checks the password of the token account and sets `reauth_at` of the session of the token. Routes with the guard `step-up` then pass for 5 minutes (SP-BR12). A wrong password answers 401 `PASSWORD_INCORRECT` and the BFF keeps the session. A session that ended during the check answers 401 `SESSION_ENDED`. A stale or missing access token answers 401 `UNAUTHORIZED`; an ended act-as session answers 401 `ACT_AS_ENDED`. A rate limiter (`auth-reauth`, 5 per 300 s per session) answers 429.
          */
         post: operations["meReauth"];
         delete?: never;
@@ -1561,7 +1561,7 @@ export interface paths {
         put?: never;
         /**
          * Approve the current step of a change
-         * @description The checker enters the password again (BR16): a wrong password answers 401 `UNAUTHORIZED` and the session stays. The maker answers 403 (BR15). A second decision answers 409 (BR17). A change whose start date began answers 409 `CHANGE_EXPIRED` and becomes expired (BR18). The route has its own rate limiter (429).
+         * @description The checker enters the password again (BR16): a wrong password answers 401 `PASSWORD_INCORRECT` and the session stays. A stale or missing access token answers 401 `UNAUTHORIZED`; an ended act-as session answers 401 `ACT_AS_ENDED`. The maker answers 403 (BR15). A second decision answers 409 (BR17). A change whose start date began answers 409 `CHANGE_EXPIRED` and becomes expired (BR18). The route has its own rate limiter (429).
          */
         post: operations["settingsApproveChange"];
         delete?: never;
@@ -10542,7 +10542,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorBody"];
             };
         };
-        /** @description No BFF credential, no bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations also use it for bad credentials and refresh failures. A refresh failure carries a stable `code` (session persistence SP-BR17): `SESSION_IDLE_EXPIRED`, `SESSION_ABSOLUTE_EXPIRED`, `SESSION_REUSE`, `SESSION_REMOTE_ENDED`, `SESSION_PASSWORD_CHANGED`, or `SESSION_ENDED` (revoked, reason unknown). The messages keep their text. */
+        /** @description No BFF credential, no bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations also use it for bad credentials and refresh failures. A refresh failure carries a stable `code` (session persistence SP-BR17): `SESSION_IDLE_EXPIRED`, `SESSION_ABSOLUTE_EXPIRED`, `SESSION_REUSE`, `SESSION_REMOTE_ENDED`, `SESSION_PASSWORD_CHANGED`, or `SESSION_ENDED` (revoked, reason unknown). A readable refresh token whose refresh row or session no longer exists answers `SESSION_ENDED` only for an active account (SR-BR4); a missing or inactive account answers `UNAUTHORIZED`. A refresh failure carries a session code only when the API can tell why the session ended. These refresh 401s carry no session code (`UNAUTHORIZED`): a refused BFF credential (before any token check), no token in the body and none in the cookie, a token that does not decrypt, a row whose account or family differs from the token claims, and a missing or inactive account. A wrong password on the three password-entry operations (`meReauth`, `meChangePassword`, `settingsApproveChange`) answers `PASSWORD_INCORRECT` (SR-BR5); a stale or missing access token on them keeps `UNAUTHORIZED`. The messages keep their text. */
         Unauthorized: {
             headers: {
                 [name: string]: unknown;

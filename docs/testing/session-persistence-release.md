@@ -40,7 +40,8 @@ Warning: do these steps in this order. A mixed window of old and new API instanc
 5. Only then deploy the BFF (`apps/web`). The BFF falls back to `refreshTokenExpiresIn` when `sessionExpiresIn` is absent. It sends `attemptId` only after step 4.
 6. Step 3 and step 5 run back to back. The password route answer changed, so BE and FE ship in one release.
 7. Run the OpenAPI check from the repository root: `bun run --cwd packages/contract gate`. Run `bun scripts/check-parity.ts --strict`. Both must pass on the release commit.
-8. Announce the first sign-in: each person whose session is older than 90 days, or who was idle for 7 days, signs in once (plan N2 and N6).
+8. Check the Postgres clock source (change 2026-12-26, `docs/modules/auth/README.md` → ASSUMPTION A3): the database host keeps time with NTP slewing, never a backward step, and no restore of a VM snapshot to an earlier time. A backward step lets a token outlive a revocation (SR-BR1).
+9. Announce the first sign-in: each person whose session is older than 90 days, or who was idle for 7 days, signs in once (plan N2 and N6).
 
 ## Rollback (data.md → Rollback)
 

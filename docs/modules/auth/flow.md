@@ -209,6 +209,27 @@ sequenceDiagram
 - The whole decision runs in the transaction under `LockAccountSessions` (D14).
 - The grace window is a code invariant (60 s). No Settings key: a longer window is a security change, not a business choice.
 
+### Change 2026-12-26: one clock and committed follow-ups (SR-BR2, SR-BR3, SR-BR4, implemented)
+
+- **Decision time.** After `LockAccountSessions`, the refresh reads `clock_timestamp()` once, rounded to the millisecond (the
+  precision of `revoked_at`, `TIMESTAMP(3)`). It uses that value for every compare and write of the decision: the grace window
+  (`decision time - revoked_at <= 60 s`), the rotation `revoked_at`, the idle end, the absolute end, `last_seen_at`, the new
+  refresh row `created_at` (written by the insert, not by the column default) and its expiry, and the `iat` of the new or
+  reissued access token as `max(decision time, sessions_revoked_at + 1 ms)` (no second clock read; today `IssuedAt` reads the
+  clock again, `service.go:445` and `:481`). Today the refresh takes the API host clock (`service.go:316`). Tests replace the
+  read through a clock seam of the service (a function that returns the decision time inside the transaction), so the boundary
+  tests (SP-AC3, SP-AC4, SP-AC7, SP-AC7a, SR-AC4a) keep a fixed time. A login keeps its own read
+  (`devicesession/queries.sql:36`).
+- **Follow-ups of an end.** When the refresh ends the session (`REUSE`, `IDLE`, `ABSOLUTE`, `ACCOUNT_INACTIVE`, or another
+  reason found here), the same transaction writes the activity entry (`LogAsTx`) and, for `REUSE`, the in-app notification row
+  (`InsertAndPush`). `InsertAndPush` inserts the push job with `InsertManyTx` in the same transaction only when push is on for
+  the type; the worker sends the push after the commit. The best-effort `afterEnd` step goes away. If a follow-up write fails,
+  the whole transaction rolls back: the answer is 500, and the session and its family stay as before (README A2).
+- **401 outcomes.** A readable token with no refresh row (before or after the lock) or no session row answers 401
+  `SESSION_ENDED`. No token in the body and none in the cookie, an unreadable token, a row whose account or family differs from
+  the claims (`service.go:319-320`; that row is not touched), and a missing or inactive account answer 401 with no session
+  code. An ended session keeps its stored reason. T2 missing at a grace check stays `SESSION_REUSE` (SP-BR6).
+
 ## Refresh at the BFF
 
 ```mermaid
@@ -259,7 +280,13 @@ sequenceDiagram
 | Admin password reset, suspend, delete, deactivate | all sessions ended (`ADMIN_RESET`, `ACCOUNT_INACTIVE`); `sessions_revoked_at` | notification none; activity (existing) |
 | Role change or assignment | `sessions_revoked_at` only (SP-BR12). The refresh rows stay live | the next call: 401, BFF refreshes once, the new token has the new role |
 | Remote end | the family revoked; `end_reason REMOTE` | activity |
-| Reuse | the family revoked; `end_reason REUSE` | one notification (web push and in-app) and activity |
+| Reuse | the family revoked; `end_reason REUSE`; from change 2026-12-26 (SR-BR3, implemented) also the activity entry, the in-app notification row, and its push job when push is on | the worker sends the push |
+
+Change 2026-12-26 (SR-BR1, implemented): the events that stamp `sessions_revoked_at` are the password change, the admin password
+reset, suspend, delete, and deactivate, and the role change and assignment. Their two SQL writers
+(`platform/devicesession/queries.sql:83`, `modules/rbac/queries.sql:394`) stamp `GREATEST(sessions_revoked_at + 1 ms,
+clock_timestamp())` at millisecond precision. So a token issued before the stamp has `iat <= stamp` and a token issued after
+it has `iat > stamp` ([data.md](data.md)). A remote end and a reuse end revoke one family and write no stamp.
 
 `sessions_revoked_at` keeps ADR 0010 meaning: an access token with `iat` at or before it answers 401. It is a mark on the
 account, not on a session. A password change stamps it too, so the access tokens of this device end as well; its new session

@@ -655,3 +655,8 @@ Lesson ids on staging differ from main for these lessons:
 | L615 | 2026-12-26 | process | On a fresh QA database, run migrate seed-atasan before a live out-of-zone attendance punch. | browser, qa, attendance, fixture, seed-atasan, workflow, START_BEGUN, schedule | active |
 | L616 | 2026-12-26 | process | Check the live repo state before a step acts on a recorded repo setting. | auto-delete, delete_branch_on_merge, branch, cleanup, POLICY, stale, ls-remote | active |
 | L617 | 2026-12-26 | process | Write the Fast plan mini Coverage line with the C1–C13 categories of feature-discovery coverage.md, grouped by status. | coverage, plan | active |
+| L618 | 2026-12-26 | process | Deny shell file rewrites for Orca workers in settings; a spec line alone did not stop them. | worker, sed, shell, rewrite, orca, sonnet, spec, L595 | active |
+| L619 | 2026-12-26 | review | Word an auth CODE review as checks against documented expected behavior, not as security control evaluation. | codex, BLOCKED, refusal, security, auth, review, prompt, wording | active |
+| L620 | 2026-12-26 | process | In each test-first task Verification, name the production mutation that the RED test must catch. | plan, verification, RED, mutation, weak | active |
+| L621 | 2026-12-26 | process | For a commit that touches two modules, write the scope with a slash (`me/settings`), never a comma. | commit-msg, scope, comma, conventional-commits, worker, filter-branch, branch-finish | active |
+| L622 | 2026-12-26 | tooling | Run the final API suite alone, with no parallel gate and a time limit of 30 minutes or more. | go test, dbtest, clone, timeout, parallel, background, suite, branch-finish | active |

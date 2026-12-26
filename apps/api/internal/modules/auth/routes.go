@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountlink"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
@@ -31,9 +33,17 @@ func register(mux *http.ServeMux, d deps.Deps, verify passwordVerifier) {
 
 // registerWith is register with the account link writer given. A test passes one with a fixed clock (AA-AC7).
 func registerWith(mux *http.ServeMux, d deps.Deps, verify passwordVerifier, links *accountlink.Links) {
+	registerAll(mux, d, verify, links, nil)
+}
+
+// registerAll is registerWith with the decision clock of the refresh given. A nil clock keeps the Postgres clock.
+func registerAll(mux *http.ServeMux, d deps.Deps, verify passwordVerifier, links *accountlink.Links, decide func(context.Context, devicesession.DBTX) (time.Time, error)) *service {
 	svc := newService(d)
 	svc.verify = verify
 	svc.links = links
+	if decide != nil {
+		svc.decide = decide
+	}
 	h := &handler{svc: svc, cfg: d.Config, cookieDomain: d.Config.CookieDomain}
 	origin := originGuard(d.Config.Env, d.Config.AllowedOrigins())
 	sessionBody := middleware.BodyLimit(maxSessionBody, "Auth request body exceeds 16 KiB")
@@ -57,6 +67,7 @@ func registerWith(mux *http.ServeMux, d deps.Deps, verify passwordVerifier, link
 	// validator (shape), then the handler (AA-BR6). The route has no Authenticate and no permission.
 	mux.Handle("POST /api/auth/link/redeem", httpx.Chain(httpx.Handler(h.redeemLink), sessionBody, linkRedeemLimit(svc.limiter), d.Validate))
 	mux.Handle("GET /api/auth/me", httpx.Chain(httpx.Handler(h.me), d.Guard.Authenticate, d.Validate))
+	return svc
 }
 
 // originGuard refuses a request whose Origin header is present and not allowed (x-guards: origin).
