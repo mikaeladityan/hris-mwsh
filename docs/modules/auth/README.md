@@ -1002,7 +1002,7 @@ User action (not code, issue #133): check the server access logs for old `/login
 
 # Change 2026-12-26: session persistence retro defects (refresh core)
 
-Status: discovery. Branch `bugfix/session-persistence-retro-defects`, tier Full (escalated bugfix: API in three modules and a
+Status: ready (2026-12-26). Branch `bugfix/session-persistence-retro-defects`, tier Full (escalated bugfix: API in three modules and a
 contract change). Plan: [2026-12-26-session-persistence-retro-defects](../../plans/2026-12-26-session-persistence-retro-defects.md).
 Row IDs carry the prefix `SR-`. This change completes rules of the session persistence change above (SP-BR5, SP-BR6, SP-BR17,
 SP-BR20, D14); it adds no new feature.
@@ -1135,4 +1135,6 @@ Times are Postgres clock times; `TIMESTAMPTZ(3)` rounds to the millisecond.
 
 ## SR Ready
 
-PENDING
+Ready: 2026-12-26, user (Ready stop; A1 and A2 shown and accepted). No screen in this branch: SA hand-off now.
+SA hand-off (solo, SA = ARC = Mikael): self-review against `feature-discovery/references/coverage.md` §4 passed; open items for
+ARC: the name of the wrong-password code (SR-BR5), the clock seam for tests (SR-BR2), and the contract text of SR-BR4.
