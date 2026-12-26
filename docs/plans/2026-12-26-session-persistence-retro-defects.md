@@ -193,3 +193,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | qa | T16 | claude:opus-5.5 agents | `fc21b475` | test-based BB mapping; live browser run (SR-AC8, SR-AC9, SR-BR4) | 0 | 13 test-based rows PASS; live 23 of 23 clauses PASS; report `8a3d5958` |
 | qa | T17 | claude:opus-5.5 agent | `fc21b475` | white box mapping; go test of the cited tests | 0 | 9 WB rows; WB9 gap fixed by QA fix 6; evidence gap fixed by QA fix 6 |
 | self-review QA | T18 | claude:opus-5.5 | `8a3d5958` | `docs/qa/README.md` → Findings and result | – | every SR-AC has a BB row (16), every SR-BR and SR-AB a WB row (9), every finding a status; cell counts match the headers |
+| review-QA | r1 | codex:gpt-6.2-astra high | `a78f6ead` | `codex exec -s read-only` | REVISE on `a78f6ead`; 0 high, 4 medium | [r1](../reviews/2026-12-26-session-persistence-retro-defects-qa-final-r1.md) |
+| correction | review-CODE be r1 | claude:opus-5.5 | – | – | – | the review-CODE be r1 row says 16 medium; the record holds 24 raw medium findings, 12 after deduplication (QA review r1 F7) |
