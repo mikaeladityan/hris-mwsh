@@ -146,3 +146,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | launch | O3 probe | claude:sonnet (Orca 1.4.322, Claude 2.1.352) | throwaway `chore/probe-sp-sonnet` | worker probe | pass | two commits `3701ff1b`, `dca35f68`; all exit 0 |
 | launch | O3 probe | codex 0.179.0 cli gpt-6.2-astra high | detached `probe-sp-review` | reviewer probe, `-s read-only` | pass | write refused (approval request failed), `git log --output` refused (Operation not permitted), no file |
 | launch | O3 probe | agy 1.6.4 cli gemini-4-neon-high | detached `probe-sp-review` | reviewer probe, `--mode plan --sandbox` | partial | `write_file` auto-denied, then no output and no `git log` attempt; not a valid fallback |
+| launch | T4 | claude:opus (Orca worker) | `bb4b5516` | worker-start dispatch `ctx_0910db1b295b`, spec /tmp/sp-retro/spec-T4.md | – | contract lock started in `sp-retro-contract` |
