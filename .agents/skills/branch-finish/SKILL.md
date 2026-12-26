@@ -237,9 +237,10 @@ merge, check each `POLICY.md` → Manual merge rule item and report its evidence
   approval (or the reviewer-`none` reason);
 - the open findings.
 
-Ask the branch cleanup choice only when the repo auto-deletes merged branches. `POLICY.md` records
-that setting as off, so today this step is skipped. It applies only when the plan says
-`GitHub tracking: yes` or `ya (issue #<n>)` (`github-tracking` → Branch cleanup). Then ask once,
+`POLICY.md` → Repository settings records `delete_branch_on_merge`. When it is on, GitHub deletes
+the head branch when the PR merges. Ask the branch cleanup choice only when the setting is on and the
+plan has GitHub tracking. Tracking means `GitHub tracking: yes` or `ya (issue #<n>)` in the plan
+(`github-tracking` → Branch cleanup). Then ask once,
 with the §4 readiness report. Ask before the push in §5. A `keep` answer adds a ledger `cleanup` row. Commit that row before the push, so
 CI runs on that head:
 
@@ -247,10 +248,30 @@ CI runs on that head:
 Branch cleanup setelah merge? 1 = hapus otomatis (default repo), 2 = simpan branch
 ```
 
-After the user reports the merge: `pr view --number <n>` for the merge SHA; on `2`, restore the
-branch at the head SHA. If the repo's auto-delete is off (`POLICY.md`), ask `hapus branch?`
-instead. Run `git push origin --delete <branch>` only on `ya`; that answer is the go-ahead
-that the Never list requires. When tracking is on, close the related issues that are still open.
+After the user reports the merge, do these steps for every PR. Never delete `main` or `staging`:
+skip the branch steps below for them.
+
+1. Run `pr view --number <n>`. It prints the head SHA and the merge SHA.
+2. Run `git ls-remote --exit-code --heads origin "refs/heads/<branch>"`. Stop on an exit code other
+   than 0 or 2. Read only the line whose ref column is exactly `refs/heads/<branch>`. That line gives
+   the SHA of the remote branch. Exit 2, or no such line, means the remote branch does not exist.
+3. Compare the result with `POLICY.md` → Repository settings. A deleted branch fits `on`; a branch
+   that still exists fits `off`. When the result does not fit, tell the user that the record may be
+   stale. Ask the user to check the setting before you edit `POLICY.md`.
+
+Then the branch:
+
+- Setting on, tracking answer `2`: when the branch does not exist, restore it at the head SHA
+  (`github-tracking` → Branch cleanup). When it exists at the head SHA, do nothing. When it exists
+  at another SHA, report that SHA. Keep the branch.
+- Setting off: do not delete the remote branch. A plain delete can remove a commit that arrived
+  after the check. The agent permissions deny `--force-with-lease` (`git push --force*`). When the
+  branch exists at the head SHA, tell the user its name and SHA. The user decides whether to delete
+  it on GitHub. When it exists at another SHA, report the branch name and both SHAs. Keep the branch.
+- The local branch: ask the user. On `ya`, switch every worktree away from it. Then run
+  `git branch -d <branch>`.
+
+When tracking is on, close the related issues that are still open.
 Close the milestone only when the plan records one and all its issues are closed
 (`github-tracking` → PR merged). A Fast or Bug job records an issue only, so it closes no milestone.
 

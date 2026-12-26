@@ -50,7 +50,7 @@ behind a permission prompt. Expect one prompt per issue and per comment. Only `l
 | Gates closed | `branch-finish` step 2 | Follow `branch-finish` §2 → the gate tick steps: one `issue tick` per gate box, G1 then G2. A gate written as `n/a` has no box (`templates/issue-track.md`). A two-track plan mini: the author runs every tick; G1 after every applicable security check passed. Bug: G2 from the `bug-fix` §7 review file or the user decision |
 | PR opened | `branch-finish` step 5 | PR body gets `Closes #<issue>` per track issue it completes. Add `Milestone: #<n>` only when the job has a milestone; a Fast or Bug job has none. Split mode track PR: `--base <feature branch>` |
 | PR merged | `branch-finish` step 6 | `issue close` for any track or phase issue still open (`QA` closes its phase issue at the sign-off); `milestone close` only when the plan records a milestone and every issue is closed |
-| Branch cleanup | `branch-finish` §6. Auto-delete on: ask before the §5 push. Off (`POLICY.md`): ask `hapus branch?` after the merge | see below |
+| Branch cleanup | `branch-finish` §6. Auto-delete on: ask before the §5 push. Off (`POLICY.md`): the agent keeps the remote branch; the user decides on GitHub (§6 → Setting off) | see below |
 
 A Standard-tier plan has one track: one track issue. A Fast or Bug job has no milestone and no
 phase issue. The plan mini and the bug report stay the record.
@@ -81,7 +81,7 @@ checklist changes later.
 
 ## Branch cleanup
 
-`POLICY.md` records the repo setting `delete_branch_on_merge` as off. If it changes, update
+`POLICY.md` → Repository settings records `delete_branch_on_merge`. If the setting changes, update
 `POLICY.md` first. When it is on, at
 `branch-finish` step 6, before the user merges, ask once:
 
@@ -89,16 +89,16 @@ checklist changes later.
 Branch cleanup setelah merge? 1 = hapus otomatis (default repo), 2 = simpan branch
 ```
 
-When it is off, skip this question: `branch-finish` asks `hapus branch?` after the merge.
+When it is off, skip this question. `branch-finish` §6 → Setting off applies after the merge.
 
 - `1`: nothing to do.
 - `2`: record `keep` as a `cleanup` row in the plan's ledger (a new ledger row keeps the approval
-  valid; `POLICY.md` → Manual merge rule, item 3). After the merge, restore the branch:
-  `branch restore --name <branch> --sha <head sha>`. GitHub deletes it first; the restore
-  recreates the ref at the same commit.
-- To change the repo default for every future merge: `setting auto-delete --value off` (then
-  `branch-finish` asks `hapus branch?` after each merge and runs `git push origin --delete`
-  on `yes`). Only on the user's explicit request; record the change in `POLICY.md`.
+  valid; `POLICY.md` → Manual merge rule, item 3). After the merge, restore the branch only when
+  `branch-finish` §6 step 2 shows that it is gone:
+  `branch restore --name <branch> --sha <head sha>`. The restore recreates the ref at the same commit.
+- To change the repo default for every future merge: `setting auto-delete --value off`. Then
+  `branch-finish` §6 → Setting off applies after each merge. Only on the user's explicit request;
+  record the change in `POLICY.md`.
 
 ## Rules
 
