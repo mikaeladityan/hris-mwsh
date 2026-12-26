@@ -61,3 +61,6 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | task | T1 | claude:opus-5.5 | `51df2ddb` → `73226af1` | the T1 Verification commands | 0 | 1; 1; `check:skills` 0 error; `check:workflow` 0 error; L617 |
 | review-DESIGN | r1 | codex:gpt-6.2-astra high | `fa84d1b4` → this commit | `codex exec -s read-only` | REVISE on `fa84d1b4`; 0 high, 4 medium | [r1](../reviews/2026-12-26-plan-mini-coverage-design-r1.md); no lesson: wording and scope findings, fixed at the source |
+| review-DESIGN | r2 | codex:gpt-6.2-astra high | `243d62a4` | `codex exec -s read-only` | APPROVED on `243d62a4`; 0 high, 0 medium | [r2](../reviews/2026-12-26-plan-mini-coverage-design-r2.md); the r1 fix commit is `243d62a4` |
+| self-review ARC | T3 | claude:opus-5.5 | – | workflow docs self-check (`.agents/prompt-review.md`): sentence length, twin files | – | no long sentence; flow §2, `feature-discovery`, `coverage.md`, `feature-plan`, the template agree |
+| hand-off | T3 | claude:opus-5.5 | – | `branch-finish`; PR; merge when `ci-ok` is green | – | – |
