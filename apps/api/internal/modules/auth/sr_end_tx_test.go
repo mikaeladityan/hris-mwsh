@@ -111,46 +111,54 @@ func TestSRAC6_ReuseEndCommitsEntryNotificationAndPushJobTogether(t *testing.T) 
 	}
 }
 
-// SR-AC7: the fan-out insert fails after the notification row. Everything rolls back, the answer is 500, and a retry
-// gives 1 entry, 1 notification row, and 1 job.
-func TestSRAC7_FailingPushJobInsertRollsBackTheWholeEnd(t *testing.T) {
-	e := newPushEnv(t)
-	fam, t1, at := reuseState(t, e)
-	restore := failInsertsInto(t, e, "river_job")
-
-	rec := e.refreshAt(t1, attemptX, at, at)
-
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500: %s", rec.Code, rec.Body.String())
-	}
+// wantReuseEndWritesNothing checks a reuse end that rolled back: the session lives with T2 and nothing was written.
+func wantReuseEndWritesNothing(t *testing.T, e *env, fam string) {
+	t.Helper()
 	if s := e.session(fam); s.Ended != nil {
 		t.Fatalf("session ended with %v after the rollback", s.Reason)
 	}
 	if n := countTokens(t, e.pool, `family_id = $1 AND revoked_at IS NULL`, fam); n != 1 {
 		t.Fatalf("live rows of the family = %d, want 1 (T2)", n)
 	}
-	if n := e.count(`SELECT count(*)::int FROM logging_activities WHERE activity = 'LOGOUT'`); n != 0 {
-		t.Fatalf("activity entries = %d after the rollback, want 0", n)
-	}
-	if n := e.count(`SELECT count(*)::int FROM notifications WHERE account_id = 'acc'`); n != 0 {
-		t.Fatalf("notification rows = %d after the rollback, want 0", n)
-	}
-	if n := e.count(`SELECT count(*)::int FROM river_job WHERE kind = $1`, fanoutKind); n != 0 {
-		t.Fatalf("fan-out jobs = %d after the rollback, want 0", n)
-	}
+	wantReuseEndRows(t, e, 0)
+}
 
-	restore()
-	wantError(t, e.refreshAt(t1, attemptX, at, at), 401, "UnauthorizedError", "SESSION_REUSE", "")
+// wantReuseEndRows checks the count of activity entries, notification rows, and fan-out jobs of a reuse end.
+func wantReuseEndRows(t *testing.T, e *env, want int) {
+	t.Helper()
+	if n := e.count(`SELECT count(*)::int FROM logging_activities WHERE activity = 'LOGOUT'`); n != want {
+		t.Fatalf("activity entries = %d, want %d", n, want)
+	}
+	if n := e.count(`SELECT count(*)::int FROM notifications WHERE account_id = 'acc'`); n != want {
+		t.Fatalf("notification rows = %d, want %d", n, want)
+	}
+	if n := e.count(`SELECT count(*)::int FROM river_job WHERE kind = $1`, fanoutKind); n != want {
+		t.Fatalf("fan-out jobs = %d, want %d", n, want)
+	}
+}
 
-	wantSessionEnded(t, e, fam, "REUSE")
-	if n := e.count(`SELECT count(*)::int FROM logging_activities WHERE activity = 'LOGOUT'`); n != 1 {
-		t.Fatalf("activity entries after the retry = %d, want 1", n)
-	}
-	if n := e.count(`SELECT count(*)::int FROM notifications WHERE account_id = 'acc'`); n != 1 {
-		t.Fatalf("notification rows after the retry = %d, want 1", n)
-	}
-	if n := e.count(`SELECT count(*)::int FROM river_job WHERE kind = $1`, fanoutKind); n != 1 {
-		t.Fatalf("fan-out jobs after the retry = %d, want 1", n)
+// SR-AC7 (and CODE r1 J, O): the reuse end writes its activity entry, its notification row, and its fan-out job. A
+// failing insert into any of the three rolls everything back, the answer is 500, T2 stays live, and a retry gives 1 of each.
+func TestSRAC7_FailingInsertRollsBackTheWholeReuseEnd(t *testing.T) {
+	for _, table := range []string{"river_job", "notifications", "logging_activities"} {
+		t.Run(table, func(t *testing.T) {
+			e := newPushEnv(t)
+			fam, t1, at := reuseState(t, e)
+			restore := failInsertsInto(t, e, table)
+
+			rec := e.refreshAt(t1, attemptX, at, at)
+
+			if rec.Code != http.StatusInternalServerError {
+				t.Fatalf("status = %d, want 500: %s", rec.Code, rec.Body.String())
+			}
+			wantReuseEndWritesNothing(t, e, fam)
+
+			restore()
+			wantError(t, e.refreshAt(t1, attemptX, at, at), 401, "UnauthorizedError", "SESSION_REUSE", "")
+
+			wantSessionEnded(t, e, fam, "REUSE")
+			wantReuseEndRows(t, e, 1)
+		})
 	}
 }
 
@@ -184,7 +192,7 @@ func TestSRAC7a_FailingActivityInsertRollsBackTheEnd(t *testing.T) {
 			rt := str(t, e.liveSession("acc", base), "refreshToken")
 			mustExec(t, e.pool, `UPDATE accounts SET status = 'SUSPENDED' WHERE id = 'acc'`)
 			return e.familyOf(rt), rt, base.Add(time.Minute)
-		}, ""},
+		}, "UNAUTHORIZED"}, // an inactive account gets the default code: the answer does not name the status
 	}
 	for _, c := range cases {
 		t.Run(c.reason, func(t *testing.T) {
@@ -205,9 +213,7 @@ func TestSRAC7a_FailingActivityInsertRollsBackTheEnd(t *testing.T) {
 			}
 
 			restore()
-			if rec := e.refreshAt(token, attemptY, at, at); rec.Code != http.StatusUnauthorized {
-				t.Fatalf("retry status = %d, want 401: %s", rec.Code, rec.Body.String())
-			}
+			wantError(t, e.refreshAt(token, attemptY, at, at), 401, "UnauthorizedError", c.code, "")
 
 			wantSessionEnded(t, e, fam, c.reason)
 			if n := e.count(`SELECT count(*)::int FROM logging_activities WHERE activity = 'LOGOUT' AND description = $1`, c.description); n != 1 {

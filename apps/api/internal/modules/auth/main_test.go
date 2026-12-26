@@ -105,6 +105,8 @@ type env struct {
 	// dec is the decision clock of a refresh when a test sets it; prodRead switches to the production Postgres read.
 	dec      *testClock
 	prodRead *atomic.Bool
+	// decides counts the reads of the decision clock: one per refresh decision (SR-BR2).
+	decides *atomic.Int64
 	// checks counts the password checks of the login service of this env (AC89).
 	checks *atomic.Int64
 	// setRefreshHook sets the hook that runs in a refresh between the two reads of the token row (SR-AC8).
@@ -176,7 +178,9 @@ func newEnvWithDeps(t *testing.T, tuneDeps func(*deps.Deps), tune ...func(*confi
 	// database clock; a test that sets `prodRead` uses the production read of the Postgres clock.
 	dec := &testClock{}
 	prodRead := &atomic.Bool{}
+	decides := &atomic.Int64{}
 	decide := func(ctx context.Context, q devicesession.DBTX) (time.Time, error) {
+		decides.Add(1)
 		if prodRead.Load() {
 			return devicesession.DecisionTime(ctx, q)
 		}
@@ -190,7 +194,7 @@ func newEnvWithDeps(t *testing.T, tuneDeps func(*deps.Deps), tune ...func(*confi
 		return platformauth.VerifyPassword(hash, plain)
 	}, decide)
 	h := dbtest.ValidateResponses(t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
-	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, clk: clk, dec: dec, prodRead: prodRead, checks: checks, setRefreshHook: setRefreshHook}
+	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, clk: clk, dec: dec, prodRead: prodRead, decides: decides, checks: checks, setRefreshHook: setRefreshHook}
 }
 
 func mustExec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {

@@ -1,12 +1,17 @@
 package auth_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
 
 // Decision time of a refresh (plan 2026-12-26-session-persistence-retro-defects T8; docs/modules/auth/README.md SR-BR2,
@@ -140,8 +145,11 @@ func TestSRAC5_IdleEndUsesTheDecisionTimeNotTheHostClock(t *testing.T) {
 	e := newEnv(t)
 	base := srBase()
 	t1 := str(t, e.liveSession("acc", base), "refreshToken")
+	fam := e.familyOf(t1)
 	seedBrokenLimit(t, e, "auth.session_idle_days", "7")
-	mustExec(t, e.pool, `UPDATE refresh_tokens SET expires_at = $2 WHERE jti = $1`, e.jtiOf(t1), base.Add(7*24*time.Hour))
+	// The fixture sets every stored time to the day-10 instant: the row, its expiry, and the last use (CODE r1 L).
+	mustExec(t, e.pool, `UPDATE refresh_tokens SET created_at = $2, expires_at = $3 WHERE jti = $1`, e.jtiOf(t1), base, base.Add(7*24*time.Hour))
+	mustExec(t, e.pool, `UPDATE auth_sessions SET last_seen_at = $2 WHERE family_id = $1`, fam, base)
 	at := base.Add(6 * 24 * time.Hour)
 
 	rec := e.refreshAt(t1, attemptX, at, at.Add(25*time.Hour))
@@ -223,13 +231,24 @@ func TestSRBR2_RotationIatFollowsALaterStamp(t *testing.T) {
 	wantTime(t, "rotation iat", e.issuedAtOf(rec), d.Add(6*time.Millisecond))
 }
 
-// SR-BR2: the production read takes the Postgres clock once and rounds it to the millisecond.
-func TestSRBR2_ProductionReadIsRoundedToTheMillisecond(t *testing.T) {
+// mountProduction replaces the handler of the env with the auth routes mounted through auth.Register, the production
+// wiring: the decision clock is the Postgres read, and Deps.Now is `host`. The test hooks of the env do not apply.
+func (e *env) mountProduction(host func() time.Time) {
+	e.t.Helper()
+	d := e.d
+	d.Now = host
+	mux := httpx.NewRouter()
+	auth.Register(mux, d)
+	e.h = dbtest.ValidateResponses(e.t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
+}
+
+// SR-BR2 (CODE r1 F): the production wiring takes the Postgres clock once and rounds it to the millisecond. Deps.Now is 48 h
+// away from the database clock, and every stored time follows the database clock.
+func TestSRBR2_ProductionWiringReadsTheDatabaseClockRoundedToTheMillisecond(t *testing.T) {
 	e := newEnv(t)
 	t1 := str(t, e.liveSession("acc", time.Now()), "refreshToken")
 	fam := e.familyOf(t1)
-	e.clk.set(time.Now().Add(-48 * time.Hour)) // a host clock far from the database clock must not matter
-	e.prodRead.Store(true)
+	e.mountProduction(func() time.Time { return time.Now().Add(-48 * time.Hour) })
 	dbMS := func() int64 {
 		return scanOne[int64](t, e.pool, `SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint`)
 	}
@@ -241,14 +260,167 @@ func TestSRBR2_ProductionReadIsRoundedToTheMillisecond(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}
+	t2 := str(t, dataOf(t, rec), "refreshToken")
+	inWindow := func(what string, got time.Time) {
+		t.Helper()
+		if ms := got.UnixMilli(); ms < before || ms > after+1 {
+			t.Fatalf("%s = %d ms, want between the database clock reads %d and %d", what, ms, before, after+1)
+		}
+	}
+	// The stored times come first: they name the clock that the service used.
+	inWindow("last_seen_at", e.session(fam).LastSeen)
+	inWindow("T1 revoked_at", e.revokedAt(t1))
+	created, _ := e.rowTimes(t2)
+	inWindow("T2 created_at", created)
 	iat := e.issuedAtOf(rec)
 	if iat.Nanosecond()%int(time.Millisecond) != 0 {
 		t.Fatalf("iat %s is not rounded to the millisecond", iat.Format(time.RFC3339Nano))
 	}
-	if got := iat.UnixMilli(); got < before || got > after+1 {
-		t.Fatalf("iat = %d ms, want between the database clock reads %d and %d", got, before, after+1)
-	}
+	inWindow("iat", iat)
 	if got := e.session(fam).LastSeen.UnixMilli(); got != iat.UnixMilli() {
 		t.Fatalf("last_seen_at = %d ms, want the decision time %d", got, iat.UnixMilli())
+	}
+}
+
+// reads runs one refresh and returns the answer and the number of decision clock reads that it made.
+func (e *env) reads(refreshToken, attemptID string, decision time.Time) (*httptest.ResponseRecorder, int64) {
+	e.t.Helper()
+	before := e.decides.Load()
+	rec := e.refreshAt(refreshToken, attemptID, decision, decision)
+	return rec, e.decides.Load() - before
+}
+
+// SR-BR2 (CODE r1 E): one refresh reads the decision clock exactly once: for a rotation, a grace retry, and each end.
+func TestSRBR2_OneDecisionClockReadPerRefresh(t *testing.T) {
+	cases := []struct {
+		name string
+		// run makes one refresh after its own setup and returns the answer and the reads of that refresh.
+		run  func(t *testing.T, e *env, base time.Time, t1 string) (*httptest.ResponseRecorder, int64)
+		want int
+	}{
+		{"rotation", func(t *testing.T, e *env, base time.Time, t1 string) (*httptest.ResponseRecorder, int64) {
+			return e.reads(t1, attemptX, base.Add(time.Hour))
+		}, http.StatusOK},
+		{"grace retry", func(t *testing.T, e *env, base time.Time, t1 string) (*httptest.ResponseRecorder, int64) {
+			d := base.Add(time.Hour)
+			e.rotateAtDecision(t1, attemptX, d, d)
+			return e.reads(t1, attemptX, d.Add(30*time.Second))
+		}, http.StatusOK},
+		{"reuse end", func(t *testing.T, e *env, base time.Time, t1 string) (*httptest.ResponseRecorder, int64) {
+			d := base.Add(time.Hour)
+			e.rotateAtDecision(t1, attemptX, d, d)
+			return e.reads(t1, attemptX, d.Add(60*time.Second+time.Millisecond))
+		}, http.StatusUnauthorized},
+		{"idle end", func(t *testing.T, e *env, base time.Time, t1 string) (*httptest.ResponseRecorder, int64) {
+			return e.reads(t1, attemptX, base.Add(7*24*time.Hour+time.Millisecond))
+		}, http.StatusUnauthorized},
+		{"absolute end", func(t *testing.T, e *env, base time.Time, t1 string) (*httptest.ResponseRecorder, int64) {
+			abs := base.Add(2 * time.Hour)
+			fam := e.familyOf(t1)
+			e.setSessionTimes(fam, abs.Add(-90*24*time.Hour), abs)
+			e.extendLiveRows(fam, abs.Add(24*time.Hour))
+			return e.reads(t1, attemptX, abs.Add(time.Millisecond))
+		}, http.StatusUnauthorized},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			base := srBase()
+			t1 := str(t, e.liveSession("acc", base), "refreshToken")
+
+			rec, reads := c.run(t, e, base, t1)
+
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, c.want, rec.Body.String())
+			}
+			if reads != 1 {
+				t.Fatalf("decision clock reads = %d, want exactly 1", reads)
+			}
+		})
+	}
+}
+
+// SR-BR2 (CODE r1 E): the decision clock is read under the account lock. The test holds the lock, starts a refresh,
+// waits until a backend waits for the lock, and shows no read before the release.
+func TestSRBR2_DecisionClockIsReadAfterTheAccountLock(t *testing.T) {
+	e := newEnv(t)
+	base := srBase()
+	t1 := str(t, e.liveSession("acc", base), "refreshToken")
+	d := base.Add(time.Hour)
+	e.dec.set(d)
+	e.clk.set(d)
+	ctx := t.Context()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7302001, hashtext('acc'))`); err != nil {
+		t.Fatal(err)
+	}
+	before := e.decides.Load()
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- e.refresh(t1, attemptX) }()
+
+	deadline := time.Now().Add(10 * time.Second)
+	for scanOne[int](t, e.pool, `SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+		AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the refresh never waited for the account lock")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := e.decides.Load() - before; got != 0 {
+		t.Fatalf("decision clock reads while the lock was held = %d, want 0", got)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := <-done
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if got := e.decides.Load() - before; got != 1 {
+		t.Fatalf("decision clock reads after the release = %d, want exactly 1", got)
+	}
+}
+
+// SR-BR2 and SP-BR3 (CODE r1 G): the absolute end is decided by the decision time, not the host clock. A live token
+// refreshes when the decision is 1 ms before the end and the host is after it; it ends when the decision is after the
+// end and the host is before it.
+func TestSRBR2_AbsoluteEndFollowsTheDecisionTimeNotTheHostClock(t *testing.T) {
+	cases := []struct {
+		name           string
+		decision, host func(abs time.Time) time.Time
+		want           int
+	}{
+		{"decision before the end, host after it",
+			func(abs time.Time) time.Time { return abs.Add(-time.Millisecond) },
+			func(abs time.Time) time.Time { return abs.Add(time.Hour) }, http.StatusOK},
+		{"decision after the end, host before it",
+			func(abs time.Time) time.Time { return abs.Add(time.Millisecond) },
+			func(abs time.Time) time.Time { return abs.Add(-time.Hour) }, http.StatusUnauthorized},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			base := srBase()
+			t1 := str(t, e.liveSession("acc", base), "refreshToken")
+			fam := e.familyOf(t1)
+			abs := base.Add(2 * time.Hour)
+			e.setSessionTimes(fam, abs.Add(-90*24*time.Hour), abs)
+			e.extendLiveRows(fam, abs.Add(24*time.Hour))
+
+			rec := e.refreshAt(t1, attemptX, c.decision(abs), c.host(abs))
+
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, c.want, rec.Body.String())
+			}
+			if c.want == http.StatusUnauthorized {
+				wantError(t, rec, 401, "UnauthorizedError", "SESSION_ABSOLUTE_EXPIRED", "")
+				wantSessionEnded(t, e, fam, "ABSOLUTE")
+			}
+		})
 	}
 }

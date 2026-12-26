@@ -22,8 +22,9 @@ func wantNoSessionCode(t *testing.T, e *env, body map[string]string, message str
 func TestSRAC8_RowGoneBeforeTheLockAnswersSessionEnded(t *testing.T) {
 	e := newEnv(t)
 	rt := str(t, e.liveSession("acc", nowMS()), "refreshToken")
-	mustExec(t, e.pool, `DELETE FROM refresh_tokens`)
-	mustExec(t, e.pool, `DELETE FROM auth_sessions`)
+	fam := e.familyOf(rt)
+	mustExec(t, e.pool, `DELETE FROM refresh_tokens WHERE family_id = $1`, fam)
+	mustExec(t, e.pool, `DELETE FROM auth_sessions WHERE family_id = $1`, fam)
 
 	wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", "SESSION_ENDED", "Refresh token not recognized")
 }
@@ -32,9 +33,10 @@ func TestSRAC8_RowGoneBeforeTheLockAnswersSessionEnded(t *testing.T) {
 func TestSRAC8_RowGoneBetweenTheTwoReadsAnswersSessionEnded(t *testing.T) {
 	e := newEnv(t)
 	rt := str(t, e.liveSession("acc", nowMS()), "refreshToken")
+	fam := e.familyOf(rt)
 	e.setRefreshHook(func(context.Context) {
-		mustExec(t, e.pool, `DELETE FROM refresh_tokens`)
-		mustExec(t, e.pool, `DELETE FROM auth_sessions`)
+		mustExec(t, e.pool, `DELETE FROM refresh_tokens WHERE family_id = $1`, fam)
+		mustExec(t, e.pool, `DELETE FROM auth_sessions WHERE family_id = $1`, fam)
 	})
 
 	wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", "SESSION_ENDED", "Refresh token not recognized")
@@ -44,7 +46,7 @@ func TestSRAC8_RowGoneBetweenTheTwoReadsAnswersSessionEnded(t *testing.T) {
 func TestSRAC8_SessionRowGoneWithALiveTokenRowAnswersSessionEnded(t *testing.T) {
 	e := newEnv(t)
 	rt := str(t, e.liveSession("acc", nowMS()), "refreshToken")
-	mustExec(t, e.pool, `DELETE FROM auth_sessions`)
+	mustExec(t, e.pool, `DELETE FROM auth_sessions WHERE family_id = $1`, e.familyOf(rt))
 
 	wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", "SESSION_ENDED", "Session ended")
 }
@@ -118,8 +120,9 @@ func TestSRAC9_AFamilyMismatchAnswersNoSessionCodeAndKeepsTheRow(t *testing.T) {
 func TestSRAC9_ARefusedBFFCredentialAnswers401BeforeTheTokenCheck(t *testing.T) {
 	e := newEnv(t)
 	rt := str(t, e.liveSession("acc", nowMS()), "refreshToken")
-	mustExec(t, e.pool, `DELETE FROM refresh_tokens`)
-	mustExec(t, e.pool, `DELETE FROM auth_sessions`)
+	fam := e.familyOf(rt)
+	mustExec(t, e.pool, `DELETE FROM refresh_tokens WHERE family_id = $1`, fam)
+	mustExec(t, e.pool, `DELETE FROM auth_sessions WHERE family_id = $1`, fam)
 
 	rec := e.do("POST", "/api/auth/refresh", map[string]string{"refreshToken": rt}, withHeader("X-BFF-Secret", ""))
 	wantError(t, rec, 401, "UnauthorizedError", "UNAUTHORIZED", "BFF credential required")
