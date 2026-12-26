@@ -16,15 +16,16 @@ func TestCodeR1B_RowGoneAnswersByAccountStatus(t *testing.T) {
 		{"missing", `DELETE FROM accounts WHERE id = 'acc'`, "UNAUTHORIZED"},
 	}
 	for _, c := range cases {
-		deleteRows := func(t *testing.T, e *env) {
-			mustExec(t, e.pool, `DELETE FROM refresh_tokens`)
-			mustExec(t, e.pool, `DELETE FROM auth_sessions`)
+		// Each delete is scoped to the family of the test (CODE r1 M).
+		deleteRows := func(t *testing.T, e *env, fam string) {
+			mustExec(t, e.pool, `DELETE FROM refresh_tokens WHERE family_id = $1`, fam)
+			mustExec(t, e.pool, `DELETE FROM auth_sessions WHERE family_id = $1`, fam)
 			mustExec(t, e.pool, c.account)
 		}
 		t.Run(c.name+" before the lock", func(t *testing.T) {
 			e := newEnv(t)
 			rt := str(t, e.liveSession("acc", nowMS()), "refreshToken")
-			deleteRows(t, e)
+			deleteRows(t, e, e.familyOf(rt))
 
 			wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", c.code, "Refresh token not recognized")
 		})
@@ -32,7 +33,8 @@ func TestCodeR1B_RowGoneAnswersByAccountStatus(t *testing.T) {
 			e := newEnv(t)
 			rt := str(t, e.liveSession("acc", nowMS()), "refreshToken")
 			// The hook runs between the first read and the lock; the first read already passed. The lock path reads again.
-			e.setRefreshHook(func(context.Context) { deleteRows(t, e) })
+			fam := e.familyOf(rt)
+			e.setRefreshHook(func(context.Context) { deleteRows(t, e, fam) })
 
 			wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", c.code, "Refresh token not recognized")
 		})
