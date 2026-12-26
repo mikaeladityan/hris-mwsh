@@ -83,7 +83,7 @@ checklist changes later.
 
 `POLICY.md` → Repository settings records `delete_branch_on_merge`. If the setting changes, update
 `POLICY.md` first. When it is on, at
-`branch-finish` step 6, before the user merges, ask once:
+`branch-finish` step 6, before the user merges, ask once. Never ask it for a head `main` or `staging`:
 
 ```text
 Branch cleanup setelah merge? 1 = hapus otomatis (default repo), 2 = simpan branch
