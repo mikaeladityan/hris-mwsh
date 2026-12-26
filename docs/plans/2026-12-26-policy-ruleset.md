@@ -54,5 +54,7 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| execute | T1 | claude:opus-5.5 | `ba7621c6` → `9b58902b` | the T1 Verification commands | 0 | grep exits 1; positive control 2; `check:workflow` 0 error |
-| review DESIGN r1 | T2 | codex:gpt-6.2-astra high | `9b58902b` → `183ed1b9` | `codex exec -s read-only` | 0 | REVISE, 3 medium + 2 low; 4 accepted, F3 rejected then accepted in r2 ([r1](../reviews/2026-12-26-policy-ruleset-design-r1.md)) |
+| task | T1 | claude:opus-5.5 | `ba7621c6` → `9b58902b` | the T1 Verification commands | 0 | grep exits 1; positive control 2; `check:workflow` 0 error |
+| review-DESIGN | r1 | codex:gpt-6.2-astra high | `9b58902b` → `183ed1b9` | `codex exec -s read-only` | REVISE on `9b58902b`; 0 high, 3 medium | [r1](../reviews/2026-12-26-policy-ruleset-design-r1.md) |
+| review-DESIGN | r2 | codex:gpt-6.2-astra high | `183ed1b9` → `dbccf2a8` | `codex exec -s read-only` | REVISE on `183ed1b9`; 0 high, 2 medium | [r2](../reviews/2026-12-26-policy-ruleset-design-r2.md) |
+| review-DESIGN | r3 | codex:gpt-6.2-astra high | `dbccf2a8` → this commit | `codex exec -s read-only` | REVISE on `dbccf2a8`; 0 high, 2 medium | [r3](../reviews/2026-12-26-policy-ruleset-design-r3.md) |
