@@ -397,8 +397,9 @@
     tags: [settings]
     summary: Approve the current step of a change
     description: >-
-      The checker enters the password again (BR16): a wrong password answers 401 `UNAUTHORIZED` and the session
-      stays. The maker answers 403 (BR15). A second decision answers 409 (BR17). A change whose start date began
+      The checker enters the password again (BR16): a wrong password answers 401 `PASSWORD_INCORRECT` and the
+      session stays. A stale or missing access token answers 401 `UNAUTHORIZED`; an ended act-as session answers
+      401 `ACT_AS_ENDED`. The maker answers 403 (BR15). A second decision answers 409 (BR17). A change whose start date began
       answers 409 `CHANGE_EXPIRED` and becomes expired (BR18). The route has its own rate limiter (429).
     x-permission: "settings:approve"
     x-guards: [forbid-act-as]
