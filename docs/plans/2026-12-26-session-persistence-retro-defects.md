@@ -166,3 +166,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | task | T12 continuation | claude:sonnet (Orca worker) | `985c8f0d` → `d5d0830d` | api gate; go test auth, me, settings, rbac, devicesession, httpx; check:parity | 0 | F1 fixed (`e88408a2`): `SESSION_ENDED` keeps the message "Refresh token not recognized"; the orchestrator reran the 5 affected tests: PASS; slip: one test run piped through grep |
 | self-review BE | T12 | claude:sonnet (Orca worker) | `d5d0830d` | backend-security-review; check:security | 0 | evidence file Status: PASS with the F1 re-review |
 | launch | CODE r1 fix 1 | claude:sonnet (Orca worker) | `d5d0830d` | worker-start, spec /tmp/sp-retro/spec-fix1.md | – | items A, B, C, I |
+| fix | CODE r1 fix 1 | claude:sonnet (Orca worker) | `d5d0830d` → `388ba781` | go test auth, me, settings; api gate | 0 | items A, B, C, I fixed test-first (`cfd91c61`, `729e710f`, `388ba781`); the orchestrator reran 13 TestCodeR1 tests: PASS; no shell rewrite in the transcript |
+| launch | CODE r1 fix 2a | claude:sonnet (Orca worker) | `388ba781` | worker-start, spec /tmp/sp-retro/spec-fix2a.md | – | items E, F, G, J, L, M, N, O, P |
