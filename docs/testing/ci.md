@@ -26,8 +26,8 @@ services. The GitHub runner uses service containers, because it has no host serv
 - Concurrency: one group per PR (or ref) and draft state. A new run cancels the running run of its
   group; a draft run never cancels a ready run (L283). A push to `main` or `staging` is never cancelled.
 - `ci-ok` must be green on the PR head before a merge. It fails when a needed job failed, was
-  cancelled, or was skipped although the filter said it was needed. GitHub Free does not enforce
-  it on this private repository; `POLICY.md` → Manual merge rule does.
+  cancelled, or was skipped although the filter said it was needed. GitHub does not require it on
+  this repository; `POLICY.md` → Manual merge rule does.
 - The repo uses no Git hooks (`docs/ai-development-flow.md` §8.2). CI and `branch-finish` run
   the checks that hooks used to run.
 
@@ -101,5 +101,5 @@ What CI does not run:
 - Check the action versions when you change the file. Current: `actions/checkout@v5`,
   `oven-sh/setup-bun@v2`, `actions/cache@v5`. A new `oven-sh/setup-bun` step also raises the count in `scripts/__tests__/check-bun-version.test.ts`.
 - `branch-finish` reads the result with `gh pr checks <number>`.
-- If the repository moves to GitHub Pro or becomes public, make `ci-ok` the required check on
-  `main` and `staging` (`POLICY.md`).
+- Make `ci-ok` a required check on `main` and `staging` only on the user's decision
+  (`POLICY.md` → Manual merge rule). Until then, check `ci-ok` before every merge.

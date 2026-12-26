@@ -42,11 +42,12 @@ Change a line here when its setting changes:
 - Classic branch protection: off on `main` and `staging`.
 - Rulesets: one ruleset, `protect-long-lived-branches` (id 30540719), active on `main` and `staging`.
   Its rules are `deletion` and `non_fast_forward`. It has no bypass actor.
-- Effect: GitHub refuses a delete and a force push of `main` and `staging`. GitHub does not block a
-  red merge, a direct push, or a PR into the wrong base.
+- Effect: GitHub refuses a delete and a non-fast-forward update of `main` and `staging`. GitHub
+  does not block a red merge, a direct fast-forward push, or a PR into the wrong base.
 - Default branch: `staging`. A new PR targets `staging` by default. Set the base to `main` by hand
   only for the release PR and a `hotfix/*` PR.
-- `delete_branch_on_merge`: on. GitHub deletes the head branch of a PR when the PR merges. With
+- `delete_branch_on_merge`: on. GitHub deletes the head branch of a PR when the PR merges, except
+  `main` and `staging` (next line). With
   GitHub tracking, `branch-finish` §6 asks before the push whether to keep the branch.
 - The release PR has the head `staging`. GitHub docs say that repository rules can stop the
   automatic deletion. The `deletion` rule above keeps `staging` after a release PR merges.
@@ -106,9 +107,9 @@ Never push to `main` directly and never force-push `main`, from any machine or t
 If `main` breaks anyway, open a `hotfix/` pull request into `main`. After its merge, open a
 back-merge pull request from `main` into `staging` (flow §2.0.1). Never rewrite the history of `main`.
 
-The ruleset `protect-long-lived-branches` blocks force pushes and deletion of `main` and `staging`
-(Repository settings). A required `ci-ok` check and a required up-to-date branch are still off. Turn
-them on only on the user's decision. Then keep this rule as the checklist for reviewers.
+The ruleset `protect-long-lived-branches` blocks deletion and non-fast-forward updates of `main` and
+`staging` (Repository settings). GitHub requires neither `ci-ok` nor an up-to-date branch. Turn those
+on only on the user's decision. Then keep this rule as the checklist for reviewers.
 
 ## Quality gate
 

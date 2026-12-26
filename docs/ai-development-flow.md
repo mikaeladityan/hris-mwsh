@@ -146,7 +146,7 @@ Two long-lived branches exist. They change only through a pull request.
 7. Check: `bun scripts/check-protected-branch.ts --branch <name> --base <pr-base>`
    (`branch-finish` §1, and the CI `positions` job on every PR). Only `staging` and `hotfix/*`
    may target `main`. A `hotfix/*` never targets `staging`.
-8. A GitHub ruleset blocks only a delete and a force push of `main` and `staging` (`POLICY.md` →
+8. A GitHub ruleset blocks only a delete and a non-fast-forward update of `main` and `staging` (`POLICY.md` →
    Repository settings). The GitHub default branch is `staging`, so a new PR targets `staging`. The
    manual merge rule is the binding control.
 

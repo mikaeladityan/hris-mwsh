@@ -16,14 +16,15 @@ Evidence (GitHub API, 2026-12-26): ruleset id 30540719, `enforcement: active`, i
 `rules/branches/main` both list `deletion,non_fast_forward`. Classic branch protection stays off.
 
 1. `POLICY.md:42-52`: record the ruleset. Say what it blocks and what it does not block. Replace the release PR advice.
-2. `POLICY.md:109-111`: deletion and force push are now blocked; `ci-ok` and up to date stay open.
+2. `POLICY.md:109-111`: say that the ruleset blocks deletion and non-fast-forward updates. GitHub requires neither `ci-ok` nor an up-to-date branch.
 3. `docs/ai-development-flow.md:149`: replace "GitHub Free has no branch protection" with the ruleset line.
+4. Review r1 adds `docs/testing/ci.md`, `branch-finish` §6, and `github-tracking` → Branch cleanup.
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | docs | `POLICY.md`, `docs/ai-development-flow.md` | `none (records; .agents/prompt-review.md → Workflow docs self-check)` | ``rg -n -e 'not protected' -e '0 rulesets' -e 'has no branch protection' POLICY.md docs/ai-development-flow.md`` exits 1; positive control ``rg -c -e 'protect-long-lived-branches' POLICY.md`` prints 1 or more; `bun run check:workflow` | – |
+| T1 | docs | ARC | docs | `POLICY.md`, `docs/ai-development-flow.md`, `docs/testing/ci.md`, `.agents/skills/branch-finish/SKILL.md`, `.agents/skills/github-tracking/SKILL.md` | `none (records; .agents/prompt-review.md → Workflow docs self-check)` | ``rg -n -e 'not protected' -e '0 rulesets' -e 'has no branch protection' POLICY.md docs/ai-development-flow.md`` exits 1; positive control ``rg -c -e 'protect-long-lived-branches' POLICY.md`` prints 1 or more; `bun run check:workflow` | – |
 | T2 | docs | ARC | docs | `docs/reviews/2026-12-26-policy-ruleset-design-r<n>.md` | `none (cross-model DESIGN review, .agents/prompt-review.md)` | the reviewer answers APPROVED on the final commit | T1 |
 | T3 | docs | ARC | hand-off | – | `none (hand-off)` | `branch-finish`; PR; merge when `ci-ok` is green | T2 |
 

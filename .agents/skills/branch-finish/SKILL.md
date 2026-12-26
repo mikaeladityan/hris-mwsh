@@ -239,7 +239,7 @@ merge, check each `POLICY.md` → Manual merge rule item and report its evidence
 
 `POLICY.md` → Repository settings records `delete_branch_on_merge`. When it is on, GitHub deletes
 the head branch when the PR merges. Ask the branch cleanup choice only when the setting is on and the
-plan has GitHub tracking. Tracking means `GitHub tracking: yes` or `ya (issue #<n>)` in the plan
+plan has GitHub tracking. Never ask it for a PR whose head is `main` or `staging`. Tracking means `GitHub tracking: yes` or `ya (issue #<n>)` in the plan
 (`github-tracking` → Branch cleanup). Then ask once,
 with the §4 readiness report. Ask before the push in §5. A `keep` answer adds a ledger `cleanup` row. Commit that row before the push, so
 CI runs on that head:
