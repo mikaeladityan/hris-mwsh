@@ -201,7 +201,10 @@ above it. "Full execution" is an execution mode (§5), not a tier.
 ### 2.1 Fast tier finish
 
 A Fast change has a plan mini; its `## Ledger` holds the self-review rows. Commit it on the branch of its job type
-(§2.0). The verify output goes in the plan mini's `## Record` and the PR. `branch-finish` skips
+(§2.0). `## Record` holds the task Verification output. Write it before the final review round. After the
+final `APPROVED`, do not edit `## Record` (`POLICY.md` → Manual merge rule, item 3). The full verify of
+`branch-finish` §2 runs on the final commit, after the approval. Record it in a `verify` ledger row (§7)
+and in the PR. `branch-finish` skips
 the checks that `branch-finish` §1 lists as Fast exceptions. A Fast job with a reviewer still needs an `APPROVED`
 review record that holds for HEAD (`branch-finish` §1).
 

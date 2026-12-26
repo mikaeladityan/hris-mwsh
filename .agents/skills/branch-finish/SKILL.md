@@ -26,7 +26,7 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       user signs the black box part in the end stop (§5): until then the report may show
       `Result: PENDING (user black box sign-off)` with every other row PASS. Write the result and
       the sign-off after the user's answer, before you claim `Ready for PR`.
-- Fast tier (plan mini): skip the checklist items above (review gates, self-review, and QA). §2 still applies. The verify output goes in the PR body. A
+- Fast tier (plan mini): skip the checklist items above (review gates, self-review, and QA). §2 still applies. The verify output goes in the PR body and in a `verify` ledger row (flow §2.1). A
   change to `apps/api/internal/`, `apps/api/cmd/`, or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). Check the
   ledger of a Fast job with a reviewer. Flow §2.1 and §7 set what its review record must show. The
   approval holds for HEAD per `POLICY.md` → Manual merge rule, item 3. Flow §2.0 sets when a job has a reviewer.
