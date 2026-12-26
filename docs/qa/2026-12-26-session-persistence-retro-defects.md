@@ -76,4 +76,4 @@ Test-based rows: Steps and Expected come from `docs/modules/auth/README.md` → 
 ## Sign-off
 
 - QA: Mikael (QA position; agents claude:opus-5.5), 2026-12-26
-- Black box (solo mode: the user): PENDING
+- Black box (solo mode: the user): SIGNED by Mikael Aditya N on 2026-12-26 (end stop answer "Ya, black box OK"). Q3 and Q4: the user chose to fix them before the PR (QA fix 9).
