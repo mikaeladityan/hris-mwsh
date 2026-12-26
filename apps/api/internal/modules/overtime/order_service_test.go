@@ -272,6 +272,27 @@ func TestOrderInsideSchedule_AC22(t *testing.T) {
 	}
 }
 
+// AC22, BR1 (QA BB94): a client work_date that differs from the local date of the window start gives 422 WORK_DATE_MISMATCH,
+// also for a plain window 17:00 to 19:00 that passes every other rule. No order row is written. The same date gives 201.
+func TestOrderClientWorkDateDiffersFromWindow_AC22(t *testing.T) {
+	e := newOrderEnv(t)
+	req := e.request(tue, "17:00", "19:00", "")
+	other, _ := time.Parse(time.DateOnly, mon)
+	req.ClientWorkDate = &other
+
+	_, err := e.create(req)
+	appError(t, err, http.StatusUnprocessableEntity, CodeWorkDateMismatch)
+	if n := e.orderCount(); n != 0 {
+		t.Fatalf("order rows after the mismatch = %d, want 0", n)
+	}
+
+	same, _ := time.Parse(time.DateOnly, tue)
+	req.ClientWorkDate = &same
+	if _, err := e.create(req); err != nil {
+		t.Fatalf("the same work_date: %v", err)
+	}
+}
+
 // AC29, BR1: Monday is planned from 09:00 and Sunday is a rest day. An order Sunday 23:00 to Monday 11:00 gives
 // INSIDE_SCHEDULE. Sunday 23:00 to Monday 08:00 gives 201.
 func TestOrderInsideScheduleSundayMonday_AC29(t *testing.T) {

@@ -455,3 +455,36 @@ func TestOvertimeOverlappingAccessCountsOnce_AC28(t *testing.T) {
 		t.Fatalf("the hidden order changed: %s v%d", got.Status, got.RowVersion)
 	}
 }
+
+// AB8, AC22, S10 (QA O-AB8): the create route refuses a body field that the server derives, and a work_date that differs from
+// the local date of the window start. Each refused call writes no order row. The same body without the extra field gives 201.
+func TestOvertimeCreateRefusesForbiddenFieldsAndWorkDateMismatch_AB8(t *testing.T) {
+	e := newRouteEnv(t)
+	creator := e.tokenOf(e.leadAcc, rbac.OvertimeOrderCreate, rbac.CompanyAccessAll)
+
+	forbidden := map[string]any{
+		"day_type": "WEEKLY_REST", "status": "APPROVED", "credit_units": 2, "proposed_minutes": 120, "created_by_account_id": e.bossAcc,
+	}
+	for field, value := range forbidden {
+		body := e.createBody("2027-03-10", "18:00", "20:00")
+		body[field] = value
+		wantStatus(t, e.do("POST", "/orders", creator, body), http.StatusUnprocessableEntity, "")
+	}
+	if n := e.orderRowCount(); n != 0 {
+		t.Fatalf("order rows after the forbidden fields = %d, want 0", n)
+	}
+
+	body := e.createBody("2027-03-10", "18:00", "20:00")
+	body["work_date"] = "2027-03-09"
+	wantStatus(t, e.do("POST", "/orders", creator, body), http.StatusUnprocessableEntity, CodeWorkDateMismatch)
+	if n := e.orderRowCount(); n != 0 {
+		t.Fatalf("order rows after the work_date mismatch = %d, want 0", n)
+	}
+
+	body = e.createBody("2027-03-10", "18:00", "20:00")
+	body["work_date"] = "2027-03-10"
+	wantStatus(t, e.do("POST", "/orders", creator, body), http.StatusCreated, "")
+	if n := e.orderRowCount(); n != 1 {
+		t.Fatalf("order rows after the clean create = %d, want 1", n)
+	}
+}
