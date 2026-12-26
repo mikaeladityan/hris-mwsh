@@ -56,9 +56,14 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| execute | T1 | claude:opus-5.5 | `9f4f6677` → `85ccc763` | `rg -c -e 'QA review pending' docs/prd/README.md`; `rg -c -e 'qa/2026-12-24-time-off.md' docs/prd/README.md`; `bun run check:workflow` | 1 (no match); 0 (8); 0 | 19 rows link their QA report; attendance 11, time off 8 |
+| execute | T2 | claude:opus-5.5 | `85ccc763` → `76a2cdd2` | `go test -race -count=1 ./internal/modules/attendance/ -run <5 tests>`; `vitest --config vitest.logic.config.ts` (2 files); `vitest --config vitest.ui.config.ts -t 'names the zone only when the server says OUT_OF_ZONE'` | 0; 0; 0 | Go 5 PASS; logic 68 passed; ui 1 passed; `fixed in` count 6 |
+| execute | T3 | claude:opus-5.5 (harness by a general-purpose subagent, claude:opus-5.5) | `76a2cdd2` → this commit | Playwright harness `.design-board/qa/attendance-mobile-rerun/` on `hris_qa_rerun`; `psql -d hris_qa_rerun` row check; `lessons.ts check` | 0; 0; 0 | `results.tsv`: 12 of 12 clauses PASS; DB rows and 3 screenshots checked by this session; L614, L615 |
+| self-review QA | T3 | claude:opus-5.5 | – | `docs/qa/README.md` → Findings and result | – | Result stays FAIL: BB43 to BB45 fail on low Q7 to Q9; header cell count 6 on 12 new rows (L517) |
+| hand-off | T3 | claude:opus-5.5 | – | end stop to the user, stop before push | – | – |
 
 ## Record
 
-QA report: n/a — docs-only job; it edits the QA records of merged branches.
+QA report: n/a — docs-only job; it edits the QA records of merged branches. Follow-up re-run recorded in `docs/qa/2026-12-25-attendance-mobile-redesign.md` → Follow-up 2026-12-26.
 
-Lessons: PENDING
+Lessons: L614 (QA finding status after a bugfix), L615 (live attendance QA fixture on a fresh database)
