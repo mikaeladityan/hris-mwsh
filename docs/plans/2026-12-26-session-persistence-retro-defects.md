@@ -168,3 +168,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | launch | CODE r1 fix 1 | claude:sonnet (Orca worker) | `d5d0830d` | worker-start, spec /tmp/sp-retro/spec-fix1.md | – | items A, B, C, I |
 | fix | CODE r1 fix 1 | claude:sonnet (Orca worker) | `d5d0830d` → `388ba781` | go test auth, me, settings; api gate | 0 | items A, B, C, I fixed test-first (`cfd91c61`, `729e710f`, `388ba781`); the orchestrator reran 13 TestCodeR1 tests: PASS; no shell rewrite in the transcript |
 | launch | CODE r1 fix 2a | claude:sonnet (Orca worker) | `388ba781` | worker-start, spec /tmp/sp-retro/spec-fix2a.md | – | items E, F, G, J, L, M, N, O, P |
+| fix | CODE r1 fix 2a | claude:sonnet (Orca worker) | `388ba781` → `4e5750f9` | go test auth, devicesession; api gate | 0 | E, F, G, J, L, M, N, O, P with mutation evidence per item; `service.go` unchanged; the only production change is the behavior-free extraction `TimeFromEpochMS`; the orchestrator reran 11 key tests: PASS; no shell rewrite |
+| launch | CODE r1 fix 2b | claude:sonnet (Orca worker) | `4e5750f9` | worker-start, spec /tmp/sp-retro/spec-fix2b.md | – | items D, H, R, S, K, M extension, Q |
