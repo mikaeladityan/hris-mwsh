@@ -237,6 +237,10 @@ func TestSRAC10_ReauthWithAWrongPasswordAnswersPasswordIncorrect(t *testing.T) {
 	rec := e.as(tokenA, http.MethodPost, reauthPath, map[string]any{"password": "WrongPass1!"})
 
 	wantError(t, rec, 401, "UnauthorizedError", "PASSWORD_INCORRECT")
+	// SR-AB4: the message adds no information beyond the code.
+	if msg := decode(t, rec)["message"]; msg != "Kata sandi salah" {
+		t.Fatalf("message = %v, want Kata sandi salah", msg)
+	}
 	wantStatus(t, e.as(tokenA, http.MethodGet, sessionsPath, nil), 200)
 }
 
