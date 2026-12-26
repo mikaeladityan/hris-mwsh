@@ -243,12 +243,14 @@ func TestSRAC10_ReauthWithAWrongPasswordAnswersPasswordIncorrect(t *testing.T) {
 // SR-AC11: a token issued before the account stamp answers UNAUTHORIZED, not PASSWORD_INCORRECT, with the right password.
 func TestSRAC11_ReauthWithAStaleTokenAnswersUnauthorized(t *testing.T) {
 	e, _ := sessionsEnv(t)
+	// A live token (one minute old, inside the 900 s TTL) of a live family: only the stamp can refuse it (CODE r1 D).
 	stale, err := e.tokens.EncryptAccess(platformauth.AccessClaims{
 		Sub: "a1", Role: "staffrole", Email: "a1@example.test", Fid: "famA",
-	}, platformauth.IssueOptions{IssuedAt: time.Now().Add(-time.Hour)})
+	}, platformauth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)})
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantStatus(t, e.as(stale, http.MethodGet, sessionsPath, nil), 200)
 	mustExec(t, e.pool, `UPDATE accounts SET sessions_revoked_at = now() WHERE id = 'a1'`)
 
 	wantError(t, e.as(stale, http.MethodPost, reauthPath, map[string]any{"password": password}), 401, "UnauthorizedError", "UNAUTHORIZED")

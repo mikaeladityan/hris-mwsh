@@ -208,16 +208,23 @@ func TestChangePasswordWithAWrongCurrentPasswordChangesNothing(t *testing.T) {
 	}
 }
 
-// SR-AC10: a wrong current password answers 401 PASSWORD_INCORRECT, and the same token answers a later call.
+// SR-AC10: a wrong current password answers 401 PASSWORD_INCORRECT, and the same token answers a later call. The token
+// names a real family (an empty family always counts as live, CODE r1 H), and the family keeps its session and its live
+// refresh row.
 func TestSRAC10_ChangePasswordWithAWrongCurrentPasswordAnswersPasswordIncorrect(t *testing.T) {
 	e := newEnv(t)
 	e.account("a1")
 	e.setPassword("a1")
-	tok := e.token("a1")
+	e.seedSession("a1", "famA")
+	tok := e.sessionToken("a1", "famA")
+	wantStatus(t, e.as(tok, http.MethodGet, "/api/app/me", nil), 200)
 
 	rec := e.as(tok, http.MethodPatch, passwordPath, map[string]any{"current_password": "WrongPass1!", "new_password": "NewPassword2@"})
 
 	wantError(t, rec, 401, "UnauthorizedError", "PASSWORD_INCORRECT")
+	if reason, ended := e.sessionEnded("famA"); ended || e.liveRows("famA") != 1 {
+		t.Fatalf("the family ended (%q) or lost its live refresh row (%d)", reason, e.liveRows("famA"))
+	}
 	wantStatus(t, e.as(tok, http.MethodGet, "/api/app/me", nil), 200)
 }
 
@@ -226,7 +233,9 @@ func TestSRAC11_ChangePasswordWithAStaleTokenAnswersUnauthorized(t *testing.T) {
 	e := newEnv(t)
 	e.account("a1")
 	e.setPassword("a1")
-	stale := e.token("a1", time.Now().Add(-time.Hour))
+	// A live token (one minute old, inside the 900 s TTL): only the stamp can refuse it (CODE r1 D).
+	stale := e.token("a1", time.Now().Add(-time.Minute))
+	wantStatus(t, e.as(stale, http.MethodGet, "/api/app/me", nil), 200)
 	mustExec(t, e.pool, `UPDATE accounts SET sessions_revoked_at = now() WHERE id = 'a1'`)
 
 	rec := e.as(stale, http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "NewPassword2@"})

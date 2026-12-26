@@ -125,6 +125,8 @@ func TestSRAC11_AStaleTokenOnTheApprovalAnswersUnauthorized(t *testing.T) {
 	key := e.rate()
 	c := e.submitted(e.maker(), key, e.versionBody("global", nil, 5.5, "2027-04-01", "Naikkan"))
 	checker := e.approver()
+	// The token is live (one minute old, live family): the read passes before the stamp, so only the stamp refuses it (CODE r1 D).
+	wantStatus(t, e.do(http.MethodGet, changePath(c.Id), checker.Token, nil), http.StatusOK)
 	mustExec(t, e.pool, `UPDATE accounts SET sessions_revoked_at = now() WHERE id = $1`, checker.ID)
 
 	wantError(t, e.approve(checker, c.Id, checkerPassword), http.StatusUnauthorized, "UNAUTHORIZED")
