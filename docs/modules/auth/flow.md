@@ -209,7 +209,7 @@ sequenceDiagram
 - The whole decision runs in the transaction under `LockAccountSessions` (D14).
 - The grace window is a code invariant (60 s). No Settings key: a longer window is a security change, not a business choice.
 
-### Change 2026-12-26: one clock and committed follow-ups (SR-BR2, SR-BR3, SR-BR4, planned)
+### Change 2026-12-26: one clock and committed follow-ups (SR-BR2, SR-BR3, SR-BR4, implemented)
 
 - **Decision time.** After `LockAccountSessions`, the refresh reads `clock_timestamp()` once, rounded to the millisecond (the
   precision of `revoked_at`, `TIMESTAMP(3)`). It uses that value for every compare and write of the decision: the grace window
@@ -280,9 +280,9 @@ sequenceDiagram
 | Admin password reset, suspend, delete, deactivate | all sessions ended (`ADMIN_RESET`, `ACCOUNT_INACTIVE`); `sessions_revoked_at` | notification none; activity (existing) |
 | Role change or assignment | `sessions_revoked_at` only (SP-BR12). The refresh rows stay live | the next call: 401, BFF refreshes once, the new token has the new role |
 | Remote end | the family revoked; `end_reason REMOTE` | activity |
-| Reuse | the family revoked; `end_reason REUSE`; from change 2026-12-26 (SR-BR3, planned) also the activity entry, the in-app notification row, and its push job when push is on | the worker sends the push |
+| Reuse | the family revoked; `end_reason REUSE`; from change 2026-12-26 (SR-BR3, implemented) also the activity entry, the in-app notification row, and its push job when push is on | the worker sends the push |
 
-Change 2026-12-26 (SR-BR1, planned): the events that stamp `sessions_revoked_at` are the password change, the admin password
+Change 2026-12-26 (SR-BR1, implemented): the events that stamp `sessions_revoked_at` are the password change, the admin password
 reset, suspend, delete, and deactivate, and the role change and assignment. Their two SQL writers
 (`platform/devicesession/queries.sql:83`, `modules/rbac/queries.sql:394`) stamp `GREATEST(sessions_revoked_at + 1 ms,
 clock_timestamp())` at millisecond precision. So a token issued before the stamp has `iat <= stamp` and a token issued after

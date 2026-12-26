@@ -71,7 +71,7 @@ Data rules:
   `iat` from the same clock under the same lock, as `GREATEST(clock_timestamp(), sessions_revoked_at + 1 ms)`
   (plan BR4b). The API host clock never orders a revocation against a token.
 - Each stamp moves at least 1 ms: `GREATEST(sessions_revoked_at + 1 ms, clock_timestamp())` (change 2026-12-26, SR-BR1,
-  planned). Without it, a stamp in the same millisecond as an `iat` of stamp + 1 ms stays below that `iat`, and the token
+  implemented). Without it, a stamp in the same millisecond as an `iat` of stamp + 1 ms stays below that `iat`, and the token
   survives the revocation (retro H3). No schema change: the trigger above still keeps the larger value.
 - The writers take the time under the account lock, in the same transaction as their own write (L168):
   - password change (`me`);

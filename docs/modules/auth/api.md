@@ -60,7 +60,7 @@ If the stored `absolute_expires_at` is later than `started_at + the current limi
 
 ---
 
-# Session persistence retro defects — API (change 2026-12-26, planned (`docs/plans/2026-12-26-session-persistence-retro-defects.md`))
+# Session persistence retro defects — API (change 2026-12-26, implemented (`docs/plans/2026-12-26-session-persistence-retro-defects.md`))
 
 Rules: `README.md` → Change 2026-12-26 (SR-BR4, SR-BR5). No new endpoint, no new field, no status change: each change adds a
 stable `code` to an existing 401 (H06: additive; ADR 0032: the spec text follows the behavior).
