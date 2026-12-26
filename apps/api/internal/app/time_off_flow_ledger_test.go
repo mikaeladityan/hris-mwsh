@@ -105,7 +105,20 @@ func TestCancellationOfTwoDaysReturnsFourUnits_BB17_BB28(t *testing.T) {
 		t.Fatalf("balance with a pending cancellation = %+v, want 20 / 20: nothing returns before the approval", b)
 	}
 
-	w.approveAll(cancellation, ragel, hr)
+	// The Atasan approval alone returns nothing (s0-F3): the balance, the claims, and the ledger stay as before. A
+	// return on the first approval, with the HR step only closing the request, fails here.
+	flowWant(t, w.decide(ragel, cancellation.Id, 1, "APPROVE"), http.StatusOK, "")
+	if b := w.annualBalance(reffy); b.BalanceUnits != 20 || b.HeldUnits != 0 || b.AvailableUnits != 20 {
+		t.Fatalf("balance after the Atasan approval = %+v, want 20 / 0 / 20: the units return on the final approval", b)
+	}
+	if n := w.count(`SELECT count(*) FROM permohonan_day_claims WHERE request_id = $1 AND released_at IS NULL`, created.Id); n != 2 {
+		t.Fatalf("%d live claims after the Atasan approval, want 2", n)
+	}
+	if got := w.ledgerKinds(reffy.EmployeeID); countOf(got, "REVERSAL:2:0") != 0 {
+		t.Fatalf("ledger = %v after the Atasan approval, want no REVERSAL", got)
+	}
+
+	flowWant(t, w.decide(hr, cancellation.Id, 2, "APPROVE"), http.StatusOK, "")
 	if final := w.request(hr, cancellation.Id); final.Status != contract.PermohonanStatusAPPROVED {
 		t.Fatalf("cancellation status = %s, want APPROVED", final.Status)
 	}
@@ -143,6 +156,63 @@ func TestCancellationRejectedKeepsBalance_BB17(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM permohonan_day_claims WHERE request_id = $1 AND released_at IS NULL`, created.Id); n != 2 {
 		t.Fatalf("%d live claims, want 2", n)
+	}
+}
+
+// BB28, P-AC28, D03, s0-F4: the second REVERSAL write fails in the real ledger. The first return rolls back with it:
+// the balance stays 20, both claims stay live, the HR step stays WAITING, and the ledger holds no REVERSAL. A
+// cancellation that commits each return on its own keeps the first REVERSAL and fails here.
+func TestCancellationRollsBackTheFirstReversalWhenTheSecondFails_BB28(t *testing.T) {
+	w := newFlowWorld(t, true)
+	hr := w.person("Sinta HR", "", hrKeys...)
+	ragel := w.person("Ragel", "", atasanKeys...)
+	reffy := w.person("Reffy", ragel.EmployeeID)
+	w.grantAnnual(hr, reffy.EmployeeID, 12)
+	created, monday, tuesday := w.approvedTwoDayLeave(hr, ragel, reffy)
+	cancellation := w.cancelDays(reffy, created.Id, monday, tuesday)
+	flowWant(t, w.decide(ragel, cancellation.Id, 1, "APPROVE"), http.StatusOK, "")
+
+	// A test-only trigger on the test clone: a REVERSAL insert fails when the employee already has one, which is the
+	// case for the second write of the same transaction only. The cleanup drops it.
+	for _, stmt := range []string{
+		`CREATE FUNCTION test_refuse_second_reversal() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.kind::text = 'REVERSAL' AND EXISTS (SELECT 1 FROM leave_ledger_entries WHERE employee_id = NEW.employee_id AND kind::text = 'REVERSAL') THEN
+				RAISE EXCEPTION 'test: second reversal refused';
+			END IF;
+			RETURN NEW;
+		END $$`,
+		`CREATE TRIGGER test_refuse_second_reversal BEFORE INSERT ON leave_ledger_entries FOR EACH ROW EXECUTE FUNCTION test_refuse_second_reversal()`,
+	} {
+		if _, err := w.pool.Exec(w.ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		_, _ = w.pool.Exec(w.ctx, `DROP TRIGGER IF EXISTS test_refuse_second_reversal ON leave_ledger_entries`)
+		_, _ = w.pool.Exec(w.ctx, `DROP FUNCTION IF EXISTS test_refuse_second_reversal()`)
+	})
+
+	rec := w.decide(hr, cancellation.Id, 2, "APPROVE")
+	if rec.Code < 400 {
+		t.Fatalf("status = %d, want an error: the second REVERSAL write fails", rec.Code)
+	}
+
+	if b := w.annualBalance(reffy); b.BalanceUnits != 20 || b.HeldUnits != 0 || b.AvailableUnits != 20 {
+		t.Fatalf("balance = %+v, want 20 / 0 / 20: the first return rolled back", b)
+	}
+	if n := w.count(`SELECT count(*) FROM permohonan_day_claims WHERE request_id = $1 AND released_at IS NULL`, created.Id); n != 2 {
+		t.Fatalf("%d live claims, want 2", n)
+	}
+	if got := w.ledgerKinds(reffy.EmployeeID); countOf(got, "REVERSAL:2:0") != 0 {
+		t.Fatalf("ledger = %v, want no REVERSAL entry", got)
+	}
+	got := w.request(hr, cancellation.Id)
+	if got.Status != contract.PermohonanStatusPENDING {
+		t.Fatalf("cancellation status = %s, want PENDING", got.Status)
+	}
+	if steps := stepStatuses(got); !equalStrings(steps, []string{"ATASAN:APPROVED", "KEY:WAITING"}) {
+		t.Fatalf("steps = %v, want the Atasan step APPROVED and the HR step WAITING", steps)
 	}
 }
 
