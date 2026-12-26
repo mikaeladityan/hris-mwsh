@@ -150,3 +150,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | task | T4 | claude:opus (Orca worker) | `bb4b5516` → `1350eefd` | `bun run --cwd packages/contract gate`; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck` | 0; 0; 0 | worker report; the orchestrator reran the contract gate: 70 pass, 0 fail; 7 files, all in the contract ownership row |
 | hand-off | T6 | claude:opus-5.5 | `1350eefd` → `b90a4023` | `git merge --no-ff` | 0 | contract SHA recorded; next BE (Mikael) |
 | launch | T7 | claude:sonnet (Orca worker) | `b90a4023` | worker-start, spec /tmp/sp-retro/spec-T7.md | – | be track started in `sp-retro-be` (fork SHA) |
+| task | T7 | claude:sonnet (Orca worker) | `b90a4023` → `14b9f99f` | `go test -race -count=1 -v -run 'TestSRAC[12]_'` (devicesession, rbac); `go tool sqlc diff`; typecheck | 0; 0; 0 | RED then GREEN per worker report; the orchestrator reran: 4 PASS, sqlc diff 0; tests assert exact R + 1 ms, R + 2 ms, and the revoke check |
+| launch | T8 | claude:sonnet (Orca worker) | `14b9f99f` | worker-start, spec /tmp/sp-retro/spec-T8.md | – | one task per launch (L215) |
