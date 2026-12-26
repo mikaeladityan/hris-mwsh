@@ -24,7 +24,7 @@ Coverage: template headings, the team-queue ledger reader, every skill that name
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | docs | `.agents/skills/feature-plan/templates/plan-mini.md` | `feature-plan` | ``grep '^## ' .agents/skills/feature-plan/templates/plan-mini.md | tail -2`` prints `## Record`, then `## Ledger`; `bun run check:skills`; `bun run check:workflow`; `bun run test:scripts` (team-queue reads the ledger) | – |
+| T1 | docs | ARC | docs | `.agents/skills/feature-plan/templates/plan-mini.md` | `feature-plan` | ``grep -e '^## ' .agents/skills/feature-plan/templates/plan-mini.md``: the last two lines are `## Record`, then `## Ledger`; `bun run check:skills`; `bun run check:workflow`; `bun run test:scripts` (team-queue reads the ledger) | – |
 | T2 | docs | ARC | docs | `docs/reviews/2026-12-26-plan-mini-ledger-last-design-r<n>.md` | `none (cross-model DESIGN review, .agents/prompt-review.md)` | the reviewer answers APPROVED on the final commit | T1 |
 | T3 | docs | ARC | hand-off | – | `none (hand-off)` | `branch-finish`; end stop to the user | T2 |
 
@@ -44,7 +44,7 @@ Coverage: template headings, the team-queue ledger reader, every skill that name
 ## Record
 
 Verify output of T1 on `c32a2e26`:
-- `grep '^## ' .agents/skills/feature-plan/templates/plan-mini.md | tail -2`: `## Record`, then `## Ledger`
+- `grep -e '^## ' .agents/skills/feature-plan/templates/plan-mini.md`: the last two lines are `## Record`, then `## Ledger`
 - `bun run check:skills`: 39 skills, 0 error · `bun run check:workflow`: 0 error
 - `bun run test:scripts`: 375 pass, 0 fail
 

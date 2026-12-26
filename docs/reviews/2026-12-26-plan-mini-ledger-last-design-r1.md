@@ -59,6 +59,6 @@ Limitations: Sesuai permintaan, saya tidak menjalankan tes atau gate. Hasil peme
 | F2 | Accepted | `## Design` ends with a `Coverage:` line. Observation: the plan mini template has no `Coverage:` placeholder although flow §2 asks for it; out of scope here |
 | F3 | Accepted | The Design names the sections by heading, not by a line range |
 | F4 | Accepted | "both checks pass when someone appends a table row under `## Record`" |
-| F5 | Accepted | T1 Verification: `grep '^## ' ... | tail -2` prints `## Record`, then `## Ledger` |
+| F5 | Accepted | T1 Verification: `grep -e '^## '` on the template; the last two lines are `## Record`, then `## Ledger` (no pipe in a table cell, L159) |
 
 Candidate lessons: none new.
