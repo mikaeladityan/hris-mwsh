@@ -17,7 +17,9 @@ Source: design review r2 of `docs/plans/2026-12-26-policy-ruleset.md` (F3). `POL
 1. Template `plan-mini.md`: move the `## Record` section above the `## Ledger` section.
 2. `scripts/team-queue.ts:110` cuts the ledger at the next `## ` heading or the end: both orders work.
    `bug-fix` §8, `branch-finish` §1 and §3, and `feature-execute` find `## Record` by name.
+
 Follow-up: `bug-fix` §8 writes `Review:` and `Lessons:` into `## Record` after the CODE approval; that fails item 3 in either order.
+
 Coverage: template headings, the team-queue ledger reader, every skill that names `## Record`, and `POLICY.md` item 3.
 
 ## Tasks
@@ -60,4 +62,5 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | task | T1 | claude:opus-5.5 | `26fd7439` → `c32a2e26` | the T1 Verification commands | 0 | headings end `## Record`, `## Ledger`; `check:skills` 0 error; `check:workflow` 0 error; `test:scripts` 375 pass |
-| review-DESIGN | r1 | codex:gpt-6.2-astra high | `c32a2e26` → this commit | `codex exec -s read-only` | REVISE on `c32a2e26`; 0 high, 1 medium | [r1](../reviews/2026-12-26-plan-mini-ledger-last-design-r1.md) |
+| review-DESIGN | r1 | codex:gpt-6.2-astra high | `c32a2e26` → `a914e625` | `codex exec -s read-only` | REVISE on `c32a2e26`; 0 high, 1 medium | [r1](../reviews/2026-12-26-plan-mini-ledger-last-design-r1.md) |
+| review-DESIGN | r2 | codex:gpt-6.2-astra high | `368ab8ca` → this commit | `codex exec -s read-only` | APPROVED on `368ab8ca`; 0 high, 0 medium; 1 low (F6) fixed | [r2](../reviews/2026-12-26-plan-mini-ledger-last-design-r2.md) |
