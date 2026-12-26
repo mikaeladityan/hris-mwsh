@@ -89,16 +89,16 @@ checklist changes later.
 Branch cleanup setelah merge? 1 = hapus otomatis (default repo), 2 = simpan branch
 ```
 
-When it is off, skip this question: `branch-finish` asks `hapus branch?` after the merge.
+When it is off, skip this question. `branch-finish` §6 decides after the merge whether to ask `hapus branch?`.
 
 - `1`: nothing to do.
 - `2`: record `keep` as a `cleanup` row in the plan's ledger (a new ledger row keeps the approval
   valid; `POLICY.md` → Manual merge rule, item 3). After the merge, restore the branch only when
   `branch-finish` §6 step 2 shows that it is gone:
   `branch restore --name <branch> --sha <head sha>`. The restore recreates the ref at the same commit.
-- To change the repo default for every future merge: `setting auto-delete --value off` (then
-  `branch-finish` asks `hapus branch?` after each merge and runs `git push origin --delete`
-  on `ya`). Only on the user's explicit request; record the change in `POLICY.md`.
+- To change the repo default for every future merge: `setting auto-delete --value off`. Then
+  `branch-finish` §6 → Setting off applies after each merge. Only on the user's explicit request;
+  record the change in `POLICY.md`.
 
 ## Rules
 

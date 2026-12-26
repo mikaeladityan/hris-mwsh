@@ -39,16 +39,17 @@ are explicit `branch-finish` steps.
 These are the settings of `mikaeladityan/hris-mwsh`, checked 2026-12-26 through the GitHub API.
 Change a line here when its setting changes:
 
-- Branch protection and rulesets: none. `main` and `staging` are not protected, and the repository
-  has no ruleset. GitHub does not block a red merge, a direct push to `main` or `staging`, a PR into
-  the wrong base, or a force push.
+- Branch protection: `main` and `staging` are not protected.
+- Rulesets: the repository has 0 rulesets.
+- Effect of the two lines above: GitHub does not block a red merge, a direct push to `main` or
+  `staging`, a PR into the wrong base, or a force push.
 - Default branch: `staging`. A new PR targets `staging` by default. Set the base to `main` by hand
   only for the release PR and a `hotfix/*` PR.
 - `delete_branch_on_merge`: on. GitHub deletes the head branch of a PR when the PR merges. With
   GitHub tracking, `branch-finish` §6 asks before the push whether to keep the branch.
-- The release PR has the head `staging`. GitHub docs name only branch protection rules and
-  repository rules as a stop for the automatic deletion. Before the first release PR merges,
-  protect `staging` or turn the setting off.
+- The release PR has the head `staging`. GitHub docs say that branch protection rules and
+  repository rules can stop the automatic deletion. They say nothing about the default branch. As a
+  precaution, protect `staging` before the first release PR merges.
 
 The manual merge rule below is the binding control.
 

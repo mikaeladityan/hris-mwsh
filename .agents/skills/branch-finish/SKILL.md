@@ -248,24 +248,27 @@ CI runs on that head:
 Branch cleanup setelah merge? 1 = hapus otomatis (default repo), 2 = simpan branch
 ```
 
-After the user reports the merge, do these steps for every PR:
+After the user reports the merge, do these steps for every PR. Never delete `main` or `staging`:
+skip the branch steps below for them.
 
 1. Run `pr view --number <n>`. It prints the head SHA and the merge SHA.
-2. Run `git ls-remote --exit-code --heads origin "refs/heads/<branch>"`. Exit 0 prints the SHA of
-   the remote branch. Exit 2 means the remote branch does not exist. Stop on any other exit code.
+2. Run `git ls-remote --exit-code --heads origin "refs/heads/<branch>"`. Stop on an exit code other
+   than 0 or 2. Read only the line whose ref column is exactly `refs/heads/<branch>`. That line gives
+   the SHA of the remote branch. Exit 2, or no such line, means the remote branch does not exist.
 3. Compare the result with `POLICY.md` → Repository settings. A deleted branch fits `on`; a branch
    that still exists fits `off`. When the result does not fit, tell the user that the record may be
    stale. Ask the user to check the setting before you edit `POLICY.md`.
 
 Then the branch:
 
-- Setting on, tracking answer `2`: on exit 2, restore the branch at the head SHA
-  (`github-tracking` → Branch cleanup). On exit 0 with the head SHA, do nothing. On exit 0 with
-  another SHA, report it and keep the branch.
-- Setting off: on exit 0 with the head SHA, ask `hapus branch?`. Run
-  `git push origin --delete <branch>` only on `ya`; that answer is the go-ahead that the Never list
-  requires. On exit 2, do not ask: the branch is already gone.
-- The local branch: ask the user. On `ya`, switch every worktree away from it, then run
+- Setting on, tracking answer `2`: when the branch does not exist, restore it at the head SHA
+  (`github-tracking` → Branch cleanup). When it exists at the head SHA, do nothing. When it exists
+  at another SHA, report that SHA. Keep the branch.
+- Setting off: when the branch exists at the head SHA, ask `hapus branch?`. On `ya`, run
+  `git push --force-with-lease=refs/heads/<branch>:<head sha> origin :refs/heads/<branch>`.
+  That answer is the go-ahead that the Never list requires. The lease refuses the delete when a new
+  commit arrived; report the refusal. When the branch does not exist, do not ask.
+- The local branch: ask the user. On `ya`, switch every worktree away from it. Then run
   `git branch -d <branch>`.
 
 When tracking is on, close the related issues that are still open.
