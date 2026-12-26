@@ -225,6 +225,14 @@ func TestSRAC10_ChangePasswordWithAWrongCurrentPasswordAnswersPasswordIncorrect(
 	if reason, ended := e.sessionEnded("famA"); ended || e.liveRows("famA") != 1 {
 		t.Fatalf("the family ended (%q) or lost its live refresh row (%d)", reason, e.liveRows("famA"))
 	}
+	// CODE r2 H: the only live row is the seeded row, still usable for a refresh (the auth tests prove that such a row refreshes).
+	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE family_id = 'famA' AND revoked_at IS NULL
+		AND jti = 'rt-famA' AND expires_at > (now() AT TIME ZONE 'UTC')`); n != 1 {
+		t.Fatalf("live unexpired rows of famA with the seeded JTI = %d, want 1", n)
+	}
+	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM auth_sessions WHERE family_id = 'famA' AND ended_at IS NULL`); n != 1 {
+		t.Fatalf("open session rows of famA = %d, want 1", n)
+	}
 	wantStatus(t, e.as(tok, http.MethodGet, "/api/app/me", nil), 200)
 }
 
