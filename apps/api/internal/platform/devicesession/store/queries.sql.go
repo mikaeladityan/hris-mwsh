@@ -264,12 +264,13 @@ func (q *Queries) RevokeRefreshFamilies(ctx context.Context, arg RevokeRefreshFa
 
 const stampAccountRevocation = `-- name: StampAccountRevocation :execrows
 UPDATE accounts
-SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
+SET sessions_revoked_at = GREATEST(sessions_revoked_at + interval '1 millisecond', clock_timestamp())
 WHERE id = $1
 `
 
-// BR3: the revocation time comes from the Postgres clock and never goes back. Run it in the transaction that holds
-// the account lock, after the write of that transaction (L168).
+// BR3, SR-BR1: the revocation time comes from the Postgres clock, and is at least the previous stamp + 1 ms, so a
+// token issued after the previous stamp (iat = stamp + 1 ms) never survives the new one. Run it in the transaction
+// that holds the account lock, after the write of that transaction (L168).
 func (q *Queries) StampAccountRevocation(ctx context.Context, id string) (int64, error) {
 	result, err := q.db.Exec(ctx, stampAccountRevocation, id)
 	if err != nil {

@@ -77,8 +77,9 @@ SET revoked_at = sqlc.arg(revoked_at)::timestamp
 WHERE account_id = sqlc.arg(account_id) AND revoked_at IS NULL;
 
 -- name: StampAccountRevocation :execrows
--- BR3: the revocation time comes from the Postgres clock and never goes back. Run it in the transaction that holds
--- the account lock, after the write of that transaction (L168).
+-- BR3, SR-BR1: the revocation time comes from the Postgres clock, and is at least the previous stamp + 1 ms, so a
+-- token issued after the previous stamp (iat = stamp + 1 ms) never survives the new one. Run it in the transaction
+-- that holds the account lock, after the write of that transaction (L168).
 UPDATE accounts
-SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
+SET sessions_revoked_at = GREATEST(sessions_revoked_at + interval '1 millisecond', clock_timestamp())
 WHERE id = sqlc.arg(id);
