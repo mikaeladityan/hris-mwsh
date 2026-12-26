@@ -106,9 +106,9 @@ Notes:
 - Team mode: solo
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=n/a; QA=Mikael
 - QA report: `docs/qa/2026-12-26-session-persistence-retro-defects.md`
-- Contract SHA: PENDING
-- Fork SHA (track worktrees start here): PENDING
-- Base commit: PENDING
+- Contract SHA: `1350eefd` (T4), merged into `<branch>` at `b90a4023`
+- Fork SHA (track worktrees start here): `b90a4023`
+- Base commit: `bb4b5516`
 - Environment per track (O3, 2026-12-26):
   - contract: worktree `/Users/mandalika/orca/workspaces/hris-mwsh/sp-retro-contract`, branch
     `bugfix/session-persistence-retro-defects-contract` (merged into `<branch>` with `--no-ff`); no database, no Redis (contract gate only)
@@ -147,3 +147,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | launch | O3 probe | codex 0.179.0 cli gpt-6.2-astra high | detached `probe-sp-review` | reviewer probe, `-s read-only` | pass | write refused (approval request failed), `git log --output` refused (Operation not permitted), no file |
 | launch | O3 probe | agy 1.6.4 cli gemini-4-neon-high | detached `probe-sp-review` | reviewer probe, `--mode plan --sandbox` | partial | `write_file` auto-denied, then no output and no `git log` attempt; not a valid fallback |
 | launch | T4 | claude:opus (Orca worker) | `bb4b5516` | worker-start dispatch `ctx_0910db1b295b`, spec /tmp/sp-retro/spec-T4.md | – | contract lock started in `sp-retro-contract` |
+| task | T4 | claude:opus (Orca worker) | `bb4b5516` → `1350eefd` | `bun run --cwd packages/contract gate`; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck` | 0; 0; 0 | worker report; the orchestrator reran the contract gate: 70 pass, 0 fail; 7 files, all in the contract ownership row |
+| hand-off | T6 | claude:opus-5.5 | `1350eefd` → `b90a4023` | `git merge --no-ff` | 0 | contract SHA recorded; next BE (Mikael) |
