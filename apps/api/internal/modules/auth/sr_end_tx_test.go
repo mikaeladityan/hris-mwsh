@@ -104,8 +104,12 @@ func TestSRAC6_ReuseEndCommitsEntryNotificationAndPushJobTogether(t *testing.T) 
 
 	wantError(t, rec, 401, "UnauthorizedError", "SESSION_REUSE", "Refresh token reuse detected")
 	wantSessionEnded(t, e, fam, "REUSE")
-	if n := e.count(`SELECT count(*)::int FROM logging_activities WHERE email = 'acc@example.test' AND activity = 'LOGOUT' AND description = 'Session ended by reuse detection'`); n != 1 {
-		t.Fatalf("activity entries = %d, want 1", n)
+	// CODE r5 F1: count every LOGOUT entry of the account, whatever its description; a later write would show here.
+	if n := e.count(`SELECT count(*)::int FROM logging_activities WHERE email = 'acc@example.test' AND activity = 'LOGOUT'`); n != 1 {
+		t.Fatalf("LOGOUT entries of the account = %d, want 1", n)
+	}
+	if desc := scanOne[string](t, e.pool, `SELECT description FROM logging_activities WHERE email = 'acc@example.test' AND activity = 'LOGOUT'`); desc != "Session ended by reuse detection" {
+		t.Fatalf("LOGOUT description = %q, want %q", desc, "Session ended by reuse detection")
 	}
 	if n := e.count(`SELECT count(*)::int FROM notifications WHERE account_id = 'acc'`); n != 1 {
 		t.Fatalf("notification rows = %d, want 1", n)
