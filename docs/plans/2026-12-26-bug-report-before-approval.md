@@ -18,7 +18,8 @@ Only the `Review:` verdict and the `Lessons:` line depend on the result. Flow §
 1. §8: write and commit the report before the first CODE round. Update it in the fix commit before each later round.
    After the final `APPROVED`, never edit `## Record`. A lesson after the `APPROVED` needs a new CODE round.
 2. §8 template: `Review:` names the `review-CODE` ledger rows, not a verdict; `none (user decision)` stays.
-3. §8 close-out order: run it before the final round, so `Lessons:` is final at that round.
+3. §8 close-out: run it once, before the first report. A later round records its lesson in its fix commit.
+4. Review r1: the fix commit comes before the report update; hotfix and reviewer-`none` paths; a `Repro:` line.
 
 Follow-up, out of scope: flow §2.1 puts the Fast verify output in `## Record`, and the full verify runs after the approval.
 
@@ -28,8 +29,8 @@ Coverage: `bug-fix` §7 and §8, `branch-finish` §1 and §3, `POLICY.md` items 
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | docs | `.agents/skills/bug-fix/SKILL.md` | `bug-fix`, `lessons-learned` | ``rg -n -e 'file and verdict' .agents/skills/bug-fix/SKILL.md`` exits 1; positive control ``rg -c -e 'review-CODE' .agents/skills/bug-fix/SKILL.md`` prints 1 or more; `bun run check:skills`; `bun run check:workflow` | – |
-| T2 | docs | ARC | docs | `docs/reviews/2026-12-26-bug-report-before-approval-design-r<n>.md` | `none (cross-model DESIGN review, .agents/prompt-review.md)` | the reviewer answers APPROVED on the final commit | T1 |
+| T1 | docs | ARC | docs | `.agents/skills/bug-fix/SKILL.md` | `bug-fix`, `lessons-learned` | ``rg -n -e 'file and verdict' .agents/skills/bug-fix/SKILL.md`` exits 1; positive control ``rg -c -e 'review-CODE' .agents/skills/bug-fix/SKILL.md`` prints 1 or more; ``rg -n -e 'Commit it before the first CODE round' -e 'commit the fix first' -e 'do not edit `## Record`' .agents/skills/bug-fix/SKILL.md`` prints 3 lines (the order steps); `bun run check:skills`; `bun run check:workflow` | – |
+| T2 | docs | ARC | docs | `docs/reviews/2026-12-26-bug-report-before-approval-design-r<n>.md` | `none (cross-model DESIGN review, .agents/prompt-review.md)` | the reviewer answers APPROVED on the last commit that changes a reviewed file; later commits add only review files and ledger rows (`POLICY.md` item 3) | T1 |
 | T3 | docs | ARC | hand-off | – | `none (hand-off)` | `branch-finish`; end stop to the user | T2 |
 
 ## Execution Context
@@ -47,9 +48,10 @@ Coverage: `bug-fix` §7 and §8, `branch-finish` §1 and §3, `POLICY.md` items 
 
 ## Record
 
-Verify output of T1 on `ab329550`:
+Verify output of T1 on `57080aeb`:
 - ``rg -n -e 'file and verdict' .agents/skills/bug-fix/SKILL.md``: exit 1 (no match)
 - ``rg -c -e 'review-CODE' .agents/skills/bug-fix/SKILL.md``: 2
+- the order-step grep: 3 lines (192, 193, 197)
 - `bun run check:skills`: 39 skills, 0 error · `bun run check:workflow`: 0 error
 
 QA report: n/a — agent-doc change; no endpoint, screen, or form.
@@ -64,3 +66,4 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | task | T1 | claude:opus-5.5 | `7e272ee7` → `ab329550` | the T1 Verification commands | 0 | no match; positive control 2; `check:skills` 0 error; `check:workflow` 0 error |
+| review-DESIGN | r1 | codex:gpt-6.2-astra high | `99970271` → this commit | `codex exec -s read-only` | REVISE on `99970271`; 0 high, 5 medium | [r1](../reviews/2026-12-26-bug-report-before-approval-design-r1.md) |
