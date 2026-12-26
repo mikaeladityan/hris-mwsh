@@ -117,6 +117,20 @@ func TestSRAC6_ReuseEndCommitsEntryNotificationAndPushJobTogether(t *testing.T) 
 	if n := e.count(`SELECT count(*)::int FROM river_job WHERE kind = $1`, fanoutKind); n != 1 {
 		t.Fatalf("fan-out jobs = %d, want 1", n)
 	}
+
+	// QA F1: no write runs after the commit. The ended session row, the activity entry, the notification row, and the
+	// fan-out job carry the same transaction id (xmin): one commit wrote all four.
+	xmins := map[string]string{
+		"auth_sessions":      scanOne[string](t, e.pool, `SELECT xmin::text FROM auth_sessions WHERE family_id = $1`, fam),
+		"logging_activities": scanOne[string](t, e.pool, `SELECT xmin::text FROM logging_activities WHERE email = 'acc@example.test' AND activity = 'LOGOUT'`),
+		"notifications":      scanOne[string](t, e.pool, `SELECT xmin::text FROM notifications WHERE account_id = 'acc'`),
+		"river_job":          scanOne[string](t, e.pool, `SELECT xmin::text FROM river_job WHERE kind = $1`, fanoutKind),
+	}
+	for table, x := range xmins {
+		if x != xmins["auth_sessions"] {
+			t.Fatalf("transaction ids differ, the writes are not one commit: %v (%s)", xmins, table)
+		}
+	}
 }
 
 // wantReuseEndWritesNothing checks a reuse end that rolled back: the session lives with T2 and nothing was written.
