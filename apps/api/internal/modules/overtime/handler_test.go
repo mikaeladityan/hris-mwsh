@@ -464,6 +464,8 @@ func TestOvertimeCreateRefusesForbiddenFieldsAndWorkDateMismatch_AB8(t *testing.
 
 	forbidden := map[string]any{
 		"day_type": "WEEKLY_REST", "status": "APPROVED", "credit_units": 2, "proposed_minutes": 120, "created_by_account_id": e.bossAcc,
+		// The HR verification alone sets the verified minutes (toqa-r2 s1-F4).
+		"verified_minutes": 120,
 	}
 	for field, value := range forbidden {
 		body := e.createBody("2027-03-10", "18:00", "20:00")

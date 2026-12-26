@@ -37,6 +37,43 @@ var overtimeMutations = []string{
 	"POST /api/app/overtime/realizations/{id}/verifications",
 }
 
+// overtimeReads are the exact GET operations of overtime (toqa-r2 s1-F2). Each one reads the rows of the module for a
+// screen. A new GET route, such as one that returns the active order windows of any employee, exposes a port (O-AB10):
+// it is a new entry here, so the list fails until a review accepts it.
+var overtimeReads = []string{
+	"GET /api/app/overtime/holiday-work",
+	"GET /api/app/overtime/lookups/employees",
+	"GET /api/app/overtime/me/orders",
+	"GET /api/app/overtime/me/orders/{id}",
+	"GET /api/app/overtime/orders",
+	"GET /api/app/overtime/orders/{id}",
+	"GET /api/app/overtime/realizations",
+	"GET /api/app/overtime/realizations/{id}",
+}
+
+func readOperations(t *testing.T, prefix string) []string {
+	t.Helper()
+	var out []string
+	for _, op := range operations(t) {
+		if strings.HasPrefix(op.Path, prefix) && op.Method == http.MethodGet {
+			out = append(out, op.String())
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// O-AB10: the GET operations of overtime are a closed list, so a new read route fails this test.
+func TestOvertimeReadRoutesAreAClosedList_OAB10(t *testing.T) {
+	if !sort.StringsAreSorted(overtimeReads) {
+		t.Fatal("the expected list is not sorted")
+	}
+	got := readOperations(t, "/api/app/overtime/")
+	if !slices.Equal(got, overtimeReads) {
+		t.Fatalf("GET operations of overtime changed:\n got %q\nwant %q\nA new read route needs a review against O-AB10 (no route exposes a port) before it enters this list.", got, overtimeReads)
+	}
+}
+
 func mutatingOperations(t *testing.T, prefix string) []string {
 	t.Helper()
 	var out []string
