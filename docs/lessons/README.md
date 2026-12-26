@@ -651,3 +651,5 @@ Lesson ids on staging differ from main for these lessons:
 | L611 | 2026-12-25 | frontend | After you change an exported constant, grep its name in the test folder and run every hit. | constant, export, scoped, affected, menu, test:logic | active |
 | L612 | 2026-12-25 | frontend | When a card moves to another page, count the primary buttons of that page in every card state. | DS-B01, primary, button, move, card, install | active |
 | L613 | 2026-12-24 | process | In a Fast or Bug job, commit the plan mini with its Plan approved line before the first code commit. | check:plan-gate, plan-mini, worker, commit | active |
+| L614 | 2026-12-26 | process | In the bugfix PR that closes a QA finding, set its status in that QA report to fixed. | qa, finding, bugfix, status, report, stale, prd | active |
+| L615 | 2026-12-26 | process | On a fresh QA database, run migrate seed-atasan before a live out-of-zone attendance punch. | browser, qa, attendance, fixture, seed-atasan, workflow, START_BEGUN, schedule | active |

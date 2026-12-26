@@ -5,7 +5,7 @@
 - Module docs: `docs/modules/attendance/`
 - Tested code commit: `3c8c05ad`. The last commit that changes product code is `8b202ceb`.
 - QA holder: kujangga · Mode: solo
-- Result: **FAIL**. Q1 to Q4 are open. All four exist on `staging` (`6c0943cb`) too. The redesign itself has no open high or medium finding.
+- Result: **FAIL**. Q1 to Q4 are fixed on `staging`, and their rows pass again (Follow-up 2026-12-26). BB43 to BB45 still fail on the low findings Q7 to Q9. The redesign itself has no open high or medium finding.
 
 This report is a delta for the redesign of three screens. The branch changes no file in `apps/api` or `packages`.
 The backend rules rely on that unchanged code, on `docs/qa/2026-12-23-attendance.md`, and on the Go suite below.
@@ -124,10 +124,10 @@ Suites:
 
 | ID | Severity | Finding | Status |
 |---|---|---|---|
-| Q1 | High | The API reads the browser of a punch from `User-Agent`, but the BFF is the caller, so the value is `node`. Every punch gets NON_MOBILE_AGENT. With the first Settings value FLAG, every employee must type a note at every punch. With REFUSE, nobody can punch. The stored user agent is useless as evidence. `platform/devicesession/device.go:27` reads the correct header. | open, on `staging` too, owner BE |
-| Q2 | High | An action tapped offline waits in memory and leaves by itself when the network returns (`networkMode: 'online'`). BR31 forbids a queue. The stored time is the time of the return, not of the tap. A break tapped offline is stored late with no message. The hook is shared with other forms. | open, on `staging` too, owner FE |
-| Q3 | Medium | A submit of the login form before its script is ready is a GET. The identifier and the password go into the URL, the browser history, and the server access log. | open, on `staging` too, owner FE |
-| Q4 | Medium | The zone result never reaches the employee. `NOTE_REQUIRED` holds no `zone_result`, and `/me/today` answers READY after a punch. The contract and `ui.md` promise IN_ZONE or OUT_OF_ZONE. | open, on `staging` too, owner BE |
+| Q1 | High | The API reads the browser of a punch from `User-Agent`, but the BFF is the caller, so the value is `node`. Every punch gets NON_MOBILE_AGENT. With the first Settings value FLAG, every employee must type a note at every punch. With REFUSE, nobody can punch. The stored user agent is useless as evidence. `platform/devicesession/device.go:27` reads the correct header. | fixed in `01bc3724` (PR #135); see Follow-up 2026-12-26 |
+| Q2 | High | An action tapped offline waits in memory and leaves by itself when the network returns (`networkMode: 'online'`). BR31 forbids a queue. The stored time is the time of the return, not of the tap. A break tapped offline is stored late with no message. The hook is shared with other forms. | fixed in `4aae362e` (PR #137); see Follow-up 2026-12-26 |
+| Q3 | Medium | A submit of the login form before its script is ready is a GET. The identifier and the password go into the URL, the browser history, and the server access log. | fixed in `6829c1b2` (PR #138); see Follow-up 2026-12-26 |
+| Q4 | Medium | The zone result never reaches the employee. `NOTE_REQUIRED` holds no `zone_result`, and `/me/today` answers READY after a punch. The contract and `ui.md` promise IN_ZONE or OUT_OF_ZONE. | fixed in `dc53ea3b` (PR #136); see Follow-up 2026-12-26 |
 | Q5 | Low | The link Buka Pemberitahuan Privasi was 16 px high and failed the contrast on the warning strip. | fixed in `8b202ceb` |
 | Q6 | Low | The period prefix had no space before the time ("P108:00" for a screen reader). | fixed in `8b202ceb` |
 | Q7 | Low | The Close icon of the shared Sheet and Dialog is 16 px, and its name is the English word "Close". A fix changes the backoffice too. | open, on `staging` too |
@@ -139,3 +139,61 @@ Suites:
 
 - QA: kujangga, 2026-12-25 (run by claude:opus-5.6)
 - Black box (solo mode: the user): PENDING
+
+## Follow-up 2026-12-26
+
+Four bugfix PRs closed Q1 to Q4 on `staging`. This section checks them again on `staging` at `3a7fa0d8`.
+The rows above stay as the record of the run on `3c8c05ad`.
+
+| Finding | Fix | Merge commit |
+|---|---|---|
+| Q1 | The punch handler reads the browser agent through `devicesession.DeviceFrom(r).UserAgent` (header `X-Client-User-Agent`) | `01bc3724` (PR #135) |
+| Q2 | The shared command hook uses `networkMode: 'always'` and ends an offline attempt as not sent | `4aae362e` (PR #137) |
+| Q3 | The login form uses `method="post"`, and the submit button stays disabled until the page is hydrated | `6829c1b2` (PR #138) |
+| Q4 | `NOTE_REQUIRED` carries `details.zone_result`, and `/me/today` takes `zone_state` from the last punch | `dc53ea3b` (PR #136) |
+
+### White box again
+
+| ID | BR | Code location (path:line) | Test that proves it | Result | Note |
+|---|---|---|---|---|---|
+| WB13 | BR31 | `apps/web/src/hooks/use-command-outcome.ts:125` | `R3-H2: an offline submit ends uncertain and keeps the claim, so a second hook on the slot sends nothing and nothing leaves when the network returns` (`apps/web/src/test/hooks/use.command-outcome.test.tsx`) | PASS | Q2. `test:logic` on the two hook files: 68 passed |
+| WB15 | BR39 | `apps/api/internal/modules/attendance/punch_handler.go:65` | `TestPunchStoresClientAgentAC51` (`apps/api/internal/modules/attendance/punch_test.go`) | PASS | Q1. `TestNonMobileAgentAC51` and `TestNonMobileAgentRefusedAC51` pass too (`go test -race -count=1`) |
+| WB17 | BR48 | `apps/api/internal/modules/attendance/punch.go:240` | `TestOutOfZoneNeedsANoteAC11AC68` (`punch_test.go`); `names the zone only when the server says OUT_OF_ZONE` (`attendance-today-page.test.tsx`) | PASS | Q4. `TestTodayZoneStateFollowsTheLastPunch` passes too. `test:ui`: 1 passed |
+
+### Black box again
+
+**Environment.** Commit `76a2cdd2` (no change under `apps/` or `packages/` against `staging` `3a7fa0d8`). Real Go API, worker, BFF, and
+MinIO on `hris_qa_rerun`, a copy of the development database. Headless Chromium (Playwright), Pixel 7 profile, 412 px,
+fake camera with one video file per punch, emulated position. Harness, saved assertions (`results.tsv`), and screenshots:
+`.design-board/qa/attendance-mobile-rerun/` (gitignored). The user said yes to the browser run at the Plan stop (2026-12-26).
+
+**Fixtures.** Through the API as the superadmin: company, location in Asia/Jakarta, geofence version with one zone of 100 m,
+division and role, FIXED pattern 08:00–22:00, company schedule assignment, and two FULL_WFO employees with accounts from a
+redeemed account link. Through SQL on the copy only: the period start of the pattern and the assignment moved to 2026-12-26,
+because the API refuses a start date of today (`START_BEGUN`). `go run ./cmd/migrate seed-atasan` added the approval
+workflow; without it, the out-of-zone send got a 500 ("no effective workflow version", a fixture gap, not a product finding).
+
+| ID | Clause | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|
+| BB13 | a | Nothing is stored. | The note step opened. An empty note was refused. 0 punches and 0 attempts for the employee after both sends. | PASS | `BB13-ooz-note-step.png`, `BB13_BB14b.json` |
+| BB13 | b | The step says that the point is outside the titik absen. | "Lokasi kamu di luar titik absen. Tulis catatan sebelum absen dikirim." | PASS | `BB13-ooz-note-step.png` |
+| BB14 | a | "Di dalam titik absen" after a punch in the zone. | "Titik absen siap" before, "Di dalam titik absen" after the Clock In (stored IN_ZONE). | PASS | `BB14a-BB18-after-inzone-clockin.png`, `P1.json` |
+| BB14 | b | "Di luar titik absen" after a punch outside the zone. | "Di luar titik absen" after the Clock In with a note (stored OUT_OF_ZONE, 1112 m). | PASS | `BB14b-after-ooz-clockin.png`, `BB13_BB14b.json` |
+| BB18 | a | No NON_MOBILE_AGENT flag. | 3 phone punches; NON_MOBILE_AGENT is in none of their flags. | PASS | `db-punches.txt`, table `attendance_punches` |
+| BB18 | b | The phone user agent is stored. | All 3 rows store the Pixel 7 Chrome user agent, equal to `navigator.userAgent`. | PASS | `db-punches.txt`, `P1.json` |
+| BB20 | a | No note step. | Absen Pulang in the zone from the known device: one send, no note step; stored CLOCK_OUT IN_ZONE, no flag, no note. | PASS | `BB20-inzone-no-note.png`, `BB20.json` |
+| BB27 | a | "Not sent" shows. | "Istirahat belum terkirim. Periksa jaringan lalu coba lagi." It still shows 20 s after the network returned. | PASS | `BB27-offline-break.png`, `BB27-after-online.png` |
+| BB27 | b | Nothing is sent later. | 0 break rows before and 20 s after the network returned; after it, only the today read was sent. | PASS | `BB27.json` |
+| BB28 | a | "Absen belum terkirim" and Kirim Ulang. | "Absen belum terkirim. Periksa jaringan lalu coba lagi." and a visible Kirim Ulang button. | PASS | `BB28-offline-kirim-absen.png` |
+| BB28 | b | Nothing is sent later. | 0 CLOCK_OUT rows before and 20 s after the network returned; no punch request after it. | PASS | `BB28-after-online.png`, `BB28.json` |
+| BB47 | a | No password in the URL. | Scripts blocked: the form is `method="post"` and the submit button is disabled, so a tap and Enter send nothing. A forced `form.submit()` sends a POST. No URL of 14 requests holds the identifier or the password. | PASS | `BB47-login-before-script.png`, `BB47-forced-native-submit.png`, `BB47.json` |
+
+**Deviations.**
+1. BB20 uses the second punch of the phone. The first punch of a new device always gets NEW_DEVICE and a note step (AC50, AC70).
+2. The first punch (BB14a, BB18) also got STALE_LOCATION from the harness: Chromium stamps the emulated position when it is set.
+   The later punches set the position again when the challenge arrives, and none got STALE_LOCATION. No clause of BB14a or BB18 depends on that flag.
+3. BB27 and BB28: the browser logs no request while it is offline. "Nothing is sent later" rests on the requests after the
+   network returned and on the row counts.
+
+**Result of the follow-up.** Every row of Q1 to Q4 passes again. BB43 (Q9), BB44 (Q7), and BB45 (Q8) still fail on low
+findings, so the Result stays FAIL (`docs/qa/README.md` → Findings and result). A PASS needs a fix of Q7 to Q9 or the user's acceptance of them.
