@@ -121,6 +121,48 @@ func TestRealizationJobUsesThePairOfTheDayBefore_AC10(t *testing.T) {
 	}
 }
 
+// AC10 (QA BB82, BB109): an order Tuesday 00:00 to 02:00 and the pair Monday 22:00 to Tuesday 02:00 give 120. The pair sits
+// under Monday only, so the job must ask for Monday to find it.
+func TestRealizationJobUsesThePairOfTheDayBeforeFromMidnight_AC10(t *testing.T) {
+	e := newJobEnv(t)
+	order := e.activeOrder("2027-03-09", "00:00", "02:00")
+	e.punches.put(e.emp, wib, attendanceports.WorkedInterval{In: inJakarta("2027-03-08", "22:00"), Out: inJakarta("2027-03-09", "02:00")})
+
+	if _, err := e.jobsAt(jakartaTime("2027-03-09", "12:00")).buildRealizations(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if minutes, _ := e.realizationMinutes(order.ID); minutes != 120 {
+		t.Fatalf("proposed minutes = %d, want 120", minutes)
+	}
+}
+
+// AC10 (QA BB109): an order Monday 22:00 to Tuesday 02:00 and the pair Monday 22:00 to Tuesday 02:00 give 240 under Monday.
+// The pair is stored under Monday only. A pair 22:00 to 01:00 gives 180 in the same way.
+func TestRealizationJobOvernightOrderOnePairGives240_AC10(t *testing.T) {
+	cases := []struct {
+		name string
+		out  string
+		want int
+	}{
+		{"clock out 02:00", "02:00", 240},
+		{"clock out 01:00", "01:00", 180},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newJobEnv(t)
+			order := e.activeOrder("2027-03-08", "22:00", "02:00")
+			e.punches.put(e.emp, wib, attendanceports.WorkedInterval{In: inJakarta("2027-03-08", "22:00"), Out: inJakarta("2027-03-09", c.out)})
+
+			if _, err := e.jobsAt(jakartaTime("2027-03-09", "12:00")).buildRealizations(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if minutes, _ := e.realizationMinutes(order.ID); minutes != c.want {
+				t.Fatalf("proposed minutes = %d, want %d", minutes, c.want)
+			}
+		})
+	}
+}
+
 // AC10: with no punch the proposal is 0, and a row exists so HR sees it.
 func TestRealizationJobNoPunchGivesZero_AC10(t *testing.T) {
 	e := newJobEnv(t)
