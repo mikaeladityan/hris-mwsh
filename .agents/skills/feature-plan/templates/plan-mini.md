@@ -41,7 +41,9 @@ stop (`github-tracking`). `feature-execute` §1 checks only the fields above.
 
 ## Record
 
-Bug only: the `bug-fix` report goes here at the end. Fast: the verify output goes here.
+- Bug: the report of `bug-fix` §8, at the time §8 sets.
+- Fast: the task Verification output of the implementation tasks, at the time flow §2.1 sets. The full
+  verify output of `branch-finish` §2 goes in a `verify` ledger row and the PR, not here.
 
 QA report: <`docs/qa/<date>-<topic>.md` + sign-off | n/a — <reason>>
 
