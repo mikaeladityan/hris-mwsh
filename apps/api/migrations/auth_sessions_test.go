@@ -270,6 +270,9 @@ func TestSecurityRollbackSQL(t *testing.T) {
 	token(t, pool, "r1", "acc", "famRot", "2 days", "20 days", "30 minutes", "", "")
 	token(t, pool, "r2", "acc", "famRot", "10 minutes", "20 days", "", "", "")
 	token(t, pool, "q1", "acc2", "famPre2", "3 days", "20 days", "", "", "")
+	// acc3 is a second target account: it gets the future stamp below. acc keeps a NULL stamp (CODE r2 K).
+	dbtest.SeedAccount(t, pool, "acc3", "ACTIVE", "role")
+	token(t, pool, "n3", "acc3", "famNew3", "10 minutes", "20 days", "", "", "")
 
 	// The runbook writes the release time with an explicit +00 offset. A bare literal reads in the session time zone.
 	revoke := `UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE revoked_at IS NULL AND created_at >= $1::timestamp`
@@ -281,29 +284,46 @@ func TestSecurityRollbackSQL(t *testing.T) {
 	checkAccounts := `SELECT count(*) FROM accounts a WHERE EXISTS (SELECT 1 FROM refresh_tokens r WHERE r.account_id = a.id AND r.created_at >= $1::timestamp)
 		AND (a.sessions_revoked_at IS NULL OR a.sessions_revoked_at < $1::timestamp AT TIME ZONE 'UTC')`
 
-	if n := count(t, pool, checkTokens, release); n != 2 {
-		t.Fatalf("before the SQL: %d live families since the release, want 2 (famNew and famRot)", n)
+	if n := count(t, pool, checkTokens, release); n != 3 {
+		t.Fatalf("before the SQL: %d live families since the release, want 3 (famNew, famRot, famNew3)", n)
 	}
-	if n := count(t, pool, checkAccounts, release); n != 1 {
-		t.Fatalf("before the SQL: %d unstamped accounts, want 1 (acc)", n)
+	if n := count(t, pool, checkAccounts, release); n != 2 {
+		t.Fatalf("before the SQL: %d unstamped accounts, want 2 (acc and acc3)", n)
 	}
 
-	// acc starts with a stamp R one minute ahead of the clock, so only the + 1 ms term can move it. A repeat of the SQL moves
+	// acc keeps a NULL stamp: pass 1 must give it the clock time, so a SQL that skips a NULL stamp fails here (CODE r2 K).
+	// acc3 starts with a stamp R one minute ahead of the clock, so only the + 1 ms term can move it. A repeat of the SQL moves
 	// the stamp by 1 ms again: the SQL is idempotent in effect (zero live rows, zero unstamped accounts), not in value.
-	var r time.Time
+	var r, clockBefore time.Time
 	if err := pool.QueryRow(context.Background(),
-		`UPDATE accounts SET sessions_revoked_at = clock_timestamp() + interval '1 minute' WHERE id = 'acc' RETURNING sessions_revoked_at`).Scan(&r); err != nil {
+		`UPDATE accounts SET sessions_revoked_at = clock_timestamp() + interval '1 minute' WHERE id = 'acc3' RETURNING sessions_revoked_at`).Scan(&r); err != nil {
 		t.Fatal(err)
 	}
+	if err := pool.QueryRow(context.Background(), `SELECT clock_timestamp()`).Scan(&clockBefore); err != nil {
+		t.Fatal(err)
+	}
+	var accPass1 time.Time
 	for pass := 1; pass <= 2; pass++ {
 		run(t, pool, revoke, release)
 		run(t, pool, stamp, release)
 		var got time.Time
-		if err := pool.QueryRow(context.Background(), `SELECT sessions_revoked_at FROM accounts WHERE id = 'acc'`).Scan(&got); err != nil {
+		if err := pool.QueryRow(context.Background(), `SELECT sessions_revoked_at FROM accounts WHERE id = 'acc3'`).Scan(&got); err != nil {
 			t.Fatal(err)
 		}
 		if want := r.Add(time.Duration(pass) * time.Millisecond); !got.Equal(want) {
 			t.Fatalf("pass %d: stamp = %s, want %s (R + %d ms)", pass, got.UTC().Format(time.RFC3339Nano), want.UTC().Format(time.RFC3339Nano), pass)
+		}
+		var accStamp *time.Time
+		if err := pool.QueryRow(context.Background(), `SELECT sessions_revoked_at FROM accounts WHERE id = 'acc'`).Scan(&accStamp); err != nil {
+			t.Fatal(err)
+		}
+		if accStamp == nil || accStamp.Before(clockBefore) {
+			t.Fatalf("pass %d: the stamp of acc (NULL before) = %v, want the clock time (not before %s)", pass, accStamp, clockBefore.UTC().Format(time.RFC3339Nano))
+		}
+		if pass == 1 {
+			accPass1 = *accStamp
+		} else if !accStamp.After(accPass1) {
+			t.Fatalf("pass 2: the stamp of acc = %s, want after the pass 1 stamp %s", accStamp.UTC().Format(time.RFC3339Nano), accPass1.UTC().Format(time.RFC3339Nano))
 		}
 		if n := count(t, pool, checkTokens, release); n != 0 {
 			t.Fatalf("pass %d: live refresh rows since the release = %d, want 0", pass, n)
@@ -318,7 +338,7 @@ func TestSecurityRollbackSQL(t *testing.T) {
 	if n := count(t, pool, `SELECT count(*) FROM accounts WHERE id = 'acc2' AND sessions_revoked_at IS NULL`); n != 1 {
 		t.Fatal("an account with no family since the release must not be stamped")
 	}
-	if n := count(t, pool, `SELECT count(*) FROM accounts WHERE id = 'acc' AND sessions_revoked_at > $1::timestamp AT TIME ZONE 'UTC'`, release); n != 1 {
-		t.Fatal("acc must carry a stamp after the release time")
+	if n := count(t, pool, `SELECT count(*) FROM accounts WHERE id IN ('acc', 'acc3') AND sessions_revoked_at > $1::timestamp AT TIME ZONE 'UTC'`, release); n != 2 {
+		t.Fatal("acc and acc3 must carry a stamp after the release time")
 	}
 }
