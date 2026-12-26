@@ -275,15 +275,15 @@ type refreshState struct {
 func notRecognized() *httpx.AppError { return httpx.Unauthorized("Refresh token not recognized", "") }
 
 // rowGone answers a readable token whose refresh row no longer exists (SR-BR4). The cleanup deleted the row and its
-// session, so the session ended: SESSION_ENDED. A token of a missing account has no code: the account delete removed
-// the rows, and no session of that account is left to end. The error is the 401, or a read error.
-func rowGone(ctx context.Context, q *store.Queries, claims platformauth.RefreshClaims) error {
-	_, err := q.GetAccountEmail(ctx, claims.Sub)
+// session, so the session ended: SESSION_ENDED. A token of a missing or inactive account has no code (SR-BR4): the
+// account delete removed the rows, and an inactive account has no session to report. The error is the 401, or a read error.
+func rowGone(ctx context.Context, d devicesession.DBTX, claims platformauth.RefreshClaims) error {
+	acc, err := devicesession.Account(ctx, d, claims.Sub)
 	switch {
-	case err == nil:
+	case err == nil && isActive(acc.Status):
 		// The code is SESSION_ENDED; the message keeps its old text, as the contract says (T12 F1).
 		return httpx.Unauthorized("Refresh token not recognized", "SESSION_ENDED")
-	case errors.Is(err, pgx.ErrNoRows):
+	case err == nil, errors.Is(err, pgx.ErrNoRows):
 		return notRecognized()
 	}
 	return fmt.Errorf("auth: read account of a deleted token row: %w", err)
@@ -307,7 +307,7 @@ func (s *service) Refresh(ctx context.Context, raw, attemptID string, dev Device
 	}
 	rec, err := store.New(s.pool).GetRefreshTokenByJTI(ctx, claims.JTI)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return RefreshResult{}, rowGone(ctx, store.New(s.pool), claims)
+		return RefreshResult{}, rowGone(ctx, s.pool, claims)
 	}
 	if err != nil {
 		return RefreshResult{}, fmt.Errorf("auth: read refresh token: %w", err)
@@ -356,7 +356,7 @@ func (s *service) decideRefresh(ctx context.Context, tx pgx.Tx, claims platforma
 	cur, err := q.GetRefreshTokenByJTI(ctx, claims.JTI)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Nothing changed: the answer is the 401, and the transaction rolls back.
-		return refreshState{}, rowGone(ctx, q, claims)
+		return refreshState{}, rowGone(ctx, tx, claims)
 	}
 	if err == nil && (cur.AccountID != claims.Sub || cur.FamilyID != claims.FID) {
 		return refreshState{denied: notRecognized()}, nil

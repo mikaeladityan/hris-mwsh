@@ -1,8 +1,43 @@
 package auth_test
 
 import (
+	"context"
 	"testing"
 )
+
+// CODE r1 B, SR-BR4: a readable token whose refresh row is gone answers SESSION_ENDED only for an active account. A
+// suspended or missing account answers 401 with no session code, before and after the lock.
+func TestCodeR1B_RowGoneAnswersByAccountStatus(t *testing.T) {
+	cases := []struct {
+		name, account, code string
+	}{
+		{"active", `SELECT 1`, "SESSION_ENDED"},
+		{"inactive", `UPDATE accounts SET status = 'SUSPENDED' WHERE id = 'acc'`, "UNAUTHORIZED"},
+		{"missing", `DELETE FROM accounts WHERE id = 'acc'`, "UNAUTHORIZED"},
+	}
+	for _, c := range cases {
+		deleteRows := func(t *testing.T, e *env) {
+			mustExec(t, e.pool, `DELETE FROM refresh_tokens`)
+			mustExec(t, e.pool, `DELETE FROM auth_sessions`)
+			mustExec(t, e.pool, c.account)
+		}
+		t.Run(c.name+" before the lock", func(t *testing.T) {
+			e := newEnv(t)
+			rt := str(t, e.liveSession("acc", nowMS()), "refreshToken")
+			deleteRows(t, e)
+
+			wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", c.code, "Refresh token not recognized")
+		})
+		t.Run(c.name+" after the lock", func(t *testing.T) {
+			e := newEnv(t)
+			rt := str(t, e.liveSession("acc", nowMS()), "refreshToken")
+			// The hook runs between the first read and the lock; the first read already passed. The lock path reads again.
+			e.setRefreshHook(func(context.Context) { deleteRows(t, e) })
+
+			wantError(t, e.refresh(rt, attemptX), 401, "UnauthorizedError", c.code, "Refresh token not recognized")
+		})
+	}
+}
 
 // CODE r1 A, SR-BR2: the push settings version of a REUSE end is picked by the decision date, not the host date.
 // The version starts on the decision day; the host clock reads the day before.
