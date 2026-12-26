@@ -220,7 +220,7 @@ An employee who is also an Atasan has both rows. A holder of `permohonan:approve
 | time off | `leave_type_id`, `start_date`, `end_date`, `day_part`, `reason`, `files` | 422 `INSUFFICIENT_BALANCE` → banner, `BACKDATE_LIMIT` → `start_date`, `ATTACHMENT_REQUIRED` → `files`, `OVERLAP` → dates, `TYPE_NOT_ALLOWED` → type, `NO_WORK_DAY` → dates | implemented |
 | day change | `date`, `day_change_kind`, `custom_start`, `custom_end`, `reason` | 422 `PATTERN_NOT_ALLOWED` → banner, `OVERLAP` → date | implemented |
 | attendance fix | `work_date`, `attendance_kind`, `proposed_in`, `proposed_out`, `reason` | 422 `DEADLINE_PASSED` → `work_date`, `DUPLICATE_REQUEST` → banner | implemented |
-| decision | `note` | 409 → `Alert` "Permohonan sudah diputuskan." | implemented |
+| decision | `note` | 409 `STALE_STEP` → `Alert` "Langkah persetujuan sudah berubah. Muat ulang halaman ini lalu putuskan lagi."; any other 409 → `Alert` "Permohonan sudah berubah. Muat ulang halaman ini lalu putuskan lagi."; both load the request again (AC29) | implemented |
 | cancellation | `days`, `reason` | 422 `DAY_PASSED` → days | implemented |
 | HR on behalf | the fields above plus `employee_id`, `on_behalf_reason` | 403 for the own account | implemented |
 

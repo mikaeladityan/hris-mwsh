@@ -172,11 +172,11 @@ QA scope: black box AC1 to AC35 plus endpoint rows; white box BR1 to BR21; every
 | AB3 | Double use | The port is called twice for one approval, or a retry replays it | One effect | BR7 | AC9 | implemented |
 | AB4 | Cross-scope read | An actor outside the company access list reads a balance | 404 | BR19; S09 | AC24 | implemented |
 | AB5 | Self-adjust | HR adjusts own balance, alone or in a file | 403 or `SELF_ADJUST` | BR15, BR17 | AC19, AC22 | implemented |
-| AB6 | Bulk abuse | A file with formulas, 10 million rows, a huge number, a zip bomb in an XLSX renamed to CSV | Rejected at the reader; nothing is written | BR17 | AC21 | implemented |
+| AB6 | Bulk abuse | A file with formulas, 10 million rows, a zip bomb in an XLSX renamed to CSV, or a huge number | A formula, a row over the limit, or an XLSX named `.csv` is refused as a whole at the reader (400 or 413, `IMPORT_FILE_INVALID` for the XLSX); nothing is stored and nothing is written. A huge number is a **row** issue: the row gets `DAYS_INVALID`, it is not stored for execute, the valid rows of the same file are stored, and a preview writes no entry | BR17 | AC21; tests `TestAdjustImportXLSXNamedCSV_AB6`, `TestAdjustImportVeryLargeNumber_AB6` | implemented |
 | AB7 | Ledger edit | A caller or an SQL user edits or deletes an entry | Refused; a correction is a new entry | BR1 | AC26 | implemented |
 | AB8 | Import replay | The same run is executed twice | One effect (run record unique) | BR16 | run test | implemented |
 | AB9 | Grant duplicate | The job runs twice or in two workers | One grant per employee and period | BR3 | AC1 | implemented |
-| AB10 | Reason spam | An adjustment with a one-character reason or a script in the reason | 422; the text is stored as text and escaped on output | BR15 | AC18 | implemented |
+| AB10 | Reason spam | An adjustment with a one-character reason, or a reason with markup | A reason under the minimum length gives 422. A reason with markup that meets the length limits is accepted as text: the API returns it unchanged and the UI shows it as plain text, never as markup | BR15 | AC18 | implemented |
 
 ## SOP decisions
 

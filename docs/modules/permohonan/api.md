@@ -57,7 +57,7 @@ The `team` tab reads the tree with one query, not one per employee (see flow.md,
 | Status | `code` | When | Status |
 |---|---|---|---|
 | 401 | `UNAUTHORIZED` | no session | implemented |
-| 403 | `FORBIDDEN` | the key is missing, or a key holder decides a step that is not theirs (AC3, AC25), or HR decides their own request (AC5) | implemented |
+| 403 | `FORBIDDEN` | the key is missing, or a key holder decides a step that is not theirs (AC3, AC25), or the decider is the requester, or the account that created the request on behalf of the requester (BR5, AC5) | implemented |
 | 403 | `ACT_AS_BLOCKED` | an act-as token on a write | implemented |
 | 404 | `NOT_FOUND` | the id is missing or outside the read scope | implemented |
 | 409 | `CONFLICT` | a parallel decision lost (AC6), or the request is not `PENDING` | implemented |

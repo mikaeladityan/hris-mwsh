@@ -167,9 +167,9 @@ QA scope: black box AC1 to AC30 plus endpoint rows; white box BR1 to BR17; every
 | AB5 | Double credit | The same holiday work is credited twice (roster and order, or a replay) | One credit per employee and date | BR11 | AC15 | implemented |
 | AB6 | Forged acceptance | An Atasan accepts for the employee, or another employee accepts | 404 or 403; only the employee accepts | BR4, BR15 | AC7 | implemented |
 | AB7 | Cross-scope read | An actor outside the company access list or not the Atasan reads an order | 404 | BR15; S09 | AC19 | implemented |
-| AB8 | Tampered body | The client sends `day_type`, `status`, `credit_units`, `proposed_minutes`, or a `work_date` that differs from the window start; `verified_minutes` is allowed only in the HR verification, where the server checks it against the proposal | 422; the server derives the rest | S10 | validator test | implemented |
+| AB8 | Tampered body | The client sends `day_type`, `status`, `credit_units`, `proposed_minutes`, or a `work_date` that differs from the window start; `verified_minutes` is allowed only in the HR verification, where the server checks it against the proposal | 422; the server derives the rest. On create, `verified_minutes` is refused like the other derived fields and no order is stored | S10 | validator test; `TestOvertimeCreateRefusesForbiddenFieldsAndWorkDateMismatch_AB8` | implemented |
 | AB9 | Approval race | Two approvers decide at the same time; an accept and a cancel race; a decision after the expiry job | Decisions: one winner, 409 for the other. Accept and cancel: both are valid in sequence, and each names the order version it saw. A stale version gives 409. A decision on an `EXPIRED` order gives 409 | D12–D14 | concurrency test | implemented |
-| AB10 | Port abuse | A caller reads `OvertimeOrderReader` for any employee | The port is internal; the route has no such path | BR10 | route parity test | implemented |
+| AB10 | Port abuse | A caller reads `OvertimeOrderReader` for any employee | The port is internal; the route has no such path. The GET operations of overtime are a closed list: a new read route fails `TestOvertimeReadRoutesAreAClosedList_OAB10` until a review accepts it | BR10 | route parity tests (`absent_routes_test.go`) | implemented |
 
 ## SOP decisions
 
