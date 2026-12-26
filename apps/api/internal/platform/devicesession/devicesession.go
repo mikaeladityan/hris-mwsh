@@ -69,7 +69,13 @@ func DecisionTime(ctx context.Context, d DBTX) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, fmt.Errorf("devicesession: decision time: %w", err)
 	}
-	return time.UnixMilli(int64(math.Round(ms))), nil
+	return TimeFromEpochMS(ms), nil
+}
+
+// TimeFromEpochMS converts epoch milliseconds that carry a fraction to a time, rounded to the nearest millisecond: a
+// fraction of .4 rounds down and .6 rounds up (SR-BR2).
+func TimeFromEpochMS(ms float64) time.Time {
+	return time.UnixMilli(int64(math.Round(ms)))
 }
 
 // IssuedAtFrom is the `iat` of a token that a refresh issues at its decision time: max(decision, stamp + 1 ms) (SR-BR2).
