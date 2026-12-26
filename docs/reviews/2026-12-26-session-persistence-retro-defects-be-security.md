@@ -121,3 +121,15 @@ security-quality: PASS (47 changed files, 1 security scope(s))
 ```
 
 Exit code: 0.
+
+## Re-review
+
+Re-review: F1 fixed in the code by commit `e88408a2` (`fix(auth): keep the refresh 401 message text (T12 F1)`).
+
+Section result: F1 closed. The orchestrator decided to fix it in the code, not in the contract.
+
+- `rowGone` in `apps/api/internal/modules/auth/service.go` answers the code `SESSION_ENDED` with the message "Refresh token not recognized" again. This covers "row gone before the lock" and "row gone between the two reads". The `endedError` messages are unchanged.
+- RED: the assertion of four tests changed to the old message text. All four failed against the old code: `TestSRAC8_RowGoneBeforeTheLockAnswersSessionEnded`, `TestSRAC8_RowGoneBetweenTheTwoReadsAnswersSessionEnded`, `TestRefreshWithAnUnknownRowAnswersSessionEnded`, `TestATokenWhoseRowTheJobDeletedGets401AndNoNewToken`.
+- GREEN: the same four tests pass after the code change, with `TestSRAC8_SessionRowGoneWithALiveTokenRowAnswersSessionEnded` still green.
+- Track checks after the fix, all exit code 0: `bun run --cwd apps/api gate` (0 issues), `go test -race -count=1` of auth, me, settings, rbac, devicesession, and httpx/..., and `bun run check:parity` (0 error, 0 warn).
+- Security impact: none. The code is the same as before; only the message text returns to its older value.
