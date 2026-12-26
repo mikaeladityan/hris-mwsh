@@ -36,12 +36,12 @@ After the merge of PR #146, `git push origin --delete docs/qa-records-tidy featu
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-26 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING (DESIGN review of another model family; flow §2.0)
+- Main executor: claude:opus-5.5 (this session, user answer 2026-12-26)
+- Code reviewer: codex (CLI, `CODEX_HOME=~/.codex`, default model) effort high; DESIGN stage (flow §2.0, user answer 2026-12-26)
 - Review cap: 3
 - Finish: push + PR after the user's go-ahead
 - Team mode: solo
