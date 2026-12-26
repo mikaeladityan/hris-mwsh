@@ -273,7 +273,9 @@ func TestSecurityRollbackSQL(t *testing.T) {
 
 	// The runbook writes the release time with an explicit +00 offset. A bare literal reads in the session time zone.
 	revoke := `UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE revoked_at IS NULL AND created_at >= $1::timestamp`
-	stamp := `UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
+	// The same formula as the runbook (data.md → Rollback, SR-BR1): at least the previous stamp + 1 ms. The old form
+	// GREATEST(sessions_revoked_at, clock_timestamp()) can keep a token whose `iat` equals the stamp + 1 ms (CODE r1 K).
+	stamp := `UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at + interval '1 millisecond', clock_timestamp())
 		WHERE id IN (SELECT DISTINCT account_id FROM refresh_tokens WHERE created_at >= $1::timestamp)`
 	checkTokens := `SELECT count(*) FROM refresh_tokens WHERE revoked_at IS NULL AND created_at >= $1::timestamp`
 	checkAccounts := `SELECT count(*) FROM accounts a WHERE EXISTS (SELECT 1 FROM refresh_tokens r WHERE r.account_id = a.id AND r.created_at >= $1::timestamp)
@@ -286,9 +288,23 @@ func TestSecurityRollbackSQL(t *testing.T) {
 		t.Fatalf("before the SQL: %d unstamped accounts, want 1 (acc)", n)
 	}
 
-	for pass := 1; pass <= 2; pass++ { // the second pass proves the SQL is idempotent
+	// acc starts with a stamp R one minute ahead of the clock, so only the + 1 ms term can move it. A repeat of the SQL moves
+	// the stamp by 1 ms again: the SQL is idempotent in effect (zero live rows, zero unstamped accounts), not in value.
+	var r time.Time
+	if err := pool.QueryRow(context.Background(),
+		`UPDATE accounts SET sessions_revoked_at = clock_timestamp() + interval '1 minute' WHERE id = 'acc' RETURNING sessions_revoked_at`).Scan(&r); err != nil {
+		t.Fatal(err)
+	}
+	for pass := 1; pass <= 2; pass++ {
 		run(t, pool, revoke, release)
 		run(t, pool, stamp, release)
+		var got time.Time
+		if err := pool.QueryRow(context.Background(), `SELECT sessions_revoked_at FROM accounts WHERE id = 'acc'`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if want := r.Add(time.Duration(pass) * time.Millisecond); !got.Equal(want) {
+			t.Fatalf("pass %d: stamp = %s, want %s (R + %d ms)", pass, got.UTC().Format(time.RFC3339Nano), want.UTC().Format(time.RFC3339Nano), pass)
+		}
 		if n := count(t, pool, checkTokens, release); n != 0 {
 			t.Fatalf("pass %d: live refresh rows since the release = %d, want 0", pass, n)
 		}
