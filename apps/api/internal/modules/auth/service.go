@@ -267,6 +267,9 @@ type refreshState struct {
 	// ended names the reason when this call ended the session, so the caller writes the activity entry in the same transaction.
 	ended string
 	label string
+	// at is the decision time of the refresh that ended the session (SR-BR2). The push settings version of the end
+	// notification is picked by its date, never by the host clock.
+	at time.Time
 }
 
 func notRecognized() *httpx.AppError { return httpx.Unauthorized("Refresh token not recognized", "") }
@@ -451,7 +454,7 @@ func (s *service) endSession(ctx context.Context, q *store.Queries, cur store.Ge
 	if reason == devicesession.ReasonAccountInactive {
 		denied = invalidCredentials()
 	}
-	return refreshState{denied: denied, ended: reason, label: sess.DeviceLabel}, nil
+	return refreshState{denied: denied, ended: reason, label: sess.DeviceLabel, at: now}, nil
 }
 
 // rotation holds what the rotate and the grace answer need beyond the token rows.
@@ -546,7 +549,7 @@ func (s *service) recordEnd(ctx context.Context, tx pgx.Tx, accountID string, st
 	if st.ended != devicesession.ReasonReuse {
 		return nil
 	}
-	if err := s.pusher.InsertAndPush(ctx, tx, s.now(), []string{accountID},
+	if err := s.pusher.InsertAndPush(ctx, tx, st.at, []string{accountID},
 		"Sesi dihentikan demi keamanan", "Sesi di "+st.label+" dihentikan demi keamanan.", "/me"); err != nil {
 		return fmt.Errorf("auth: write the reuse notification: %w", err)
 	}
