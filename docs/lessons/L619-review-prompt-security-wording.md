@@ -9,7 +9,7 @@ In CODE review r2 of the be track, four of five codex slices answered BLOCKED. T
 
 ## Cause
 
-The prompt asked the reviewer to judge security controls and test strength against attacks. Rephrased as ordinary review against the documented expected behavior, with a table of status codes per item, every slice gave a full verdict.
+The prompt asked the reviewer to judge security controls and test strength against attacks. The author rephrased it as ordinary review against the documented expected behavior, with a table of status codes per item. Then every slice gave a full verdict.
 
 ## Rule
 
