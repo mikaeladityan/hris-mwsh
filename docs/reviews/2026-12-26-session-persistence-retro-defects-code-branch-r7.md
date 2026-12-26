@@ -1,6 +1,6 @@
 # CODE review r7 — session persistence retro defects, whole branch (scope-limited)
 
-- Reviewed commit: `fe268223` (delta `a6ff401e..64c81fd0`, QA fix 9)
+- Reviewed commit: `12b96b36` (delta `7c9fabac..bb536191`, QA fix 9)
 - Reviewer: Codex CLI (`codex exec -s read-only`, `CODEX_HOME=~/.codex`), model `gpt-6.2-astra`, effort `high`
 - Stage: CODE, whole branch, round 7, scope-limited to the fix the user asked for at the QA sign-off (Q3, Q4)
 - Result: APPROVED

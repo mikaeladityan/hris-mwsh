@@ -1,14 +1,14 @@
 # QA final review r2 — session persistence retro defects
 
-- Reviewed commit: `ac3e268f` (delta of the QA report since `a78f6ead`)
+- Reviewed commit: `74de9b30` (delta of the QA report since `3ceb8255`)
 - Reviewer: Codex CLI (`codex exec -s read-only`, `CODEX_HOME=~/.codex`), model `gpt-6.2-astra`, effort `high`
 - Stage: QA final review, round 2
-- Result: APPROVED on `ac3e268f` (four low wording findings, fixed in the report afterwards; POLICY.md item 3 exempts QA report edits)
+- Result: APPROVED on `74de9b30` (four low wording findings, fixed in the report afterwards; POLICY.md item 3 exempts QA report edits)
 
 ## Reviewer reply (verbatim)
 
 Verdict: APPROVED  
-Summary: [Certain] Bukti pada `ac3e268f` mendukung penutupan seluruh temuan medium putaran pertama. Hasil QA `PENDING` sesuai aturan mode solo. Q3 dan Q4 tetap `open` sampai pengguna memberi keputusan.
+Summary: [Certain] Bukti pada `74de9b30` mendukung penutupan seluruh temuan medium putaran pertama. Hasil QA `PENDING` sesuai aturan mode solo. Q3 dan Q4 tetap `open` sampai pengguna memberi keputusan.
 
 Findings:
 
@@ -37,7 +37,7 @@ Findings:
   severity: low  
   rule: L384  
   path: docs/qa/2026-12-26-session-persistence-retro-defects.md:6  
-  evidence: Ringkasan memasukkan fix 5 sebagai kemungkinan perubahan setelah pemetaan di `fc21b475`. Fix 5 (`7cb79aba`) sudah masuk sebelum pemetaan tersebut.  
+  evidence: Ringkasan memasukkan fix 5 sebagai kemungkinan perubahan setelah pemetaan di `ec5936c4`. Fix 5 (`41282c47`) sudah masuk sebelum pemetaan tersebut.  
   fix: Hapus frasa “or the reviewed fix 5”. Setelah pemetaan, hanya QA fix 6, 7, dan 8 yang mengubah kode tes.
 
 Coverage: [Certain] F1 putaran pertama terverifikasi di BB7 melalui kesamaan empat `xmin` dan tepat satu `LOGOUT` untuk akun. F2 terverifikasi di WB9 melalui dua baris PASS SP-AC16 dan diff kosong untuk `me/routes.go`. F3 terverifikasi pada status Q3 dan Q4. F4 terverifikasi di WB1 melalui tes kedua penulis stamp, masing-masing dengan batas waktu sebelum dan sesudah penulisan. F5 terverifikasi di WB4 melalui tes delapan alasan. F6 terverifikasi di WB2 melalui rumus kedaluwarsa. F7 terverifikasi pada tabel CODE dan baris koreksi 197 di ledger, dengan 24 temuan medium mentah dan 12 setelah deduplikasi. F8 terverifikasi di BB16 melalui `SR-AC8 (negative), SR-BR4`. Seluruh baris sesuai dengan header masing-masing. BB memiliki 7 sel, WB 6, bukti keamanan 3, tabel CODE 4, dan tabel temuan 4.

@@ -1,6 +1,6 @@
 # QA final review r1 — session persistence retro defects
 
-- Reviewed commit: `a78f6ead` (QA report `docs/qa/2026-12-26-session-persistence-retro-defects.md`)
+- Reviewed commit: `3ceb8255` (QA report `docs/qa/2026-12-26-session-persistence-retro-defects.md`)
 - Reviewer: Codex CLI (`codex exec -s read-only`, `CODEX_HOME=~/.codex`), model `gpt-6.2-astra`, effort `high`
 - Stage: QA final review (CODE with the QA additions of `.agents/prompt-review.md` → Team mode)
 - Verdict: REVISE (4 medium, 4 low)
@@ -23,7 +23,7 @@ Findings:
   severity: medium  
   rule: SR-AB4, L508  
   path: docs/qa/2026-12-26-session-persistence-retro-defects.md:45  
-  evidence: WB9 merujuk SP-AC16 untuk hasil 429 pada reauth. Laporan `docs/qa/2026-12-23-session-persistence.md` yang disebut dalam rencana tidak ada pada `a78f6ead`. Tes 429 yang tercantum memeriksa persetujuan pengaturan.  
+  evidence: WB9 merujuk SP-AC16 untuk hasil 429 pada reauth. Laporan `docs/qa/2026-12-23-session-persistence.md` yang disebut dalam rencana tidak ada pada `3ceb8255`. Tes 429 yang tercantum memeriksa persetujuan pengaturan.  
   fix: Cantumkan lokasi hasil tersimpan untuk SP-AC16 beserta hasil aktualnya. Tandai klausul reauth belum terbukti sampai rujukan tersedia.
 
 - id: F3  

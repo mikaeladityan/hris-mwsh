@@ -1,6 +1,6 @@
 # CODE review r2 — session persistence retro defects, whole branch
 
-- Reviewed commit: `84d5518f` (delta: fix 4, `dbc5f014` and `8364ba8c`)
+- Reviewed commit: `52ac7362` (delta: fix 4, `884feac2` and `6b58dd62`)
 - Reviewer: Codex CLI (`codex exec -s read-only`, `CODEX_HOME=~/.codex`), model `gpt-6.2-astra`, effort `high`
 - Stage: CODE, whole branch, round 2
 - Verdict: REVISE (one medium); every round 1 item met; the s4-F1 rejection is supported
@@ -8,7 +8,7 @@
 ## Reviewer reply (verbatim)
 
 Verdict: REVISE  
-Summary: [Certain] Pada `84d5518f`, kontrak refresh masih mencampur dua kasus yang menghasilkan kode 401 berbeda. Perubahan tes memenuhi disposisinya, termasuk asersi SR-AC4 yang akan gagal jika implementasi memakai jam host.
+Summary: [Certain] Pada `52ac7362`, kontrak refresh masih mencampur dua kasus yang menghasilkan kode 401 berbeda. Perubahan tes memenuhi disposisinya, termasuk asersi SR-AC4 yang akan gagal jika implementasi memakai jam host.
 
 Findings:
 

@@ -1,6 +1,6 @@
 # CODE review r1 — session persistence retro defects, whole branch
 
-- Reviewed commit: `2eb36d80` (diff `f88b809e..2eb36d80`, code only: contract YAML, production Go, tests)
+- Reviewed commit: `d087827b` (diff `f88b809e..d087827b`, code only: contract YAML, production Go, tests)
 - Reviewer: Codex CLI (`codex exec -s read-only`, `CODEX_HOME=~/.codex`), model `gpt-6.2-astra`, effort `high`
 - Stage: CODE, whole branch, seven slices in parallel (s1–s2 contract and production code, s3–s7 tests)
 - Verdict: REVISE in s1, s4, s7; APPROVED in s2, s3, s5, s6
@@ -27,7 +27,7 @@ Limitations: Saya tidak dapat mengaudit implementasi keamanan autentikasi, rotas
 ### Slice 2
 
 Verdict: APPROVED  
-Summary: [Certain] Pada irisan 2/7 di commit `2eb36d80`, kode dan pesan respons yang diperiksa sesuai dengan OpenAPI. Dua tes dapat tetap lulus dengan perilaku lama, tetapi tes pendamping memeriksa regresi terkait. Tidak ada temuan high atau medium pada irisan ini.
+Summary: [Certain] Pada irisan 2/7 di commit `d087827b`, kode dan pesan respons yang diperiksa sesuai dengan OpenAPI. Dua tes dapat tetap lulus dengan perilaku lama, tetapi tes pendamping memeriksa regresi terkait. Tidak ada temuan high atau medium pada irisan ini.
 
 Findings:
 
@@ -59,7 +59,7 @@ Limitations: Verdict berlaku untuk irisan 2/7. Saya memeriksa kode dan assertion
 ### Slice 3
 
 Verdict: APPROVED  
-Summary: [Certain] Pada slice 3 commit `2eb36d80`, assertion SR-AC3 dan SR-AC8 membedakan perilaku baru dari perilaku lama. Ada dua temuan ringan dan tidak ada temuan tinggi atau sedang.
+Summary: [Certain] Pada slice 3 commit `d087827b`, assertion SR-AC3 dan SR-AC8 membedakan perilaku baru dari perilaku lama. Ada dua temuan ringan dan tidak ada temuan tinggi atau sedang.
 
 Findings:
 
@@ -118,12 +118,12 @@ Findings:
 
 Coverage: **[Certain]** SR-AC3 memeriksa HTTP 200 dan kesamaan JTI dengan T2. SR-AC4 memeriksa kode respons dan alasan akhir. SR-AC4a memeriksa respons pada dua batas. SR-AC5 memeriksa HTTP 200 saat jam host maju 25 jam. Untuk SR-BR2, `wantTime` membandingkan waktu tersimpan dan `iat` dengan waktu yang diharapkan. Penghitung memeriksa satu pembacaan per kasus serta nol pembacaan selama kunci ditahan. Polling `pg_locks` menunggu perubahan status kunci, sehingga D09 tentang kueri per baris tidak berlaku.
 
-Limitations: Putusan berlaku untuk potongan 4 pada `2eb36d80`. Potongan ini tidak memuat pasangan OpenAPI dan handler untuk mencocokkan kode serta pesan. Isi tes transaksi SR-BR3 juga belum terlihat. SR-BR1, SR-BR4, dan SR-BR5 berada di luar potongan ini. Sesuai permintaan, tes tidak dijalankan.
+Limitations: Putusan berlaku untuk potongan 4 pada `d087827b`. Potongan ini tidak memuat pasangan OpenAPI dan handler untuk mencocokkan kode serta pesan. Isi tes transaksi SR-BR3 juga belum terlihat. SR-BR1, SR-BR4, dan SR-BR5 berada di luar potongan ini. Sesuai permintaan, tes tidak dijalankan.
 
 ### Slice 5
 
 Verdict: APPROVED  
-Summary: [Certain] Untuk cuplikan 5 pada `2eb36d80`, tidak ada temuan tinggi atau sedang. SR-AC6 memeriksa hasil akhir, sedangkan SR-AC7 memeriksa apakah seluruh perubahan dibatalkan ketika salah satu penulisan gagal.
+Summary: [Certain] Untuk cuplikan 5 pada `d087827b`, tidak ada temuan tinggi atau sedang. SR-AC6 memeriksa hasil akhir, sedangkan SR-AC7 memeriksa apakah seluruh perubahan dibatalkan ketika salah satu penulisan gagal.
 
 Findings:
 

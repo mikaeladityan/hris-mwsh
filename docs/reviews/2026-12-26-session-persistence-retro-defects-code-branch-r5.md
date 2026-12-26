@@ -1,6 +1,6 @@
 # CODE review r5 — session persistence retro defects, whole branch (scope-limited)
 
-- Reviewed commit: `0466ff74` (delta `ea72af33..290aeba3`, QA fix 7)
+- Reviewed commit: `08d469a1` (delta `9d0dc9b3..7b2647ea`, QA fix 7)
 - Reviewer: Codex CLI (`codex exec -s read-only`, `CODEX_HOME=~/.codex`), model `gpt-6.2-astra`, effort `high`
 - Stage: CODE, whole branch, round 5 (the review cap); one more scope-limited round on the fix diff closes the loop (review-loop step 7)
 - Verdict: REVISE (one medium)
@@ -21,7 +21,7 @@ Findings:
 
 Coverage: SR-AC6 `if x != xmins["auth_sessions"] {` · SR-BR1 RBAC `if stamp.Before(before) || stamp.After(after) {` · SR-BR1 devicesession `if got := e.readStamp(); got.Before(before.UTC()) || got.After(after.UTC()) {`
 
-Limitations: Tinjauan statis atas `ecc58ee8..0466ff74`. Sesuai instruksi, saya tidak menjalankan pengujian. Penilaian batas waktu mengikuti asumsi A3 bahwa jam PostgreSQL tidak bergerak mundur.
+Limitations: Tinjauan statis atas `8a57feb6..08d469a1`. Sesuai instruksi, saya tidak menjalankan pengujian. Penilaian batas waktu mengikuti asumsi A3 bahwa jam PostgreSQL tidak bergerak mundur.
 
 ## Dispositions
 

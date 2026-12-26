@@ -1,14 +1,14 @@
 # CODE review r6 — session persistence retro defects, whole branch (scope-limited)
 
-- Reviewed commit: `9591be4b` (delta `4818051b..13b37409`, fix 8)
+- Reviewed commit: `507f60a6` (delta `89860e15..6c385b3f`, fix 8)
 - Reviewer: Codex CLI (`codex exec -s read-only`, `CODEX_HOME=~/.codex`), model `gpt-6.2-astra`, effort `high`
 - Stage: CODE, whole branch, round 6: the one scope-limited round on the fix diff after the cap (review-loop step 7)
-- Result: APPROVED on `9591be4b`
+- Result: APPROVED on `507f60a6`
 
 ## Reviewer reply (verbatim)
 
 Verdict: APPROVED  
-Summary: **[Certain]** F1 teratasi pada `9591be4b`. SR-AC6 mensyaratkan tepat satu entri `LOGOUT` untuk akun tersebut, memeriksa deskripsinya, lalu membandingkan `xmin` entri itu dengan `xmin` sesi, notifikasi, dan job.
+Summary: **[Certain]** F1 teratasi pada `507f60a6`. SR-AC6 mensyaratkan tepat satu entri `LOGOUT` untuk akun tersebut, memeriksa deskripsinya, lalu membandingkan `xmin` entri itu dengan `xmin` sesi, notifikasi, dan job.
 
 Findings: []
 

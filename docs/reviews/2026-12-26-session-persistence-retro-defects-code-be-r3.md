@@ -1,14 +1,14 @@
 # CODE review r3 — session persistence retro defects, track be
 
-- Reviewed commit: `5aead7bb` (delta `84eefff3..5aead7bb`: fix 3, tests and the evidence file only)
+- Reviewed commit: `260a9f8b` (delta `84eefff3..260a9f8b`: fix 3, tests and the evidence file only)
 - Reviewer: Codex CLI (`codex exec -s read-only`, `CODEX_HOME=~/.codex`), model `gpt-6.2-astra`, effort `high`
 - Stage: CODE (per track), round 3; prompt worded as review against the documented behavior (see r2)
-- Result: APPROVED on `5aead7bb`
+- Result: APPROVED on `260a9f8b`
 
 ## Reviewer reply (verbatim)
 
 Verdict: APPROVED  
-Summary: [Certain] Delapan perubahan pada `5aead7bb` sesuai dengan disposisi putaran kedua, termasuk opsi 2 untuk H. Pemeriksaan statis atas delta tidak menghasilkan temuan.
+Summary: [Certain] Delapan perubahan pada `260a9f8b` sesuai dengan disposisi putaran kedua, termasuk opsi 2 untuk H. Pemeriksaan statis atas delta tidak menghasilkan temuan.
 
 Findings:
 
@@ -25,7 +25,7 @@ Coverage:
 - **L** — `auth/sr_decision_test.go:142` dan `:150` menjelaskan “expires_at to \`base + 7 days\`”. Baris 151–152 mengisi `created_at` dan `last_seen_at` dengan `base`, serta `expires_at` dengan `base.Add(7*24*time.Hour)`. Baris 153–155 menjalankan refresh pada hari keenam dengan jam host 25 jam lebih maju. Asersi yang sudah ada pada baris 157 memeriksa `rec.Code != http.StatusOK`.
 - **Q** — `docs/reviews/2026-12-26-session-persistence-retro-defects-be-security.md:141` memuat teks yang disepakati: “When a write fails, the transaction rolls back. T1 receives 500, and the family remains live.” Asersi pendukung berada di `auth/sr_end_tx_test.go:161` untuk status 500 dan `:164` untuk keadaan keluarga setelah rollback.
 
-Limitations: Pemeriksaan bersifat statis pada delta `84eefff3..5aead7bb`. Sesuai permintaan, saya tidak menjalankan tes.
+Limitations: Pemeriksaan bersifat statis pada delta `84eefff3..260a9f8b`. Sesuai permintaan, saya tidak menjalankan tes.
 
 ## Dispositions
 
